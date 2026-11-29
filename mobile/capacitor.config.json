@@ -14,5 +14,11 @@
   "ios": {
     "contentInset": "automatic",
     "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "AdMob": {
+      "appIdAndroid": "ca-app-pub-7308175971826620~7610167678",
+      "appIdIos": "ca-app-pub-7308175971826620~6079583254"
+    }
   }
 }
