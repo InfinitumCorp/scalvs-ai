@@ -27,7 +27,8 @@
   "vars": {
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     // SCALVS Search asks VEIL Search (Infinitum's own engine, no key) first.
-    "VEIL_SEARCH_URL": "https://infinitumveil.app/api/search"
+    "VEIL_SEARCH_URL": "https://infinitumveil.app/api/search",
+    "INFINITUM_GEO_ENABLED": "0"
   },
   // Per-IP cap on API POSTs (worker.js).
   "ratelimits": [
