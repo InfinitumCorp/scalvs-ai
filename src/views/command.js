@@ -1,6 +1,7 @@
 import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
-import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf } from '../runner.js';
+import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID } from '../runner.js';
+import { mentionIn, conjureQuestion } from '../mentions.js';
 import { update, uid } from '../store.js';
 import { MODES, PERSONALITIES, composerExtras, bindExtras, takeAttachments, attachState, shareRun, speak, createAutomation } from '../grok.js';
 import { esc, md, statusLabel, toast } from '../ui.js';
@@ -58,9 +59,9 @@ function message(r, st, i) {
   <div class="msg agent ${esc(st.status)}">
     <div class="who">${esc(st.name)}${label ? ` <span class="muted">· ${esc(label)}</span>` : ''}${st.mode === 'demo' ? ' <span class="muted">· demo</span>' : ''}</div>
     ${busy && !st.output ? '<div class="typing" aria-label="Working"><span></span><span></span><span></span></div>' : ''}
-    ${st.thinking ? `<details class="thinking"><summary>Thought process</summary><div class="prose small">${md(st.thinking)}</div></details>` : ''}
+    ${st.thinking ? `<details class="thinking"><summary>Thought process</summary><div class="prose small" translate="no">${md(st.thinking)}</div></details>` : ''}
     ${media(r, i, st)}
-    ${st.output ? `<div class="prose${busy ? ' streaming' : ''}" ${busy ? 'aria-live="polite" aria-busy="true"' : ''}>${md(st.output)}</div>` : ''}
+    ${st.output ? `<div translate="no" class="prose${busy ? ' streaming' : ''}" ${busy ? 'aria-live="polite" aria-busy="true"' : ''}>${md(st.output)}</div>` : ''}
     ${tools}
   </div>`;
 }
@@ -76,7 +77,7 @@ function thread(r) {
   return `
   <div class="thread">
     ${r.private ? '<p class="small muted center">Private chat: not saved after you leave this page, never shared.</p>' : ''}
-    <div class="msg user"><div class="bubble">${r.kind ? `<span class="mode-tag">${esc(MODES.find((x) => x.id === r.kind)?.label || r.kind)}</span> ` : ''}${esc(r.task)}${r.attached?.length ? `<div class="small muted">Attached: ${r.attached.map(esc).join(', ')}</div>` : ''}</div></div>
+    <div class="msg user"><div class="bubble">${r.kind ? `<span class="mode-tag">${esc(MODES.find((x) => x.id === r.kind)?.label || r.kind)}</span> ` : ''}<span translate="no">${esc(r.task)}</span>${r.attached?.length ? `<div class="small muted">Attached: <span translate="no">${r.attached.map(esc).join(', ')}</span></div>` : ''}</div></div>
     ${r.steps.map((st, i) => (st.status === 'queued' ? `<div class="msg agent queued"><div class="who">${esc(st.name)} <span class="muted">· Up next</span></div></div>` : message(r, st, i))).join('')}
     ${r.error ? `<p class="error small">${esc(r.error)}</p>` : ''}
     ${r.status === 'awaiting_approval' ? `
@@ -156,13 +157,33 @@ export function bind(root, rerender) {
     const fd = new FormData(e.target);
     const task = String(fd.get('task')).trim();
     if (!task) return;
+    const cidToken = () => (typeof window !== 'undefined' && window.CumulusID?.token?.()) || '';
+    const mention = mentionIn(task);
+    // "@conjure <question>": Conjure prediction modeling, in Forecasts.
+    if (mention === 'conjure') {
+      const question = conjureQuestion(task);
+      if (!question) { toast('Write a question after @conjure.'); return; }
+      setDraft({ seed: '', question, product: 'SCALVS.ai' });
+      taskDraft = '';
+      location.hash = '#/forecast';
+      return;
+    }
+    const open = selectedRun();
+    const followUp = open && open.status !== 'running' && open.status !== 'awaiting_approval' ? { parentId: open.id, private: open.private || undefined } : {};
+    // "@scalvs <task>" or "@scalus <task>": the SCALVS agent on OpenClaw answers.
+    if (mention === 'scalvs') {
+      const res = startScalvsAgentRun({ task, opts: followUp, token: cidToken() });
+      if (res.error) { toast(res.error); return; }
+      taskDraft = '';
+      location.hash = `#/command?run=${res.run.id}`;
+      return;
+    }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');
     const agentIds = kind === 'team' ? (s.teams.find((t) => t.id === id)?.agentIds || []) : [id];
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
-    const open = selectedRun();
-    if (open && open.status !== 'running' && open.status !== 'awaiting_approval') { opts.parentId = open.id; if (open.private) opts.private = true; }
+    if (followUp.parentId) { opts.parentId = followUp.parentId; if (followUp.private) opts.private = true; }
     const res = startRun({ task, agentIds, title, opts });
     if (res.error) { toast(res.error); return; }
     taskDraft = '';
@@ -184,6 +205,12 @@ export function bind(root, rerender) {
     else if (action === 'regenerate') {
       const run = getState().runs.find((x) => x.id === id);
       if (!run) return;
+      if (run.steps[0]?.agentId === SCALVS_AGENT_ID) {
+        const again = startScalvsAgentRun({ task: run.task, opts: { parentId: run.parentId, private: run.private }, token: window.CumulusID?.token?.() || '' });
+        if (again.error) { toast(again.error); return; }
+        location.hash = `#/command?run=${again.run.id}`;
+        return;
+      }
       const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', parentId: run.parentId, private: run.private } });
       if (res.error) { toast(res.error); return; }
       location.hash = `#/command?run=${res.run.id}`;
