@@ -209,6 +209,28 @@ test('POST /api/automations/:id/duplicate copies the task and cadence, switched 
   assert.match(full.data.error, /keep up to 20/);
 });
 
+test('POST /api/automations/pause switches every automation off, deletes none, and leaves others alone', async () => {
+  const env = makeEnv();
+  const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Stop me 1', every: 'day' } });
+  const b = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Stop me 2', every: 'hour' } });
+  await call(env, `/api/automations/${b.data.automation.id}`, { method: 'POST', cookie: sid('P'), body: { enabled: false } });
+  const before = (await call(env, '/api/automations', { cookie: sid('P') })).data.automations;
+  assert.equal(before.length, 2);
+  const paused = await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') });
+  assert.equal(paused.res.status, 200);
+  assert.deepEqual(paused.data, { ok: true, paused: 1 }, 'only the one that was on is counted');
+  const after = (await call(env, '/api/automations', { cookie: sid('P') })).data.automations;
+  assert.equal(after.length, 2, 'nothing is deleted');
+  assert.equal(after.every((x) => x.enabled === false), true);
+  assert.equal(after.find((x) => x.id === a.data.automation.id).task, 'Stop me 1', 'tasks are untouched');
+  // Nothing on: nothing to switch, and a second call says so.
+  assert.deepEqual((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') })).data, { ok: true, paused: 0 });
+  // Owner only, POST only, cross-site refused.
+  assert.equal((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('Q') })).data.paused, 0, 'another visitor has nothing to pause');
+  assert.equal((await call(env, '/api/automations/pause', { method: 'GET', cookie: sid('P') })).res.status, 404, 'GET is not a pause');
+  assert.equal((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P'), origin: 'https://evil.test' })).res.status, 403);
+});
+
 test('an automation scheduled from Agent Studio is copied as a plain automation (no agent link)', async () => {
   const env = makeEnv();
   await call(env, '/api/automations/agent/agent_1', { method: 'POST', cookie: sid('G'), body: { schedule: 'daily', agent: { name: 'Scout' }, hour: 8 } });

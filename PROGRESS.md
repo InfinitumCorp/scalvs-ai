@@ -340,3 +340,15 @@ Checks: `npm test` 263/263, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (the Automations screen has no copy control; adding one would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 22 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| One-step kill switch: `POST /api/automations/pause` switches every automation the person has on to off and returns `{ ok, paused }` (count switched off). Deletes and edits nothing, switches nothing on, leaves tasks and run history alone; runs already in progress finish. Owner only (other visitors have nothing to pause), POST only (GET is 404, other methods 405), cross-site refused (403) | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 264/264, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (a pause-all button on the Automations screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

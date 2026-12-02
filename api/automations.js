@@ -15,6 +15,7 @@
 //          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   POST   /api/automations/:id/duplicate -> { automation }  (a copy, switched off; no run history)
+//   POST   /api/automations/pause        -> { ok, paused }  (switches every automation off; deletes and edits nothing)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
 //
@@ -364,6 +365,16 @@ export async function handle(request, env) {
   }
 
   if (id === 'summary') return out({ error: 'Method Not Allowed' }, 405);
+
+  // POST /api/automations/pause -> switches every automation off (one step to stop them all). Runs
+  // already in progress finish; nothing is deleted or edited, and nothing is switched on.
+  if (id === 'pause' && !action) {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    let paused = 0;
+    for (const x of list) if (x?.enabled) { x.enabled = false; paused++; }
+    if (paused) await save(env, owner, tag(list));
+    return out({ ok: true, paused });
+  }
 
   if (request.method === 'POST' && !id) {
     const body = await request.json().catch(() => null);
