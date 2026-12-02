@@ -4,6 +4,8 @@ Times are Europe/Moscow.
 
 ## 3 December 2026, third session (branch `feat/scalvs-12h-claude-build`)
 
+Brought in from `feat/scalvs-build-2026-12-03` (cherry-picked, tests included): connector audit trail filters (connector, writes, origin, failed, since, grouped by run, summary, per-connector delete), failed browse runs still save their audit trail, and the `/actions`, `/compare`, `/explain`, `/checklist`, `/risks`, `/decide`, `/standup` skills. Not brought in: that branch's automation changes (edit in place, auto-pause, GET one, list filter), which conflict with this branch's automations code and would need a hand merge. Check: `npm test` 314/314, `npm run check`, `npm run build`; `cap sync android`; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected device, running after 12 s, no `FATAL EXCEPTION`.
+
 | Change | Where | Tests |
 |---|---|---|
 | WhatsApp channel (OpenBot-style): approved numbers message the SCALVS.ai WhatsApp Business number and an agent answers (Cloud API). `GET` verification handshake, `X-Hub-Signature-256` checked, allowed numbers only (strangers get no reply), each message id once, acknowledged at once with the run in `waitUntil`; off until `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_ALLOWED_NUMBERS` are set. README has setup | `api/whatsapp.js` (new), `worker.js`, `dev-server.mjs` | `tests/whatsapp.test.js` (new) |
