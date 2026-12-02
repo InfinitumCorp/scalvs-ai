@@ -136,3 +136,15 @@ Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 4 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Audit trail is filterable: `GET /api/connectors/audit?connector=<name>` (case-insensitive), `&writes=1` (write calls only), `&limit=<n>` (1 to 200). No filter returns the same list as before | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing audit test) |
+
+Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels. The `/skills` list is now 17 ids; further
+skills would be data-only and add little.

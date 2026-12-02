@@ -165,6 +165,15 @@ test('agent tool calls land in the audit trail, without arguments or output', as
   for (let i = 0; i < 250; i++) audit(rec, { tool: `t${i}` });
   assert.equal(rec.audit.length, 200);
   assert.equal(rec.audit[0].tool, 't249');
+  // Filters: by connector (case-insensitive), reads/writes only, and a limit.
+  const filtered = async (q) => (await (await call(`/api/connectors/audit${q}`)).json()).audit;
+  assert.ok(trail.length >= 1);
+  const byName = await filtered('?connector=mock%20notes');
+  assert.ok(byName.length >= 1 && byName.every((e) => e.connector === 'Mock Notes'));
+  assert.deepEqual(await filtered('?connector=no-such-connector'), []);
+  assert.ok((await filtered('?writes=1')).every((e) => e.write === true));
+  assert.equal((await filtered('?limit=1')).length, 1);
+  assert.equal((await filtered('?limit=0')).length, trail.length);
   assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
   assert.deepEqual((await (await call('/api/connectors/audit')).json()).audit, []);
 });
