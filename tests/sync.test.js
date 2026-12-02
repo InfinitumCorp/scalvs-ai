@@ -28,28 +28,31 @@ test('needs a Cumulus ID; refuses cross-site writes', async () => {
   assert.equal(res.status, 403);
 });
 
-test('saves by revision, answers 409 with the current copy, keeps accounts apart, seals at rest', async () => {
+test('saves by version, answers 409 with the current copy, keeps accounts apart, seals at rest', async () => {
   const env = makeEnv();
   const handle = createSyncHandler({ verify });
   const call = (sub, method, body) => handle(new Request(`${ORIGIN}/api/sync`, {
     method, headers: { authorization: `Bearer ${tokenFor(sub)}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body),
   }), env).then(async (r) => ({ status: r.status, data: await r.json() }));
 
-  assert.deepEqual((await call('cid_a', 'GET')).data, { doc: null, rev: 0, updatedAt: null });
+  assert.deepEqual((await call('cid_a', 'GET')).data, { doc: null, version: null, epoch: null, updatedAt: null });
   const doc = { agents: [agent('agt_1', 'Atlas', { secret: 'dropped' })], teams: [], vault: [{ id: 'mem_1', text: 'Private note', products: ['SCALVS.ai'] }], wallet: { sclv: 99 } };
-  const first = await call('cid_a', 'POST', { doc, baseRev: 0 });
+  const first = await call('cid_a', 'POST', { doc, base: null });
   assert.equal(first.status, 200);
-  assert.equal(first.data.rev, 1);
+  assert.match(first.data.version, /^[A-Za-z0-9_-]{16}$/);
   assert.equal(first.data.doc.agents[0].secret, undefined);
   assert.equal(first.data.doc.wallet, undefined);
 
-  const stale = await call('cid_a', 'POST', { doc: { agents: [] }, baseRev: 0 });
+  const stale = await call('cid_a', 'POST', { doc: { agents: [] }, base: null });
   assert.equal(stale.status, 409);
-  assert.equal(stale.data.rev, 1);
+  assert.equal(stale.data.version, first.data.version);
   assert.equal(stale.data.doc.agents[0].name, 'Atlas');
+  const next = await call('cid_a', 'POST', { doc, base: first.data.version });
+  assert.equal(next.status, 200);
+  assert.notEqual(next.data.version, first.data.version);
 
   assert.equal((await call('cid_b', 'GET')).data.doc, null);
-  assert.equal((await call('cid_a', 'POST', { doc })).status, 400); // no baseRev
+  assert.equal((await call('cid_a', 'POST', { doc })).status, 400); // no base
 
   for (const [k, v] of env._m) {
     assert.doesNotMatch(k, /cid_a/);
@@ -61,7 +64,7 @@ test('rejects oversized saves', async () => {
   const env = makeEnv();
   const handle = createSyncHandler({ verify });
   const big = 'x'.repeat(300 * 1024);
-  const res = await handle(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_a')}` }, body: JSON.stringify({ doc: { vault: [{ id: 'm', text: big }] }, baseRev: 0 }) }), env);
+  const res = await handle(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_a')}` }, body: JSON.stringify({ doc: { vault: [{ id: 'm', text: big }] }, base: null }) }), env);
   assert.equal(res.status, 413);
 });
 
@@ -154,4 +157,65 @@ test('if the server loses its copy, a device re-uploads everything instead of de
   const phone = device(handler, env, 'cid_z', []);
   await phone.s.pull();
   assert.deepEqual(phone.state.agents.map((a) => a.name), ['Atlas', 'Mine 2']);
+});
+
+test("a shared browser: the next account sees its own copy, never the previous account's items", async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const storage = new Map();
+  const a = device(handler, env, 'cid_a', [agent('a1', 'A private')], storage);
+  await a.s.pull();
+  // B signs in on the same browser (same storage), with A's agents still on screen.
+  const b = device(handler, env, 'cid_b', a.state.agents, storage);
+  assert.equal(await b.s.pull(), 'synced');
+  assert.deepEqual(b.state.agents, []); // B had no copy: starter (empty in this test), not A's agents
+  const other = device(handler, env, 'cid_b', []);
+  await other.s.pull();
+  assert.ok(!other.state.agents.some((x) => x.name === 'A private'));
+  // A signs back in: A's own copy comes back.
+  const again = device(handler, env, 'cid_a', b.state.agents, storage);
+  await again.s.pull();
+  assert.deepEqual(again.state.agents.map((x) => x.name), ['A private']);
+});
+
+test('an edit made while a save is in flight survives the 409 merge', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const phone = device(handler, env, 'cid_f', [agent('a1', 'One')]);
+  await phone.s.pull();
+  const store = new Map();
+  let laptopState = { agents: [], teams: [], vault: [] };
+  let injected = false;
+  const fetchWithTyping = async (url, init) => {
+    if (init.method === 'POST' && !injected) { injected = true; laptopState.agents.push(agent('l3', 'Typed during save')); }
+    return handler(new Request(ORIGIN + url, init), env);
+  };
+  const laptop = createSync({
+    getState: () => laptopState, update: (fn) => fn(laptopState), subscribe: () => () => {},
+    token: () => tokenFor('cid_f'), fetch: fetchWithTyping,
+    storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+  });
+  await laptop.pull(); // laptop now has One, same version as the server
+  phone.edit((st) => { st.agents.push(agent('p2', 'Phone new')); });
+  await phone.s.flush(); // server moves on
+  laptopState.agents[0] = { ...laptopState.agents[0], name: 'One (laptop)' };
+  assert.equal(await laptop.push(), 'synced'); // 409 (phone saved), merge, save
+  const names = laptopState.agents.map((x) => x.name);
+  assert.deepEqual(names, ['One (laptop)', 'Phone new', 'Typed during save']);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((x) => x.name), names);
+});
+
+test('a restarted server record is never taken for the copy a device already has', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_r', [agent('a1', 'Laptop')]);
+  await laptop.s.pull();
+  env._m.clear(); // record lost
+  const phone = device(handler, env, 'cid_r', [agent('p1', 'Phone')]);
+  await phone.s.pull(); // the phone saves first into the empty record
+  await laptop.s.pull(); // must merge, not skip
+  assert.deepEqual(laptop.state.agents.map((x) => x.name).sort(), ['Laptop', 'Phone']);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((x) => x.name).sort(), ['Laptop', 'Phone']);
 });

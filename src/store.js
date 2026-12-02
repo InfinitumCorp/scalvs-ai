@@ -79,6 +79,12 @@ function load() {
 
 let state = load();
 
+/** Fresh starter agents, teams and vault (new ids), for an account signing in on a browser another account used. */
+export function starterDoc() {
+  const { agents, teams, vault } = seed();
+  return { agents, teams, vault };
+}
+
 function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
 }

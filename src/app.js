@@ -1,5 +1,5 @@
 import './i18n/index.js';
-import { getState, update, subscribe, plan, isSeedItem } from './store.js';
+import { getState, update, subscribe, plan, isSeedItem, starterDoc } from './store.js';
 import { createSync } from './sync.js';
 import { esc, toast } from './ui.js';
 import { readReturn, cidToken, loadEntitlement, planFromEntitlement } from './billing.js';
@@ -136,7 +136,7 @@ async function refreshPlan(attempts = 1) {
 const planAttempts = billingReturn === 'success' ? 5 : 1;
 // cumulus-id.js announces sign-in and sign-out; it may run before or after this module.
 // Agents, teams and the Context Vault follow the Cumulus ID across devices (api/sync.js).
-const sync = createSync({ getState, update, subscribe, token: cidToken, isSeed: isSeedItem });
+const sync = createSync({ getState, update, subscribe, token: cidToken, isSeed: isSeedItem, starter: starterDoc });
 window.addEventListener('cumulus-id', (e) => {
   if (e.detail) { refreshPlan(planAttempts); sync.pull(); }
   else { refreshedFor = null; renderView(); }

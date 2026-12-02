@@ -166,3 +166,18 @@ test('signed in, automations follow the Cumulus ID across browsers; the cookie l
   assert.ok(idx.length >= 1);
   auto.useCidVerifier(null);
 });
+
+test('moving browser automations into a full account keeps the ones that do not fit', async () => {
+  const env = makeEnv();
+  auto.useCidVerifier(async (t) => (t === 'full' ? 'cid_full' : null));
+  const signed = (cookie, body) => auto.handle(new Request(`${ORIGIN}/api/automations`, {
+    method: body ? 'POST' : 'GET',
+    headers: { authorization: 'Bearer full', cookie: `scalvs_sid=${cookie}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }), env).then((r) => r.json());
+  for (let i = 0; i < 19; i++) await signed(sid('M'), { task: `Account ${i}`, every: 'day' });
+  for (let i = 0; i < 3; i++) await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { task: `Browser ${i}`, every: 'day' } });
+  assert.equal((await signed(sid('N'))).automations.length, 20);
+  assert.equal((await call(env, '/api/automations', { cookie: sid('N') })).data.automations.length, 2);
+  auto.useCidVerifier(null);
+});

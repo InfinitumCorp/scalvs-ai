@@ -152,11 +152,18 @@ async function cidOwner(env, cid, cookieOwner) {
   const list = await load(env, owner);
   const legacy = await load(env, cookieOwner);
   if (legacy.length) {
+    // Move what fits; anything over the account's limit stays with this browser, never dropped.
     const have = new Set(list.map((a) => a?.id));
-    for (const a of legacy) if (a && !have.has(a.id) && list.length < MAX_PER_OWNER) list.push(a);
-    await save(env, owner, list);
-    await save(env, cookieOwner, []);
-    await addToIndex(env, owner);
+    const left = [];
+    for (const a of legacy) {
+      if (!a || have.has(a.id)) continue;
+      if (list.length < MAX_PER_OWNER) list.push(a); else left.push(a);
+    }
+    if (left.length < legacy.length) {
+      await save(env, owner, list);
+      await save(env, cookieOwner, left);
+      await addToIndex(env, owner);
+    }
   }
   return { owner, list };
 }

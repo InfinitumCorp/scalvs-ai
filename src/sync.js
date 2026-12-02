@@ -2,7 +2,7 @@
 // teams and Context Vault are saved to /api/sync and pulled on every other device where they sign
 // in. Nothing on screen changes; signed out, the app keeps working from this browser only.
 //
-// Each device remembers (in localStorage, per account) the server revision and the copy it last
+// Each device remembers (in localStorage, for the last account) the server version and the copy it last
 // agreed with the server on, so edits made on two devices merge by item (src/sync-doc.js).
 
 import { sanitizeDoc, mergeDocs, fingerprint, COLLECTIONS } from './sync-doc.js';
@@ -38,6 +38,8 @@ export function createSync({
   fetch: fetchFn = (...a) => globalThis.fetch(...a),
   storage = typeof localStorage !== 'undefined' ? localStorage : null,
   isSeed = () => false,
+  // What a browser shows for an account that has no saved copy yet, after another account used it.
+  starter = () => ({ agents: [], teams: [], vault: [] }),
   endpoint = '/api/sync',
   delay = PUSH_DELAY_MS,
   setTimer = (fn, ms) => setTimeout(fn, ms),
@@ -59,10 +61,16 @@ export function createSync({
     const cid = t && tokenSubject(t);
     return cid ? { t, cid } : null;
   };
+  // This account's sync state on this browser. `switched`: the browser last synced with a different
+  // account (a shared computer), so what is on screen is someone else's and must not be merged in.
   const metaFor = (cid) => {
     const m = readMeta();
-    return m.cid === cid ? m : { cid, rev: 0, base: null };
+    if (m.cid === cid) return { cid, version: typeof m.version === 'string' ? m.version : null, epoch: m.epoch ?? null, base: m.base ?? null };
+    return { cid, version: null, epoch: null, base: null, switched: Boolean(m.cid) };
   };
+  const save = (meta) => { writeMeta({ cid: meta.cid, version: meta.version, epoch: meta.epoch ?? null, base: meta.base }); return meta; };
+  // The last agreed copy is only a valid merge base against the same server record (epoch).
+  const baseFor = (meta, data) => (meta.version && meta.epoch && data.epoch === meta.epoch ? meta.base : null);
 
   function apply(doc) {
     const clean = sanitizeDoc(doc);
@@ -93,36 +101,41 @@ export function createSync({
     const who = account();
     if (!who) { status = 'signed-out'; return status; }
     let meta = metaFor(who.cid);
-    if (pullFirst) {
+    if (pullFirst || meta.switched) {
       const { status: code, data } = await request(who.t, 'GET');
       if (code !== 200) { status = code === 401 ? 'signed-out' : 'error'; return status; }
       lastPull = now();
-      if (data.doc && data.rev !== meta.rev) {
-        apply(mergeDocs(pick(getState()), data.doc, meta.rev ? meta.base : null, { isSeed }));
-        meta = { cid: who.cid, rev: data.rev, base: sanitizeDoc(data.doc) };
-        writeMeta(meta);
+      if (meta.switched) {
+        // Another account was signed in here before: show this account's own copy, never a mix.
+        apply(data.doc || starter());
+        meta = save({ cid: who.cid, version: data.doc ? data.version : null, epoch: data.doc ? data.epoch : null, base: data.doc ? sanitizeDoc(data.doc) : null });
+      } else if (data.doc && data.version !== meta.version) {
+        apply(mergeDocs(pick(getState()), data.doc, baseFor(meta, data), { isSeed }));
+        meta = save({ cid: who.cid, version: data.version, epoch: data.epoch, base: sanitizeDoc(data.doc) });
+      } else if (!data.doc && meta.version) {
+        // The server lost its copy: upload this device's copy again, nothing is merged away.
+        meta = save({ cid: who.cid, version: null, epoch: null, base: null });
       }
     }
     for (let i = 0; i < MAX_RETRIES; i++) {
       const mine = pick(getState());
-      if (meta.rev && fingerprint(mine) === fingerprint(meta.base)) { status = 'synced'; return status; }
-      const { status: code, data } = await request(who.t, 'POST', { doc: mine, baseRev: meta.rev || 0 });
+      if (meta.version && fingerprint(mine) === fingerprint(meta.base)) { status = 'synced'; return status; }
+      const { status: code, data } = await request(who.t, 'POST', { doc: mine, base: meta.version });
       if (code === 200) {
-        meta = { cid: who.cid, rev: data.rev, base: sanitizeDoc(data.doc ?? mine) };
-        writeMeta(meta);
+        meta = save({ cid: who.cid, version: data.version, epoch: data.epoch, base: sanitizeDoc(data.doc ?? mine) });
         status = 'synced';
         return status;
       }
       if (code !== 409) { status = code === 401 ? 'signed-out' : 'error'; return status; }
       if (!data.doc) {
-        // The server lost its copy (or never had one): this device's copy becomes it, nothing is merged away.
-        meta = { cid: who.cid, rev: Number.isInteger(data.rev) ? data.rev : 0, base: null };
+        // The server lost its copy (or never had one): this device's copy becomes it.
+        meta = save({ cid: who.cid, version: null, epoch: null, base: null });
         continue;
       }
-      // Another device saved first: merge with its copy and try again on top of it.
-      apply(mergeDocs(mine, data.doc, meta.rev ? meta.base : null, { isSeed }));
-      meta = { cid: who.cid, rev: data.rev, base: sanitizeDoc(data.doc) };
-      writeMeta(meta);
+      // Another device saved first: merge its copy with what is on this device now (including
+      // edits made while the save was in flight) and try again on top of it.
+      apply(mergeDocs(pick(getState()), data.doc, baseFor(meta, data), { isSeed }));
+      meta = save({ cid: who.cid, version: data.version, epoch: data.epoch, base: sanitizeDoc(data.doc) });
     }
     status = 'conflict';
     return status;
