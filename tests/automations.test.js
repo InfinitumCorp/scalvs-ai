@@ -303,3 +303,43 @@ test('responses never include server-side bookkeeping (cid, fromBrowser)', async
   assert.ok(list.automations.length === 1 && !('cid' in list.automations[0]));
   auto.useCidVerifier(null);
 });
+
+test('an automation can be edited in place: name, task, mode and cadence; invalid values refused', async () => {
+  const env = makeEnv();
+  const made = await call(env, '/api/automations', { method: 'POST', cookie: sid('E'), body: { name: 'Brief', task: 'Morning news', every: 'day', hour: 9 } });
+  const id = made.data.automation.id;
+  const before = made.data.automation.next;
+  const edited = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('E'), body: { name: '  Weekly brief ', task: 'Weekly news digest', mode: 'deepsearch', every: 'week', hour: 15 } });
+  assert.equal(edited.res.status, 200);
+  assert.equal(edited.data.automation.name, 'Weekly brief');
+  assert.equal(edited.data.automation.task, 'Weekly news digest');
+  assert.equal(edited.data.automation.mode, 'deepsearch');
+  assert.equal(edited.data.automation.every, 'week');
+  assert.equal(edited.data.automation.hour, 15);
+  assert.notEqual(edited.data.automation.next, before); // cadence changed, so the next run moves
+  const stored = (await call(env, '/api/automations', { cookie: sid('E') })).data.automations[0];
+  assert.equal(stored.task, 'Weekly news digest');
+
+  // Invalid edits are refused and change nothing.
+  for (const bad of [{ task: '   ' }, { name: '' }, { mode: 'nope' }, { every: 'minute' }, { hour: 24 }]) {
+    const r = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('E'), body: bad });
+    assert.equal(r.res.status, 400, JSON.stringify(bad));
+  }
+  const after = (await call(env, '/api/automations', { cookie: sid('E') })).data.automations[0];
+  assert.equal(after.task, 'Weekly news digest');
+  assert.equal(after.hour, 15);
+
+  // Enabled-only toggles still work and keep the edited fields.
+  const paused = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('E'), body: { enabled: false } });
+  assert.equal(paused.data.automation.enabled, false);
+  assert.equal(paused.data.automation.task, 'Weekly news digest');
+});
+
+test('a Studio-scheduled automation is edited in Agent Studio, not here', async () => {
+  const env = makeEnv();
+  const sched = await call(env, '/api/automations/agent/agent_x', { method: 'POST', cookie: sid('F'), body: { schedule: 'daily', agent: { name: 'Scout' } } });
+  const id = sched.data.automation.id;
+  const r = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('F'), body: { task: 'Something else' } });
+  assert.equal(r.res.status, 400);
+  assert.match(r.data.error, /Agent Studio/);
+});

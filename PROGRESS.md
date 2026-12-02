@@ -180,3 +180,15 @@ Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 8 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations can be edited in place: `POST /api/automations/:id` with any of `name`, `task`, `mode`, `every`, `hour` (the enabled-only toggle is unchanged). Invalid values return 400 and change nothing; changing the cadence or hour recomputes the next run. Automations scheduled from Agent Studio are refused (edit them in Studio, which owns their cadence and task) | `api/automations.js` | `tests/automations.test.js` (2 new tests) |
+
+Checks: `npm test` 252/252, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels. No UI change was made; the Automations screen
+still only toggles, runs and deletes. Adding edit controls to that screen would be a UI change for William to approve.

@@ -7,6 +7,7 @@
 //   GET    /api/automations              -> { automations }
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   POST   /api/automations/:id          { enabled } -> { automation }
+//          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
@@ -145,6 +146,36 @@ function clean(body) {
     agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: Array.isArray(agent.tools) && agent.tools.includes('Web search') ? ['Web search'] : [] },
     every, hour,
   };
+}
+
+// Edit an automation's name, task, mode or cadence in place (the enabled flag is separate). Only the
+// fields sent change; an invalid value is refused rather than silently replaced.
+export const EDITABLE = ['name', 'task', 'mode', 'every', 'hour'];
+export function editFields(a, body) {
+  const f = {};
+  if (body.name !== undefined) {
+    const name = String(body.name).trim().slice(0, 80);
+    if (!name) return { error: 'Give the automation a name.' };
+    f.name = name;
+  }
+  if (body.task !== undefined) {
+    const task = String(body.task).trim().slice(0, 6000);
+    if (!task) return { error: 'Describe the task to automate.' };
+    f.task = task;
+  }
+  if (body.mode !== undefined) {
+    if (!['think', 'deepsearch', 'browse', 'auto'].includes(body.mode)) return { error: 'Unknown mode.' };
+    f.mode = body.mode;
+  }
+  if (body.every !== undefined) {
+    if (!EVERY[body.every]) return { error: 'Choose hour, day or week.' };
+    f.every = body.every;
+  }
+  if (body.hour !== undefined) {
+    if (!(Number.isInteger(body.hour) && body.hour >= 0 && body.hour < 24)) return { error: 'Hour must be 0 to 23 (UTC).' };
+    f.hour = body.hour;
+  }
+  return { fields: f };
 }
 
 let verifier = null;
@@ -286,6 +317,15 @@ export async function handle(request, env) {
   }
   if (request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
+    if (EDITABLE.some((k) => body[k] !== undefined)) {
+      // A scheduled Agent Studio agent keeps the cadence and task Studio gave it.
+      if (a.agentId) return out({ error: 'Edit this schedule in Agent Studio.' }, 400);
+      const edit = editFields(a, body);
+      if (edit.error) return out({ error: edit.error }, 400);
+      const cadenceChanged = (edit.fields.every && edit.fields.every !== a.every) || (edit.fields.hour !== undefined && edit.fields.hour !== a.hour);
+      Object.assign(a, edit.fields);
+      if (a.enabled && cadenceChanged) a.next = nextRun(a);
+    }
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
       if (a.enabled) a.next = nextRun(a);
