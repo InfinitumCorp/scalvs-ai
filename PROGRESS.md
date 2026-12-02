@@ -192,3 +192,15 @@ Checks: `npm test` 252/252, `npm run check` OK (61 files), `npm run build` OK.
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels. No UI change was made; the Automations screen
 still only toggles, runs and deletes. Adding edit controls to that screen would be a UI change for William to approve.
+
+### Overnight build round 9 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| A scheduled automation that fails 3 runs in a row (cron or Run now) switches itself off, with `pausedReason` saying why. The streak is kept server-side only (hidden from API responses). Switching it on again clears the streak and the reason. Stops a broken automation from spending a model call every hour. Behaviour change: automations that used to keep failing every run now stop after the third failure | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 253/253, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change: the Automations screen shows an automation as off (the reason is in the API response only, for a
+future UI to show). Not started: per-person browser computer with human takeover, shell workspace, CEL-style
+policy language, Slack/Teams channels (each larger than one overnight increment).

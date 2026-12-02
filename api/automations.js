@@ -2,7 +2,7 @@
 // schedule, whether or not the page is open. A Cloudflare cron (wrangler.jsonc
 // triggers.crons, every 15 min) calls runDue(); each due automation runs through
 // /api/run's own handler (all modes: think, deepsearch, browse) and keeps its
-// last 10 results.
+// last 10 results. Three failed runs in a row switch it off (pausedReason says why).
 //
 //   GET    /api/automations              -> { automations }
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
@@ -33,6 +33,9 @@ const CURSOR = 'auto:cursor';
 export const RUN_NOW_COOLDOWN = 60e3;
 // Due automations started per cron tick, across all owners (bounds cost per tick).
 export const PER_TICK = 10;
+// An automation that fails this many runs in a row switches itself off (so a broken one stops
+// spending model calls every hour). Switching it on again clears the streak.
+export const FAILS_TO_PAUSE = 3;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -72,7 +75,9 @@ async function storeResult(env, owner, a) {
   const list = await load(env, owner);
   const cur = list.find((x) => x.id === a.id);
   if (!cur) return null;
-  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next });
+  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next, failStreak: a.failStreak || 0 });
+  // Auto-paused by this run: only if it is still on (a person who switched it off meanwhile wins).
+  if (a.pausedReason && cur.enabled) { cur.enabled = false; cur.pausedReason = a.pausedReason; }
   delete cur.running;
   await save(env, owner, list);
   return cur;
@@ -97,6 +102,10 @@ async function execute(env, a) {
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
   a.lastRun = result.at;
   a.next = nextRun(a);
+  a.failStreak = result.ok ? 0 : (a.failStreak || 0) + 1;
+  if (a.failStreak >= FAILS_TO_PAUSE && a.enabled) {
+    a.pausedReason = `Paused after ${FAILS_TO_PAUSE} failed runs in a row. Fix the task or its connected apps, then switch it on again.`;
+  }
   return a;
 }
 
@@ -240,7 +249,7 @@ export async function handle(request, env) {
   if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
-  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, ...rest } = a; return rest; };
+  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, failStreak: _s, ...rest } = a; return rest; };
   const out = (body, status = 200) => json({
     ...body,
     ...(Array.isArray(body.automations) ? { automations: body.automations.map(view) } : {}),
@@ -328,7 +337,7 @@ export async function handle(request, env) {
     }
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
-      if (a.enabled) a.next = nextRun(a);
+      if (a.enabled) { a.next = nextRun(a); a.failStreak = 0; delete a.pausedReason; }
       if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
     }
     await save(env, owner, tag(list));

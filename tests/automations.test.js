@@ -343,3 +343,31 @@ test('a Studio-scheduled automation is edited in Agent Studio, not here', async 
   assert.equal(r.res.status, 400);
   assert.match(r.data.error, /Agent Studio/);
 });
+
+test('an automation that fails 3 runs in a row switches itself off; switching it on clears the streak', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('W'), body: { task: 'Will fail', every: 'hour' } });
+  const id = data.automation.id;
+  // The stored list for this browser's owner (the only owner key besides the index and cursor).
+  const ownerKey = () => [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
+  const stored = () => JSON.parse(env._m.get(ownerKey()))[0];
+  const makeDue = () => { const l = JSON.parse(env._m.get(ownerKey())); l[0].next = 0; env._m.set(ownerKey(), JSON.stringify(l)); };
+  for (let tick = 1; tick <= auto.FAILS_TO_PAUSE; tick++) {
+    makeDue();
+    assert.equal(await auto.runDue(env), 1);
+    assert.equal(stored().runs[0].ok, false, 'no model is configured here, so the run fails');
+    if (tick < auto.FAILS_TO_PAUSE) assert.equal(stored().enabled, true, `still on after ${tick} failure(s)`);
+  }
+  assert.equal(stored().enabled, false, 'switched off after the third failure');
+  assert.match(stored().pausedReason, /Paused after 3 failed runs/);
+  makeDue();
+  assert.equal(await auto.runDue(env), 0, 'a paused automation is not run by the cron');
+  const shown = (await call(env, '/api/automations', { cookie: sid('W') })).data.automations[0];
+  assert.equal(shown.enabled, false);
+  assert.match(shown.pausedReason, /switch it on again/);
+  assert.equal('failStreak' in shown, false, 'the streak counter is server-side only');
+  const on = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('W'), body: { enabled: true } });
+  assert.equal(on.data.automation.enabled, true);
+  assert.equal('pausedReason' in on.data.automation, false);
+  assert.equal(stored().failStreak, 0, 'switching on starts a fresh streak');
+});
