@@ -63,6 +63,14 @@ diagnostics off, skipped inside the native apps), Android (analytics-android 1.3
 lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amplitude-Swift
 1.20.0) match the standing rule.
 
+### Overnight build round 1 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Browse-mode runs save the connector record even when the model run fails midway. Before, the save ran only on success, so the audit entries of tool calls that already ran (and refreshed tokens) were lost on a 502 | `api/run.js` | `tests/connectors.test.js` (new test fails before the fix, passes after) |
+
+Checks: `npm test` 248/248, `npm run check` OK, `npm run build` OK. `npm ci` was run in this clone.
+
 ### Branches reviewed
 
 - Brought in: `cid-jwks-new-key` (cherry-pick), `feat/search-mention` (re-implemented on main's search).

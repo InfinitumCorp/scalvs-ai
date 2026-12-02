@@ -275,3 +275,19 @@ test('connector calls from a scheduled automation are audited as "automation"', 
   assert.equal(audit.audit[0].via, 'automation');
   useCidVerifier(null);
 });
+
+test('a browse run that fails midway still saves the audit entries of the calls it made', async () => {
+  const before = (await (await call('/api/connectors/audit')).json()).audit.length;
+  let round = 0;
+  const env = { AI: { async run(_model, input) {
+    round += 1;
+    if (round === 1) return { tool_calls: [{ name: input.tools[0].function.name, arguments: { q: 'browse' } }] };
+    throw new Error('provider fell over after the tool ran');
+  } } };
+  const res = await runPost(new Request(`${APP}/api/run`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ task: 'Look it up', agent: { name: 'Atlas' }, mode: 'browse' }) }), env);
+  assert.equal(res.status, 502);
+  const { audit: trail } = await (await call('/api/connectors/audit')).json();
+  assert.equal(trail.length, before + 1);
+  assert.equal(trail[0].tool, 'search_notes');
+  assert.equal(trail[0].ok, true);
+});
