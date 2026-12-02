@@ -393,6 +393,12 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
           dirty = true;
           let ok = false;
           try {
+            // The run may have started before the person switched a write tool off (or disconnected the app).
+            // Check the record as it is now, so the switch takes effect on calls still to come.
+            if (!isReadOnlyTool(t)) {
+              const current = (await loadRecord(env, owner)).connections[conn.id];
+              if (!current || !allowed(current, t)) return 'Error: this tool was switched off or disconnected while the run was working, so nothing was changed.';
+            }
             const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args));
             ok = !out.isError;
             return (out.isError ? `Error: ${out.text}` : out.text).slice(0, 8000) || '(no output)';

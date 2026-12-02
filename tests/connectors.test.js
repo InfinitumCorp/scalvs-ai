@@ -381,3 +381,23 @@ test('writes-off switches every write tool off across connected apps, leaving re
   assert.ok(after.connections[id]);
   assert.deepEqual(await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
 });
+
+test('a write tool switched off during a run is not called by that run', async () => {
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Mid Run', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  const started = await agentTools(req('/api/run'), {});
+  const write = started.tools.find((t) => t.label === 'Mid Run · create_note');
+  assert.ok(write);
+  const before = calls.length;
+  // The person switches writes off while the run is still going.
+  await call('/api/connectors/writes-off', { method: 'POST', body: {} });
+  const refused = await write.run({ text: 'after the switch' });
+  assert.match(refused, /switched off or disconnected/);
+  assert.equal(calls.length, before, 'the write never reached the server');
+  // Reads in the same run keep working.
+  const read = started.tools.find((t) => t.label === 'Mid Run · search_notes');
+  assert.match(await read.run({ q: 'still on' }), /found: still on/);
+  await started.save();
+});
