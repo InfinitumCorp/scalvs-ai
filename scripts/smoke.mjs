@@ -118,6 +118,21 @@ try {
     failures.push('demo forecast: did not finish in 60 s');
   }
 
+  // Automations: one is created on the server (cookie-owned, signed out) and listed.
+  screen = 'automation create';
+  await page.evaluate(() => { location.hash = '#/automations'; });
+  await page.waitForSelector('#auto-form textarea[name="task"]');
+  await page.fill('#auto-form textarea[name="task"]', 'Smoke automation: summarize AI news');
+  await page.evaluate(() => document.getElementById('auto-form').requestSubmit());
+  try {
+    await page.waitForFunction(() => document.querySelector('#main')?.textContent.includes('Smoke automation'), null, { timeout: 8000 });
+    const listed = await page.evaluate(async () => (await (await fetch('api/automations')).json()).automations.some((a) => a.task.startsWith('Smoke automation')));
+    if (!listed) failures.push('automation create: not saved on the server');
+    else console.log('ok  automation create');
+  } catch {
+    failures.push('automation create: not shown after saving');
+  }
+
   await browser.close();
 } catch (e) {
   failures.push(`setup: ${e.message}`);
