@@ -7,6 +7,7 @@
 //   GET    /api/automations              -> { automations }
 //          (?status=active or ?status=paused lists only those switched on or off)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
+//   GET    /api/automations/:id          -> { automation }   (one automation, its runs)
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
@@ -278,6 +279,12 @@ export async function handle(request, env) {
   }, status, setCookie);
 
   if (request.method === 'GET') {
+    // GET /api/automations/:id -> one automation with its recent runs (its own list only).
+    if (id) {
+      const one = list.find((x) => x?.id === id);
+      if (!one) return out({ error: 'Automation not found' }, 404);
+      return out({ automation: one });
+    }
     // ?status=active (switched on) or ?status=paused (switched off, by hand or after failed runs).
     const status = url.searchParams.get('status');
     if (status === null) return out({ automations: list });

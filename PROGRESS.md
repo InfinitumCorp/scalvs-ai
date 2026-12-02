@@ -227,3 +227,14 @@ Checks: `npm test` 256/256, `npm run check` OK (61 files), `npm run build` OK.
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels. The Automations screen does not use the filter yet
 (a UI change for William to approve).
+
+### Overnight build round 12 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| `GET /api/automations/:id` returns one automation with its recent runs (owner only; 404 otherwise). Before, a GET with an id returned the whole list. Bookkeeping stays hidden. No client called the id form, so nothing else changes | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels. No UI change made.

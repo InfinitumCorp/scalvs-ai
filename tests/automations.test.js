@@ -76,6 +76,21 @@ test('the list can be filtered by status: active (on) or paused (off), and an un
   assert.equal((await call(env, '/api/automations?status=running', { cookie: sid('F') })).res.status, 400);
 });
 
+test('GET /api/automations/:id returns that automation with its runs, only for its owner', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('G'), body: { task: 'Single fetch', every: 'day' } });
+  const id = data.automation.id;
+  await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('G') });
+  const one = await call(env, `/api/automations/${id}`, { cookie: sid('G') });
+  assert.equal(one.res.status, 200);
+  assert.equal(one.data.automation.id, id);
+  assert.equal(one.data.automation.runs.length, 1, 'the run history comes with the automation');
+  assert.equal(one.data.automation.cid, undefined, 'bookkeeping stays off the response');
+  assert.equal(one.data.automations, undefined, 'a single fetch does not return the list');
+  assert.equal((await call(env, `/api/automations/${id}`, { cookie: sid('H') })).res.status, 404, 'another visitor cannot read it');
+  assert.equal((await call(env, '/api/automations/nope', { cookie: sid('G') })).res.status, 404);
+});
+
 test('the cron runs only due, enabled automations, PER_TICK at most, and rotates owners fairly', async () => {
   const env = makeEnv();
   const owners = ['o1', 'o2', 'o3'];
