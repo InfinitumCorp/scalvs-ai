@@ -357,3 +357,27 @@ test('a browse run that fails midway still saves the audit entries of the calls 
   assert.equal(trail[0].tool, 'search_notes');
   assert.equal(trail[0].ok, true);
 });
+
+test('writes-off switches every write tool off across connected apps, leaving reads on', async () => {
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Off Switch', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  const labels = async () => (await agentTools(req('/api/run'), {})).tools.map((t) => t.label);
+  assert.ok((await labels()).includes('Off Switch · create_note'));
+
+  // POST only; cross-site refused like the other writes.
+  assert.equal((await call('/api/connectors/writes-off')).status, 405);
+  assert.equal((await call('/api/connectors/writes-off', { method: 'POST', headers: { origin: 'https://evil.example' } })).status, 403);
+
+  const done = await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json();
+  assert.equal(done.ok, true);
+  assert.ok(done.switched >= 1, 'create_note on Off Switch was on');
+  const now = await labels();
+  assert.ok(!now.some((l) => l.endsWith('create_note')));
+  assert.ok(now.some((l) => l.endsWith('search_notes')), 'read tools stay on');
+  // Connections are kept; with nothing left to switch off, a second call changes nothing.
+  const after = await (await call('/api/connectors')).json();
+  assert.ok(after.connections[id]);
+  assert.deepEqual(await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
+});

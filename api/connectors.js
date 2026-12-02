@@ -1,6 +1,7 @@
 // Connectors API (Worker routes /api/connectors/* and /api/oauth/callback).
 //
 //   GET    /api/connectors                          catalog, your connections, custom connectors
+//   POST   /api/connectors/writes-off               {ok, switched}         switch off every write tool on every connected app (read tools stay)
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
 //   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it (?connector= clears one connector)
@@ -273,6 +274,22 @@ export async function handle(request, env) {
         await saveRecord(env, owner, record);
         return json({ ok: true });
       }
+    }
+
+    // POST /api/connectors/writes-off: switches off every write tool on every connected app, so agents
+    // can't change anything until they are switched on again one by one. Read tools and connections stay.
+    if (parts[0] === 'writes-off' && parts.length === 1) {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      let switched = 0;
+      for (const conn of Object.values(record.connections)) {
+        for (const t of conn.tools || []) {
+          if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
+          conn.perms = { ...(conn.perms || {}), [t.name]: false };
+          switched++;
+        }
+      }
+      if (switched) await saveRecord(env, owner, record);
+      return withCookie(json({ ok: true, switched }));
     }
 
     const entry = parts[0] ? entryFor(record, parts[0]) : null;
