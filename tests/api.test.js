@@ -41,3 +41,13 @@ test('successful runtime output includes the provider result', async () => {
   assert.equal(body.mode, 'live');
   assert.equal(body.output, 'Draft memo');
 });
+
+test('colliding tool names are made unique so the provider accepts them', async () => {
+  const { uniqueToolNames } = await import('../api/run.js');
+  const long = 'x'.repeat(64);
+  const out = uniqueToolNames([{ name: 'a' }, { name: 'a' }, { name: long }, { name: long }, { name: 'a_2' }]);
+  const names = out.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(names.every((n) => n.length <= 64));
+  assert.equal(names[0], 'a');
+});
