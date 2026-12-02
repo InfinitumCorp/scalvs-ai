@@ -445,3 +445,15 @@ Note: runs recorded before this change keep their old `at` (the finish time), so
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 31 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| One-step kill switch for connector writes: `POST /api/connectors/writes-off` switches off every write tool that is on, across all connected apps (and custom connectors), and returns `{ ok, switched }`. Read tools, connections and tokens are left alone; a second call switches 0. Owner only (per signed-in account record), POST only (GET is 405), cross-site refused (403). Mirrors the automation pause-all switch | `api/connectors.js` | `tests/connectors.test.js` (new test) |
+
+Checks: `npm test` 270/270, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (a writes-off button on the Connect screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
