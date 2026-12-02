@@ -17,6 +17,7 @@
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   POST   /api/automations/:id/duplicate -> { automation }  (a copy, switched off; no run history)
 //   POST   /api/automations/pause        -> { ok, paused }  (switches every automation off; deletes and edits nothing)
+//   DELETE /api/automations/runs         -> { ok, removed }  (clears run history of every automation; they stay as they are)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
 //
@@ -393,6 +394,19 @@ export async function handle(request, env) {
     await save(env, owner, tag(list));
     await addToIndex(env, owner);
     return out({ automation: list.find((x) => x.agentId === action) });
+  }
+
+  // DELETE /api/automations/runs clears the run history of every automation the person has. The
+  // automations stay as they are (switched on or off, same cadence); only their runs are emptied.
+  if (request.method === 'DELETE' && id === 'runs' && !action) {
+    let removed = 0;
+    for (const x of list) {
+      if (!Array.isArray(x?.runs) || !x.runs.length) continue;
+      removed += x.runs.length;
+      x.runs = [];
+    }
+    if (removed) await save(env, owner, tag(list));
+    return out({ ok: true, removed });
   }
 
   if (id === 'summary' || (id === 'runs' && !action)) return out({ error: 'Method Not Allowed' }, 405);

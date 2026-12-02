@@ -221,6 +221,29 @@ test('DELETE /api/automations/:id/runs clears only that automation history; the 
   assert.equal((await call(env, `/api/automations/${clear.data.automation.id}/runs`, { method: 'DELETE', cookie: sid('J'), origin: 'https://evil.test' })).res.status, 403, 'cross-site clears are refused');
 });
 
+test('DELETE /api/automations/runs clears run history of every automation for this person only; automations stay as they are', async () => {
+  const env = makeEnv();
+  const one = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Run one', every: 'day' } });
+  const two = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Run two', every: 'day' } });
+  const other = await call(env, '/api/automations', { method: 'POST', cookie: sid('Q'), body: { task: 'Other person', every: 'day' } });
+  await call(env, `/api/automations/${one.data.automation.id}/run`, { method: 'POST', cookie: sid('R') });
+  await call(env, `/api/automations/${two.data.automation.id}/run`, { method: 'POST', cookie: sid('R') });
+  await call(env, `/api/automations/${other.data.automation.id}/run`, { method: 'POST', cookie: sid('Q') });
+  await call(env, `/api/automations/${two.data.automation.id}`, { method: 'POST', cookie: sid('R'), body: { enabled: false } });
+  const cleared = await call(env, '/api/automations/runs', { method: 'DELETE', cookie: sid('R') });
+  assert.equal(cleared.res.status, 200);
+  assert.deepEqual(cleared.data, { ok: true, removed: 2 });
+  const list = (await call(env, '/api/automations', { cookie: sid('R') })).data.automations;
+  assert.equal(list.length, 2, 'the automations are kept');
+  assert.ok(list.every((x) => Array.isArray(x.runs) && x.runs.length === 0), 'their runs are cleared');
+  assert.equal(list.find((x) => x.id === two.data.automation.id).enabled, false, 'switched-off state is unchanged');
+  const otherRuns = (await call(env, `/api/automations/${other.data.automation.id}`, { cookie: sid('Q') })).data.automation.runs;
+  assert.equal(otherRuns.length, 1, "another person's run history is untouched");
+  const again = await call(env, '/api/automations/runs', { method: 'DELETE', cookie: sid('R') });
+  assert.deepEqual(again.data, { ok: true, removed: 0 }, 'nothing to clear is not an error');
+  assert.equal((await call(env, '/api/automations/runs', { method: 'DELETE', cookie: sid('R'), origin: 'https://evil.test' })).res.status, 403, 'cross-site clears are refused');
+});
+
 test('POST /api/automations/:id/duplicate copies the task and cadence, switched off, with no run history; owner only', async () => {
   const env = makeEnv();
   const src = await call(env, '/api/automations', { method: 'POST', cookie: sid('D'), body: { name: 'Morning news', task: 'Summarise the news', every: 'day', hour: 7, mode: 'deepsearch' } });

@@ -397,3 +397,16 @@ Checks: `npm test` 266/266, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 27 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Clear run history for all automations at once: `DELETE /api/automations/runs` empties the `runs` of every automation the person has and returns `{ ok, removed }`. The automations stay on or off with the same cadence; other people's runs are untouched; nothing to clear returns `removed: 0`. Owner only, cross-site refused (403). Before, this route returned 405 | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 267/267, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Open point (not tested here): run history syncs and merges by id, so a device that still holds old runs may bring some back after a clear on the server; check this in the sync path before relying on clear-history as a privacy wipe.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
