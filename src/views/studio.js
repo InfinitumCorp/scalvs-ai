@@ -187,6 +187,11 @@ export function bind(root, rerender) {
         schedule: fd.get('schedule'),
       };
       const isNew = !data.id;
+      // Recheck the plan limit on save: the draft may predate a plan change or another tab's agent.
+      if (isNew) {
+        const p = plan();
+        if (getState().agents.length >= p.agents) { toast(`The ${p.label} plan allows ${p.agents} agents. Change plan to add more.`); return; }
+      }
       draft = null;
       update((st) => {
         if (isNew) st.agents.push({ ...data, id: uid('agt'), createdAt: Date.now() });
