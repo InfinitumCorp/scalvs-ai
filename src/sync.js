@@ -18,7 +18,8 @@ export function tokenSubject(token) {
     const part = String(token || '').split('.')[1];
     if (!part) return null;
     const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(decodeURIComponent(escape(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)))));
+    const bytes = Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
     return typeof claims?.sub === 'string' ? claims.sub : null;
   } catch {
     return null;
