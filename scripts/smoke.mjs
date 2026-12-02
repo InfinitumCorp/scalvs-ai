@@ -64,6 +64,24 @@ try {
       failures.push(`${s}: screen did not render`);
     }
   }
+  // One task end to end in demo mode: it runs, streams and finishes as a completed run.
+  screen = 'demo run';
+  await page.evaluate(() => { location.hash = '#/command'; });
+  await page.waitForSelector('#run-form textarea');
+  await page.fill('#run-form textarea', 'Smoke test: list three uses for a paperclip');
+  await page.evaluate(() => document.getElementById('run-form').requestSubmit());
+  try {
+    await page.waitForFunction(() => {
+      const s = JSON.parse(localStorage.getItem('scalvs.state.v1') || '{}');
+      const r = (s.runs || []).find((x) => /paperclip/.test(x.task || ''));
+      return r && r.status !== 'running' && r.status;
+    }, null, { timeout: 30000 });
+    const status = await page.evaluate(() => JSON.parse(localStorage.getItem('scalvs.state.v1')).runs.find((x) => /paperclip/.test(x.task)).status);
+    if (status !== 'completed' && status !== 'awaiting_approval') failures.push(`demo run: ended as ${status}`);
+    else console.log(`ok  demo run (${status})`);
+  } catch {
+    failures.push('demo run: did not finish in 30 s');
+  }
   await browser.close();
 } catch (e) {
   failures.push(`setup: ${e.message}`);
