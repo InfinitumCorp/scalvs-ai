@@ -48,6 +48,8 @@ try {
     // A third-party API refusing localhost (CORS) is about the host, not the app.
     const blocked = m.text().match(/Access to fetch at '([^']+)'/);
     if (blocked && !blocked[1].startsWith(ORIGIN)) return;
+    // The vendored Amplitude SDK logs from this origin when api2.amplitude.com can't be reached.
+    if (/^Amplitude Logger \[Error\]: Failed to fetch/.test(m.text())) return;
     if (/Failed to load resource/.test(m.text()) && !url.startsWith(`${ORIGIN}/src`) && !url.startsWith(`${ORIGIN}/public`)) return;
     failures.push(`${screen}: console error: ${m.text()}`);
   });

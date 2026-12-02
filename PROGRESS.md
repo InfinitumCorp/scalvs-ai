@@ -1,8 +1,23 @@
 # SCALVS.ai build progress
 
-Branch `feat/scalvs-8h-claude-build` (from `main` at 9041a2c). Times are Europe/Moscow.
+Times are Europe/Moscow.
 
-## 2 December 2026 build session (Claude Code)
+## 2 December 2026, second session (branch `feat/scalvs-12h-claude-build`)
+
+Start: `npm test` 247/247 (one sync test flaky), check, build, smoke and `wrangler deploy --dry-run` OK.
+`origin/main` (squash of PR #38) merged in with no content change; every other remote branch is
+already in this branch (patch-equivalent) or was reviewed below.
+
+| Change | Where | Tests |
+|---|---|---|
+| AdMob on in both phone apps with the existing ids: debug builds serve Google's TEST units (`ca-app-pub-3940256099942544/...`), release builds the SCALVS.ai units already in `ads-config.js` | `mobile/android/app/build.gradle`, `SceneDelegate.swift`, `mobile/www/ads-config.js` | `tests/admob.test.js` (new) |
+| AdMob flags reached the shell too late (Android injected them in `onCreate` before the page existed, iOS 0.4 s later), so `boot()` never saw them: now set at document start (Android `addDocumentStartJavaScript` for `https://localhost`, `evaluateJavascript` kept as fallback; iOS `WKUserScript` in `ScalvsBridgeViewController`) | `MainActivity.java`, `SceneDelegate.swift` | `tests/admob.test.js` |
+| The plugin lays the banner over the bottom of the web view, which would hide the sticky composer: Android gives the WebView a bottom margin equal to the visible banner (`AdInset`), iOS matching content and viewport insets. No banner, no layout change | `AdInset.java` (new), `SceneDelegate.swift` | Android debug APK built locally |
+| Automations: OpenBot-style event triggers. `POST /api/automations/:id/webhook` makes a secret URL (hash only stored; a new one replaces the old; `DELETE` or deleting the automation turns it off). `POST /api/automations/hook/:token` (≤ 8 KB) runs it with the body fenced off as data, without the account's connected apps, sharing Run now's cooldown, schedule unchanged, run marked `via: "event"`. API only | `api/automations.js` | `tests/automations.test.js` |
+| Sync retry test waited a fixed 20 ms on real sealing work and flaked under load; it now waits on the outcome | `tests/sync.test.js` | 5/5 runs |
+| Smoke test ignores the vendored Amplitude SDK's "Failed to fetch" when its host is unreachable | `scripts/smoke.mjs` | `npm run smoke` |
+
+## 2 December 2026 build session (Claude Code, branch `feat/scalvs-8h-claude-build`, merged as PR #38)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the
 privacy test); `npm run check` and `npm run build` OK.
@@ -82,8 +97,10 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 
+| Routines started by an event (webhook) | **Added** (second session): automation webhooks |
+
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
-language, Slack/Teams channels. (Audit trail: added this session, API only.)
+language, Slack/Teams channels. (Audit trail and event triggers: API only.)
 
 ### Open items (need William or another repo)
 
