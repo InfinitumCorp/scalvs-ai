@@ -17,11 +17,20 @@ privacy test); `npm run check` and `npm run build` OK.
 | Android: AdMob banner id quote escaping was a no-op (`"\'"` is a bare quote in Java) | `mobile/android/.../MainActivity.java` | — |
 | Desktop: Cumulus ID sign-in (and Create a Cumulus ID) stays inside the window, so people come back signed in; host rules moved to `desktop/hosts.js` | `desktop/` | `tests/desktop.test.js` |
 | CI: auto-deploy jobs use `vars.CI_RUNNER` like the other workflows | `.github/workflows/auto-deploy.yml` | — |
-| Automations: Run now cooldown (429 + Retry-After for 60 s), round-robin cron across owners, one broken owner can't stop the cron, owners with no automations leave the index | `api/automations.js` | `tests/automations.test.js` (new) |
+| Automations: Run now cooldown (429 + Retry-After for 60 s, counted from the start of a run), round-robin cron across owners, one broken owner can't stop the cron, results merged into the current list | `api/automations.js` | `tests/automations.test.js` (new) |
 | OpenBot-style `/skills` in the composer: `/summarize`, `/brief`, `/email`, `/reply`, `/plan`, `/research`, `/swot`, `/review`, `/translate`, `/post`; `/skills` lists them. Server looks instructions up by id | `src/skills.js`, `api/run.js`, `src/views/command.js` | `tests/skills.test.js` |
 | Tool loop: colliding connector/plug-in tool names get `_2`, `_3`... so the provider accepts the request | `api/run.js` | `tests/api.test.js` |
 | Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
+
+| Russia mirror: Stop / closed tab cancels the upstream fetch (the model run stops); optional `MIRROR_KEY` lets the Worker rate-limit each mirror visitor instead of the mirror as one IP (`MIRROR_XFF_HOPS` behind a load balancer) | `mirror/cloudrun/server.mjs`, `worker.js` | `tests/mirror.test.js` (new) |
+
+Code review (medium, whole branch) found and this session fixed: the desktop sign-in change had
+only reached the popup handler (now `will-navigate`/`will-redirect`, popups scalvs.app-only, child
+windows guarded); unknown `/word` tasks were refused (now sent as normal tasks); parallel "Run now"
+requests could all pass the cooldown; a cron tick could overwrite a delete made mid-run; removing
+owners from the cron index could lose a new automation under stale KV reads; the cron cursor was a
+position; `@search` dropped CRLF-framed or unterminated final events.
 
 Browser smoke test (dev server, demo mode): `/skills`, unknown `/name`, empty `/swot`,
 `/summarize ...` (runs Atlas with the skill), and `@search ...` (fails cleanly with "Search needs a
