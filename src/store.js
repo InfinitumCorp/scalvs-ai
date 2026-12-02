@@ -9,6 +9,22 @@ const creditMonth = () => new Date().toISOString().slice(0, 7);
 
 export const uid = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 
+// Starter content every new browser gets. Sync (src/sync.js) leaves untouched copies of these
+// behind on a device's first sign-in, so a second browser doesn't add a second Atlas and Quill.
+const SEED_AGENTS = [
+  { name: 'Atlas', instructions: 'Cite sources inline. Flag anything older than 12 months.' },
+  { name: 'Quill', instructions: 'Plain, confident tone. No jargon. Keep drafts under 400 words.' },
+];
+const SEED_VAULT = [
+  'Organization: Infinitum Corporation, Washington, D.C.',
+  'Audience: business and government decision-makers.',
+];
+export function isSeedItem(kind, item) {
+  if (kind === 'agents') return SEED_AGENTS.some((a) => a.name === item?.name && a.instructions === item?.instructions);
+  if (kind === 'vault') return SEED_VAULT.includes(item?.text);
+  return false;
+}
+
 function seed() {
   const researcher = TEMPLATES[0];
   const writer = TEMPLATES[1];
@@ -20,12 +36,12 @@ function seed() {
     agents: [
       {
         id: uid('agt'), name: 'Atlas', template: researcher.id, role: researcher.role,
-        instructions: 'Cite sources inline. Flag anything older than 12 months.',
+        instructions: SEED_AGENTS[0].instructions,
         tools: [...researcher.tools], memory: true, approval: false, schedule: 'none', createdAt: Date.now(),
       },
       {
         id: uid('agt'), name: 'Quill', template: writer.id, role: writer.role,
-        instructions: 'Plain, confident tone. No jargon. Keep drafts under 400 words.',
+        instructions: SEED_AGENTS[1].instructions,
         tools: [...writer.tools], memory: true, approval: true, schedule: 'none', createdAt: Date.now(),
       },
     ],
@@ -35,8 +51,8 @@ function seed() {
     connections: { cumulus: true, cndctr: true, firm: true },
     geoRouting: false,
     vault: [
-      { id: uid('mem'), text: 'Organization: Infinitum Corporation, Washington, D.C.', products: ['SCALVS.ai', '+SPCTR', 'VEIL</>'] },
-      { id: uid('mem'), text: 'Audience: business and government decision-makers.', products: ['SCALVS.ai'] },
+      { id: uid('mem'), text: SEED_VAULT[0], products: ['SCALVS.ai', '+SPCTR', 'VEIL</>'] },
+      { id: uid('mem'), text: SEED_VAULT[1], products: ['SCALVS.ai'] },
     ],
     wallet: {
       creditMonth: creditMonth(),

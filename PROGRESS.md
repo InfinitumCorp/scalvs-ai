@@ -22,6 +22,8 @@ privacy test); `npm run check` and `npm run build` OK.
 | Tool loop: colliding connector/plug-in tool names get `_2`, `_3`... so the provider accepts the request | `api/run.js` | `tests/api.test.js` |
 | Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
+| Cross-device sync for Cumulus ID accounts: agents, teams and the Context Vault saved to `/api/sync` (sealed in KV per cid, revisioned, 409 on conflict) and merged by item on every device (3-way against the last agreed copy; starter items not duplicated on first sign-in). Background only, no UI change | `api/sync.js`, `src/sync-doc.js`, `src/sync.js`, `src/app.js`, `src/store.js`, `worker.js` | `tests/sync.test.js` (new) |
+| Mobile lockfile: Dependabot glob 14.0.7 and minimatch 11.0.10 brought in | `mobile/package-lock.json` | — |
 
 | Russia mirror: Stop / closed tab cancels the upstream fetch (the model run stops); optional `MIRROR_KEY` lets the Worker rate-limit each mirror visitor instead of the mirror as one IP (`MIRROR_XFF_HOPS` behind a load balancer) | `mirror/cloudrun/server.mjs`, `worker.js` | `tests/mirror.test.js` (new) |
 
@@ -72,7 +74,7 @@ language and audit trail, Slack/Teams channels.
 
 ### Checks
 
-`npm test` (209), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (218), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):

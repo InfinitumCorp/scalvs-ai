@@ -77,6 +77,14 @@ Setup before deploying:
 
 Each OAuth app's redirect URI is `https://scalvs.app/api/oauth/callback`. Apps without their secrets show "needs setup". All other directory connectors work with no setup.
 
+## Sync across devices (`/api/sync`)
+
+Signed in with Cumulus ID, a person's agents, teams and Context Vault follow them to every browser, desktop and phone app where they sign in. Runs, forecasts, the simulated wallet, plan and billing stay per device (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
+
+- `GET /api/sync` and `POST /api/sync {doc, baseRev}` need the Cumulus ID access token (verified like `/api/openclaw`). Records live in the `CONNECT` KV namespace under a hash of the cid, sealed with AES-GCM (`CONNECT_SECRET`); 256 KB cap; only known fields are kept (`src/sync-doc.js`).
+- Each save names the revision it built on. If another device saved first the server answers 409 with its copy, and the device merges by item id against the copy both last agreed on: one-sided edits, adds and deletes all survive; an item edited on both sides takes the server's version. On a device's first sign-in, untouched starter agents and memories are not added a second time.
+- Devices save 1.5 s after a change, when the tab is hidden or closed, and pull on sign-in and when the tab comes back (at most every 30 s).
+
 ## Validation
 
 Prototype credits reset by UTC calendar month. Queued steps in active teams reserve credits; rejecting or failing a run releases its unused reservation. Plan changes are rechecked before each step. Started steps consume prototype credits even if the provider fails; these credits are not provider-token billing. Limits are browser-local and are not a production billing or authorization boundary. Active and approval-pending runs are retained independently of the 40-item finished-history limit.
@@ -184,7 +192,7 @@ dev-server.mjs        zero-dependency local server
 
 ## Next steps
 
-- Accounts (Cumulus://ID) and a database so agents, runs and the vault sync across devices
+- Sync runs and forecast history across devices (agents, teams and the vault already sync)
 - Real connectors (email, Slack, GitHub) behind OAuth, with approvals enforced server-side
 - Server-side scheduler for scheduled agents
 - Tool use in the agent runtime (web search, files) with per-tool approval
