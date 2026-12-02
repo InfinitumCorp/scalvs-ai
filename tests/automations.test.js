@@ -463,3 +463,26 @@ test('results are delivered to the automation\'s webhook, which is never sent ba
     auto.useDeliveryFetch((...args) => fetch(...args));
   }
 });
+
+test('results can go to an approved Telegram chat only', async () => {
+  const tg = await import('../api/telegram.js');
+  const env = { ...makeEnv(), TELEGRAM_BOT_TOKEN: 't0k', TELEGRAM_ALLOWED_CHATS: '42,-100' };
+  const sent = [];
+  tg.useTelegramFetch(async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return new Response('{"ok":true}'); });
+  try {
+    assert.equal(auto.deliveryTarget('telegram:42', env).kind, 'telegram');
+    for (const bad of ['telegram:43', 'telegram:abc', 'telegram:42; x', 'telegram:']) assert.equal(auto.deliveryTarget(bad, env), null, bad);
+    assert.equal(auto.deliveryTarget('telegram:42', { ...env, TELEGRAM_BOT_TOKEN: '' }), null); // bot not set up
+    assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('T'), body: { task: 'T', deliver: 'telegram:43' } })).res.status, 400);
+    const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('T'), body: { task: 'T', every: 'day', deliver: 'telegram:-100' } });
+    assert.deepEqual({ ...data.automation.deliver }, { kind: 'telegram', host: 'telegram' });
+    assert.ok(!JSON.stringify(data).includes('-100'));
+    const ran = await call(env, `/api/automations/${data.automation.id}/run`, { method: 'POST', cookie: sid('T') });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body.chat_id, '-100');
+    assert.ok(sent[0].body.text.startsWith('SCALVS.ai automation'));
+    assert.equal(ran.data.automation.runs[0].delivered, true);
+  } finally {
+    tg.useTelegramFetch((...args) => fetch(...args));
+  }
+});

@@ -13,10 +13,10 @@
 //   POST   /api/automations/:id/webhook  -> { automation, webhook }  (new secret URL; replaces any old one)
 //   DELETE /api/automations/:id/webhook  -> { automation }
 //   POST   /api/automations/hook/:token  any body (<= 8 KB) -> 202 { ok, id }   (event trigger, no session)
-//   POST   /api/automations or /:id   { deliver: "https://hooks.slack.com/..." | null }  (result delivery)
+//   POST   /api/automations or /:id   { deliver: "https://hooks.slack.com/..." | "telegram:<chat id>" | null }  (result delivery)
 //
 // Result delivery (OpenBot-style channels): each run's result is also POSTed to a Slack or
-// Discord incoming webhook, or to any other public https URL as JSON. The URL is kept on the
+// Discord incoming webhook, to an approved Telegram chat, or to any other public https URL as JSON. The URL is kept on the
 // server and never sent back (responses show only its kind and host).
 //
 // Event triggers (OpenBot-style routines that start on an event): another service POSTs to the
@@ -33,13 +33,14 @@ import * as run from './run.js';
 import { actFor } from './_internal.js';
 import { skillById } from '../src/skills.js';
 import { createCidVerifier } from './scalvs-agent.js';
+import { canSendTo, sendTo } from './telegram.js';
 
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
 // Agent Studio schedules -> automation cadence, and the standing task a scheduled agent runs.
 const AGENT_EVERY = { hourly: 'hour', daily: 'day', weekly: 'week' };
 export const AGENT_TASK = 'Scheduled run. Carry out your standing instructions and report what is new or changed since your last run, briefly.';
 const MAX_PER_OWNER = 20;
-const BAD_DELIVERY = 'Results can go to a Slack or Discord webhook, or another public https URL.';
+const BAD_DELIVERY = 'Results can go to a Slack or Discord webhook, an approved Telegram chat (telegram:<chat id>), or another public https URL.';
 const INDEX = 'auto:index';
 const CURSOR = 'auto:cursor';
 // "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
@@ -99,8 +100,11 @@ export const HOOK_MAX_BYTES = 8 * 1024;
 
 // A delivery URL: https, a public host name (no IP literals, localhost or internal names), no
 // user:password part. Returns { url, kind } or null.
-export function deliveryTarget(raw) {
+export function deliveryTarget(raw, env) {
   if (typeof raw !== 'string' || raw.length > 500) return null;
+  // `telegram:<chat id>`: only a chat already approved for the Telegram channel (and only while the bot is set up).
+  const tg = /^telegram:(-?\d{1,20})$/.exec(raw.trim());
+  if (tg) return canSendTo(env, tg[1]) ? { url: `telegram:${tg[1]}`, kind: 'telegram', chat: tg[1] } : null;
   let u;
   try { u = new URL(raw.trim()); } catch { return null; }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
@@ -124,10 +128,15 @@ let deliveryFetch = (...args) => fetch(...args);
 /** Tests swap the outgoing fetch. */
 export function useDeliveryFetch(fn) { deliveryFetch = fn; }
 
-async function deliver(a, result) {
-  const target = deliveryTarget(a.deliver);
+async function deliver(env, a, result) {
+  const target = deliveryTarget(a.deliver, env);
   if (!target) return;
   try {
+    if (target.kind === 'telegram') {
+      const text = deliveryBody('discord', a, result).content; // title + text, plain
+      result.delivered = await sendTo(env, target.chat, text.replace(/\*\*/g, ''));
+      return;
+    }
     const res = await deliveryFetch(target.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'user-agent': 'SCALVS.ai-automations' },
@@ -182,7 +191,7 @@ async function execute(env, a, { event } = {}) {
     result = { at: Date.now(), ok: false, error: String(e?.message || e).slice(0, 300) };
   }
   if (event != null) result.via = 'event';
-  await deliver(a, result);
+  await deliver(env, a, result);
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
   a.lastRun = result.at;
   // An event run doesn't move the schedule.
@@ -361,8 +370,8 @@ export async function handle(request, env, ctx) {
   const view = (a) => {
     if (!a || typeof a !== 'object') return a;
     const { cid: _c, fromBrowser: _f, hook, deliver: to, ...rest } = a;
-    const target = deliveryTarget(to);
-    return { ...rest, webhook: !!hook, deliver: target ? { kind: target.kind, host: new URL(target.url).hostname } : null };
+    const target = deliveryTarget(to, env);
+    return { ...rest, webhook: !!hook, deliver: target ? { kind: target.kind, host: target.kind === 'telegram' ? 'telegram' : new URL(target.url).hostname } : null };
   };
   const out = (body, status = 200) => json({
     ...body,
@@ -412,7 +421,7 @@ export async function handle(request, env, ctx) {
     const a = clean(body);
     if (!a.task) return out({ error: 'Describe the task to automate.' }, 400);
     if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
-    const to = body?.deliver ? deliveryTarget(body.deliver) : null;
+    const to = body?.deliver ? deliveryTarget(body.deliver, env) : null;
     if (body?.deliver && !to) return out({ error: BAD_DELIVERY }, 400);
     const auto = { id: randomId(9), ...a, ...(to ? { deliver: to.url } : {}), enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] };
     list.unshift(auto);
@@ -466,7 +475,7 @@ export async function handle(request, env, ctx) {
     if ('deliver' in body) {
       if (!body.deliver) delete a.deliver;
       else {
-        const to = deliveryTarget(body.deliver);
+        const to = deliveryTarget(body.deliver, env);
         if (!to) return out({ error: BAD_DELIVERY }, 400);
         a.deliver = to.url;
       }

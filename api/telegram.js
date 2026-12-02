@@ -67,6 +67,19 @@ async function api(env, method, body) {
   return res?.ok ?? false;
 }
 
+/** True when the bot is configured and the chat is on the allowed list (what automations may deliver to). */
+export function canSendTo(env, chatId) {
+  return !!env_(env, 'TELEGRAM_BOT_TOKEN') && allowedChats(env).has(String(chatId));
+}
+
+/** Send text to an allowed chat (automation delivery). Resolves true when every part was accepted. */
+export async function sendTo(env, chatId, text) {
+  if (!canSendTo(env, chatId)) return false;
+  let ok = true;
+  for (const part of chunks(text)) ok = (await api(env, 'sendMessage', { chat_id: chatId, text: part })) && ok;
+  return ok;
+}
+
 async function reply(env, chatId, text, replyTo) {
   for (const [i, part] of chunks(text).entries()) {
     await api(env, 'sendMessage', { chat_id: chatId, text: part, ...(i === 0 && replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}) });

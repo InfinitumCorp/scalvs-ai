@@ -87,7 +87,8 @@ An automation can also start on an event: `POST /api/automations/:id/webhook` re
 (`/api/automations/hook/<token>`; only its hash is stored, a new one replaces the old). Another
 service POSTs up to 8 KB to it and the automation runs with that body attached as data, without the
 account's connected apps. `{ "deliver": "<url>" }` on an automation sends each run's result to a
-Slack or Discord incoming webhook, or to any other public https URL as JSON.
+Slack or Discord incoming webhook, or to any other public https URL as JSON. `"telegram:<chat id>"`
+sends it to a chat already listed in `TELEGRAM_ALLOWED_CHATS` (see the Telegram channel below).
 
 ## Telegram channel (`/api/telegram`)
 
