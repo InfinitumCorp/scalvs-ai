@@ -5,9 +5,10 @@ import { readFileSync, rmSync, mkdtempSync, cpSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ANALYTICS = /amplitude|mixpanel|mxpnl|googletagmanager|gtag\(|posthog|segment\.com|plausible|umami/i;
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 
 test('privacy.html loads no analytics', () => {
   assert.doesNotMatch(readFileSync(join(root, 'privacy.html'), 'utf8'), ANALYTICS);
