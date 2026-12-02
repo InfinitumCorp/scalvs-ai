@@ -260,3 +260,14 @@ Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 15 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Audit trail can be cleared for one connector: `DELETE /api/connectors/audit?connector=<name>` (case-insensitive) removes only that connector's entries and returns `{ ok, removed }`. Without the filter the whole trail is cleared as before (now also returns `removed`) | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing audit test) |
+
+Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

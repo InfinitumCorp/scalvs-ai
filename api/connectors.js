@@ -3,7 +3,7 @@
 //   GET    /api/connectors                          catalog, your connections, custom connectors
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
-//   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it
+//   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it (?connector= clears one connector)
 //   GET    /api/connectors/audit/summary    {summary}  the trail counted per connector (calls, failed, writes, last call)
 //   POST   /api/connectors/:id/connect              {token?}               connect; OAuth answers {redirect}
 //   POST   /api/connectors/:id/disconnect                                 forget tokens
@@ -243,7 +243,16 @@ export async function handle(request, env) {
         if (Number.isFinite(limit) && limit > 0) trail = trail.slice(0, Math.min(limit, AUDIT_MAX));
         return withCookie(json({ audit: trail }));
       }
-      if (request.method === 'DELETE') { record.audit = []; await saveRecord(env, owner, record); return withCookie(json({ ok: true })); }
+      if (request.method === 'DELETE') {
+        // ?connector=<name, case-insensitive> clears only that connector's entries; without it the whole trail goes.
+        const trail = Array.isArray(record.audit) ? record.audit : [];
+        const connector = (url.searchParams.get('connector') || '').trim().toLowerCase();
+        const kept = connector ? trail.filter((e) => String(e.connector || '').toLowerCase() !== connector) : [];
+        const removed = trail.length - kept.length;
+        record.audit = kept;
+        await saveRecord(env, owner, record);
+        return withCookie(json({ ok: true, removed }));
+      }
       return json({ error: 'Method not allowed' }, 405);
     }
 
