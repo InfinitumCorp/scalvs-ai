@@ -169,6 +169,23 @@ test('agent tool calls land in the audit trail, without arguments or output', as
   assert.deepEqual((await (await call('/api/connectors/audit')).json()).audit, []);
 });
 
+test('a run saves only its own changes: permission changes and a cleared audit made meanwhile stay', async () => {
+  const { connections } = await (await call('/api/connectors')).json();
+  const id = Object.keys(connections).find((k) => connections[k].tools?.some((t) => t.name === 'search_notes'));
+  assert.ok(id);
+  const started = await agentTools(req('/api/run'), {});
+  const tool = started.tools.find((t) => t.label.endsWith('search_notes'));
+  await tool.run({ q: 'during' });
+  // While the run is still going, the person turns the tool off and clears the audit trail.
+  await call(`/api/connectors/${id}/tools/search_notes`, { method: 'POST', body: { enabled: false } });
+  await tool.run({ q: 'again' });
+  await started.save();
+  assert.equal((await agentTools(req('/api/run'), {})).tools.some((t) => t.label.endsWith('search_notes')), false);
+  const { audit: trail } = await (await call('/api/connectors/audit')).json();
+  assert.equal(trail.filter((e) => e.tool === 'search_notes').length >= 2, true);
+  await call(`/api/connectors/${id}/tools/search_notes`, { method: 'POST', body: { enabled: true } });
+});
+
 test('open servers connect without sign-in; others fall back to a token', async () => {
   const open = (await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Open', url: `${base}/open-mcp` } })).json()).custom;
   const r = await (await call(`/api/connectors/${open.id}/connect`, { method: 'POST', body: {} })).json();

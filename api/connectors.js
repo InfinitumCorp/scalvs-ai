@@ -298,6 +298,8 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
   const record = await loadRecord(env, sid);
   let dirty = false;
   const tools = [];
+  const added = []; // audit entries from this run, newest first
+  const startedWith = new Map(Object.values(record.connections).map((c) => [c.id, { connectedAt: c.connectedAt, tokens: JSON.stringify(c.tokens), error: c.error }]));
   for (const conn of Object.values(record.connections)) {
     const entry = entryFor(record, conn.id);
     if (!entry || conn.error) continue;
@@ -316,11 +318,28 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
             ok = !out.isError;
             return (out.isError ? `Error: ${out.text}` : out.text).slice(0, 8000) || '(no output)';
           } finally {
-            audit(record, { connector: entry.name, tool: t.name, write: !isReadOnlyTool(t), ok, via: source });
+            const at = Date.now();
+            added.unshift({ at, connector: entry.name, tool: t.name, write: !isReadOnlyTool(t), ok, via: source });
           }
         },
       });
     }
   }
-  return { tools, save: async () => { if (dirty) await saveRecord(env, sid, record); } };
+  // Save only what this run changed (refreshed tokens, a sign-in error, audit entries) onto the
+  // record as it is now: permission changes, disconnects or a cleared audit trail made while the
+  // run was working are kept, not overwritten with the copy loaded when it started.
+  const save = async () => {
+    if (!dirty) return;
+    const fresh = await loadRecord(env, sid);
+    for (const [id, was] of startedWith) {
+      const mine = record.connections[id];
+      const now = fresh.connections[id];
+      if (!mine || !now || now.connectedAt !== was.connectedAt) continue; // disconnected or reconnected meanwhile
+      if (JSON.stringify(mine.tokens) !== was.tokens) now.tokens = mine.tokens;
+      if (mine.error !== was.error) now.error = mine.error;
+    }
+    if (added.length) fresh.audit = [...added, ...(Array.isArray(fresh.audit) ? fresh.audit : [])].slice(0, AUDIT_MAX);
+    await saveRecord(env, sid, fresh);
+  };
+  return { tools, save };
 }
