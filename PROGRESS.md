@@ -10,6 +10,8 @@ Times are Europe/Moscow.
 | Automations deliver results to an approved Telegram chat: `deliver: "telegram:<chat id>"` (only chats in `TELEGRAM_ALLOWED_CHATS`, only while the bot is set up; the id is never sent back) | `api/automations.js`, `api/telegram.js` | `tests/automations.test.js` |
 | `/skills` in every chat channel (Telegram, Slack, Teams, Discord, WhatsApp): `/summarize <text>` runs with that skill, `/skills` lists them, `/plan@BotName` suffix handled, empty skill gets a hint, unknown `/word` is a normal task | `api/_channel.js` | `tests/telegram.test.js` |
 
+Round check (3 Dec 2026, later): `npm test` 311/311, `npm run check`, `npm run build`, `npm run smoke` OK; `cap sync android`; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected device, running after 12 s, no `FATAL EXCEPTION`. HRVST collector `public/hrvst-usage.js` still matches HRVST's current `src/collector/hrvst-usage.js` (apart from the header line).
+
 Android test gate (before push; re-run after the channel `/skills` change: `npm test` 311/311, same Gradle results, APK running after 12 s, no FATAL EXCEPTION). Earlier run: `npm test` 304/304, `npm run check`, `npm run build`; `cap sync android`;
 `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (lint: no new issues). Debug APK
 installed on the connected device (adb), launched, still running after 12 s, no `FATAL EXCEPTION` in
