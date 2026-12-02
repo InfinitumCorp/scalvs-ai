@@ -93,6 +93,8 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):
+- Re-run after the sync, connector, automation and Drive work: Phone apps run 46818082368 (Android,
+  iOS) and Desktop apps run 46818077457 (Windows, macOS, Linux) all succeeded.
 - Phone apps (run 46802684270): Android and iOS simulator builds succeeded, iOS including the
   Amplitude-Swift re-add after `cap sync`.
 - Desktop apps (run 46802689033): Windows, macOS and Linux builds succeeded.
