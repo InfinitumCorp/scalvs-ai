@@ -1,12 +1,12 @@
 // SCALVS.ai desktop: a secure window onto https://scalvs.app. The app itself
-// is the live site, so it updates with every deploy. Only scalvs.app pages
-// open inside the window; every other link opens in the system browser.
+// is the live site, so it updates with every deploy. Only scalvs.app pages and the Cumulus ID
+// sign-in pages open inside the window (so "Sign in" and "Create a Cumulus ID" come back to the
+// app signed in); every other link opens in the system browser.
 const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const path = require('node:path');
 
 const HOME = 'https://scalvs.app/#/command';
-const ALLOWED = new Set(['scalvs.app', 'www.scalvs.app']);
-const isAllowed = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && ALLOWED.has(u.hostname); } catch { return false; } };
+const { isAllowed, opensInApp } = require('./hosts.js');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -32,7 +32,7 @@ function createWindow() {
     if (isMain && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { url: url || HOME } });
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowed(url)) return { action: 'allow' };
+    if (opensInApp(url)) return { action: 'allow' };
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
