@@ -25,6 +25,14 @@ export const SKILLS = [
     instructions: 'Translate the text. If the task names a target language use it; otherwise translate into English (or into Russian if the text is already English). Keep meaning, tone, names, numbers and formatting; output only the translation.' },
   { id: 'post', name: 'Post', hint: 'Social post drafts',
     instructions: 'Write three alternative social media posts about the topic: one for LinkedIn (under 150 words), one for X (under 280 characters) and one for Telegram. No invented facts or statistics. They are drafts for approval; never claim they were published.' },
+  { id: 'actions', name: 'Action items', hint: 'Owner, task and due date from notes',
+    instructions: 'List every action item in the material as a table: owner (the name given, or "unassigned"), task, due date (the date given, or "none stated"), and the short quote it comes from. Do not invent owners or dates. End with items that look agreed but have no owner.' },
+  { id: 'compare', name: 'Compare', hint: 'Options side by side, with a verdict',
+    instructions: 'Compare the options in a table: criteria as rows, options as columns. Use only facts from the material and mark every estimate as an estimate. Then give a verdict in two sentences that names the single factor that decides it.' },
+  { id: 'explain', name: 'Explain', hint: 'Plain-language explanation for a newcomer',
+    instructions: 'Explain the topic to someone new to it: a one-sentence summary, then up to three short paragraphs in plain words (one analogy at most), then a glossary of terms a newcomer would not know. Do not simplify the facts themselves.' },
+  { id: 'checklist', name: 'Checklist', hint: 'Pre-flight checklist with stop conditions',
+    instructions: 'Turn the task into a checklist grouped as Before, During and After. Each item is one action someone can verify with yes or no. Mark the items that block everything after them with "STOP IF:" and the condition.' },
 ];
 
 const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
