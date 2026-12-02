@@ -200,6 +200,27 @@ test('agent tool calls land in the audit trail, without arguments or output', as
   assert.equal((await filtered('?since=')).length, trail.length);
   assert.equal((await filtered('?limit=1')).length, 1);
   assert.equal((await filtered('?limit=0')).length, trail.length);
+  // Summary: the trail counted per connector (calls, failed, writes, last call), busiest first.
+  const { summary } = await (await call('/api/connectors/audit/summary')).json();
+  assert.equal(summary.total, trail.length);
+  assert.equal(summary.failed, trail.filter((e) => e.ok === false).length);
+  assert.equal(summary.writes, trail.filter((e) => e.write === true).length);
+  const mock = summary.connectors.find((c) => c.connector === 'Mock Notes');
+  assert.equal(mock.calls, trail.filter((e) => e.connector === 'Mock Notes').length);
+  assert.equal(mock.lastAt, Math.max(...trail.filter((e) => e.connector === 'Mock Notes').map((e) => e.at)));
+  assert.equal(summary.connectors.reduce((n, c) => n + c.calls, 0), trail.length);
+  for (let i = 1; i < summary.connectors.length; i++) assert.ok(summary.connectors[i - 1].calls >= summary.connectors[i].calls);
+  const { summarizeAudit } = await import('../api/connectors.js');
+  assert.deepEqual(summarizeAudit([]), { total: 0, failed: 0, writes: 0, connectors: [] });
+  assert.deepEqual(summarizeAudit([
+    { connector: 'B', at: 5, ok: false, write: true },
+    { connector: 'A', at: 9, ok: true, write: false },
+    { connector: 'B', at: 7, ok: true, write: false },
+  ]), { total: 3, failed: 1, writes: 1, connectors: [
+    { connector: 'B', calls: 2, failed: 1, writes: 1, lastAt: 7 },
+    { connector: 'A', calls: 1, failed: 0, writes: 0, lastAt: 9 },
+  ] });
+  assert.equal((await call('/api/connectors/audit/summary', { method: 'POST' })).status, 405);
   assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
   assert.deepEqual((await (await call('/api/connectors/audit')).json()).audit, []);
 });
