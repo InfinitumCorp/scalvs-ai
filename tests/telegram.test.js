@@ -86,3 +86,45 @@ test('chunks split long replies on line breaks, at most 5 messages', () => {
   assert.deepEqual(tg.chunks(''), []);
   assert.deepEqual([...tg.allowedChats(makeEnv())], ['42', '-100777']);
 });
+
+test('a chat not on the list is told once, not on every message', async () => {
+  const env = makeEnv();
+  let sent = capture();
+  await post(env, update(20, 'hi', 555));
+  assert.equal(sent.length, 1);
+  sent = capture();
+  await post(env, update(21, 'hi again', 555));
+  assert.equal(sent.length, 0);
+});
+
+test('the reply is sent from waitUntil when the platform has it', async () => {
+  const sent = capture();
+  const waits = [];
+  const res = await tg.POST(new Request('https://scalvs.test/api/telegram', {
+    method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 's3cret' }, body: JSON.stringify(update(22, 'question')),
+  }), makeEnv(), { waitUntil: (p) => waits.push(p) });
+  assert.equal(res.status, 200);
+  assert.equal(waits.length, 1);
+  await Promise.all(waits);
+  assert.ok(sent.some((s) => s.method === 'sendMessage'));
+});
+
+test('over 5 messages: the last one says the answer was cut; surrogate pairs are never split', async () => {
+  const parts = tg.chunks('y'.repeat(tg.CHUNK * 7));
+  assert.equal(parts.length, 5);
+  assert.match(parts[4], /Answer cut short/);
+  assert.ok(parts.every((p) => p.length <= tg.CHUNK));
+  const emoji = 'a'.repeat(tg.CHUNK - 1) + '😀' + 'b'.repeat(10);
+  const [first, second] = tg.chunks(emoji);
+  assert.ok(!/[\uD800-\uDBFF]$/.test(first));
+  assert.ok(second.startsWith('😀'));
+});
+
+test('channelAnswer gives up after its time limit with a clear message', async () => {
+  const { channelAnswer, cutAt } = await import('../api/_channel.js');
+  const out = await channelAnswer(makeEnv(), 'x', 'Telegram', { timeoutMs: 0 });
+  assert.equal(typeof out, 'string');
+  assert.ok(out.startsWith('Sorry'));
+  assert.equal(cutAt('ab😀', 3), 2);
+  assert.equal(cutAt('abc', 5), 5);
+});

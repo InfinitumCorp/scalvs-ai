@@ -13,7 +13,7 @@
 // Runs use no connected apps.
 
 import { kv } from './_vault.js';
-import { channelAnswer } from './_channel.js';
+import { channelAnswer, cutAt } from './_channel.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const env_ = (env, k) => env?.[k] ?? (typeof process !== 'undefined' ? process.env?.[k] : undefined);
@@ -47,13 +47,26 @@ let slackFetch = (...args) => fetch(...args);
 /** Tests swap the Slack API fetch. */
 export function useSlackFetch(fn) { slackFetch = fn; }
 
+const MAX_OUT = 12000;
+export function fitSlack(text) {
+  const t = String(text);
+  return t.length <= MAX_OUT ? t : `${t.slice(0, cutAt(t, MAX_OUT - 50))}\n\n(Answer cut short: too long for Slack.)`;
+}
+
 async function post(env, channel, text, threadTs) {
-  await slackFetch('https://slack.com/api/chat.postMessage', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${env_(env, 'SLACK_BOT_TOKEN')}` },
-    body: JSON.stringify({ channel, text: String(text).slice(0, 12000), ...(threadTs ? { thread_ts: threadTs } : {}) }),
-    signal: AbortSignal.timeout(10000),
-  }).catch(() => null);
+  try {
+    const res = await slackFetch('https://slack.com/api/chat.postMessage', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=utf-8', authorization: `Bearer ${env_(env, 'SLACK_BOT_TOKEN')}` },
+      body: JSON.stringify({ channel, text: fitSlack(text), ...(threadTs ? { thread_ts: threadTs } : {}) }),
+      signal: AbortSignal.timeout(10000),
+    });
+    // Slack reports errors (not_in_channel, missing_scope...) as HTTP 200 with ok: false.
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) console.error('slack: chat.postMessage failed', res.status, data.error || '');
+  } catch (e) {
+    console.error('slack: chat.postMessage failed', e?.message || e);
+  }
 }
 
 export async function POST(request, env, ctx) {

@@ -75,3 +75,10 @@ test('questionOf strips mentions', () => {
   assert.equal(slack.questionOf('<@U0BOT> hi <@U1|bob> there'), 'hi  there');
   assert.deepEqual([...slack.allowedTeams(makeEnv())], ['T1', 'T2']);
 });
+
+test('fitSlack marks long answers as cut', () => {
+  assert.equal(slack.fitSlack('short'), 'short');
+  const long = slack.fitSlack('z'.repeat(20000));
+  assert.ok(long.length <= 12000);
+  assert.match(long, /Answer cut short/);
+});

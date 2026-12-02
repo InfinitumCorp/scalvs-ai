@@ -76,7 +76,9 @@ export default {
     const handler = api[request.method];
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
     // Model calls cost money and the API is public: cap POSTs per client IP.
-    if (request.method === 'POST' && env.API_LIMIT) {
+    // Chat channel webhooks all come from a few Telegram/Slack server IPs: one shared bucket would drop
+    // messages, and each channel already checks its own secret and allow-list.
+    if (request.method === 'POST' && env.API_LIMIT && !isChannel) {
       const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });
       if (!success) {
         return new Response(JSON.stringify({ error: 'Too many requests. Wait a minute and retry.' }), {

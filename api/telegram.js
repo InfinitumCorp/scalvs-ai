@@ -9,10 +9,11 @@
 //   TELEGRAM_ALLOWED_CHATS    comma-separated chat ids that may use it (others get a short refusal)
 //
 // Runs use no connected apps: a chat message is outside input. Each update is handled once
-// (Telegram retries unanswered webhooks), and the run happens inside the request.
+// (Telegram retries unanswered webhooks); the webhook is acknowledged at once and the reply is sent
+// from ctx.waitUntil, with the run capped at 25 s (api/_channel.js).
 
 import { kv } from './_vault.js';
-import { channelAnswer } from './_channel.js';
+import { channelAnswer, cutAt } from './_channel.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const MAX_IN = 4000;
@@ -39,12 +40,17 @@ export function chunks(text, size = CHUNK) {
   let rest = String(text || '').trim();
   while (rest.length > size) {
     let cut = rest.lastIndexOf('\n', size);
-    if (cut < size / 2) cut = size;
+    if (cut < size / 2) cut = cutAt(rest, size);
     out.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }
   if (rest) out.push(rest);
-  return out.slice(0, 5);
+  if (out.length > 5) {
+    const last = out[4];
+    out.length = 5;
+    out[4] = `${last.slice(0, cutAt(last, size - 60))}\n\n(Answer cut short: too long for Telegram.)`;
+  }
+  return out;
 }
 
 let tgFetch = (...args) => fetch(...args);
@@ -67,7 +73,7 @@ async function reply(env, chatId, text, replyTo) {
   }
 }
 
-export async function POST(request, env) {
+export async function POST(request, env, ctx) {
   const token = env_(env, 'TELEGRAM_BOT_TOKEN');
   const secret = env_(env, 'TELEGRAM_WEBHOOK_SECRET');
   if (!token || !secret) return json({ error: 'Not found' }, 404);
@@ -84,7 +90,12 @@ export async function POST(request, env) {
   }
   const chatId = msg.chat.id;
   if (!allowedChats(env).has(String(chatId))) {
-    await reply(env, chatId, `This SCALVS.ai bot only answers approved chats. Chat id: ${chatId}`);
+    // Told once per chat (a group with privacy mode off would otherwise get a refusal per message).
+    const told = `tg:refused:${chatId}`;
+    if (!(await kv(env).get(told))) {
+      await kv(env).put(told, '1', { expirationTtl: 7 * 86400 });
+      await reply(env, chatId, `This SCALVS.ai bot only answers approved chats. Chat id: ${chatId}`);
+    }
     return json({ ok: true });
   }
   const text = msg.text.trim();
@@ -94,7 +105,10 @@ export async function POST(request, env) {
     return json({ ok: true });
   }
   await api(env, 'sendChatAction', { chat_id: chatId, action: 'typing' });
-  const out = await channelAnswer(env, text.slice(0, MAX_IN), 'Telegram');
-  await reply(env, chatId, out, msg.message_id);
+  // Acknowledged at once (so Telegram doesn't resend while the agent works); the reply follows.
+  const work = channelAnswer(env, text.slice(0, MAX_IN), 'Telegram')
+    .then((out) => reply(env, chatId, out, msg.message_id))
+    .catch((e) => console.error('telegram: reply failed', e?.message || e));
+  if (ctx?.waitUntil) ctx.waitUntil(work); else await work;
   return json({ ok: true });
 }
