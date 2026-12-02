@@ -77,7 +77,7 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Checks
 
-`npm test` (221), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (222), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):

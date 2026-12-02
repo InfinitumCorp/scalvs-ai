@@ -114,9 +114,14 @@ export function createSync({
         return status;
       }
       if (code !== 409) { status = code === 401 ? 'signed-out' : 'error'; return status; }
+      if (!data.doc) {
+        // The server lost its copy (or never had one): this device's copy becomes it, nothing is merged away.
+        meta = { cid: who.cid, rev: Number.isInteger(data.rev) ? data.rev : 0, base: null };
+        continue;
+      }
       // Another device saved first: merge with its copy and try again on top of it.
       apply(mergeDocs(mine, data.doc, meta.rev ? meta.base : null, { isSeed }));
-      meta = { cid: who.cid, rev: data.rev, base: data.doc ? sanitizeDoc(data.doc) : null };
+      meta = { cid: who.cid, rev: data.rev, base: sanitizeDoc(data.doc) };
       writeMeta(meta);
     }
     status = 'conflict';

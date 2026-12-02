@@ -141,3 +141,17 @@ test('signed out: no requests', async () => {
   assert.equal(calls, 0);
   assert.equal(pick({ agents: 'nope' }).agents.length, 0);
 });
+
+test('if the server loses its copy, a device re-uploads everything instead of deleting it', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_z', [agent('a1', 'Atlas'), agent('a2', 'Mine')]);
+  await laptop.s.pull();
+  env._m.clear(); // e.g. CONNECT_SECRET rotated: the sealed record can't be read
+  laptop.edit((st) => { st.agents[1].name = 'Mine 2'; });
+  assert.equal(await laptop.s.flush(), 'synced');
+  assert.deepEqual(laptop.state.agents.map((a) => a.name), ['Atlas', 'Mine 2']);
+  const phone = device(handler, env, 'cid_z', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((a) => a.name), ['Atlas', 'Mine 2']);
+});
