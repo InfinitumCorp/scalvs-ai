@@ -14,6 +14,7 @@
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
+//   POST   /api/automations/:id/duplicate -> { automation }  (a copy, switched off; no run history)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
 //
@@ -403,6 +404,17 @@ export async function handle(request, env) {
     const stored = await storeResult(env, owner, a);
     if (!stored) return out({ error: 'Automation not found' }, 404);
     return out({ automation: stored });
+  }
+  // POST /api/automations/:id/duplicate -> a copy of this automation's task, agent, mode and cadence.
+  // The copy starts switched off, so it is reviewed before it spends model calls. Its run history,
+  // failure streak and run mark are not copied, and a copy is never tied to an Agent Studio agent.
+  if (request.method === 'POST' && action === 'duplicate') {
+    if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
+    const { id: _id, runs: _r, lastRun: _l, failStreak: _s, pausedReason: _p, running: _g, next: _n, enabled: _e, createdAt: _c, agentId: _a, cid: _k, ...rest } = a;
+    const copy = { id: randomId(9), ...rest, name: `${String(a.name || 'Automation').slice(0, 70)} (copy)`, enabled: false, createdAt: Date.now(), runs: [], next: nextRun(rest) };
+    list.unshift(copy);
+    await save(env, owner, tag(list));
+    return out({ automation: copy }, 201);
   }
   if (request.method === 'POST') {
     const body = await request.json().catch(() => ({}));

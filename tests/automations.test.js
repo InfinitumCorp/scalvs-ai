@@ -176,6 +176,52 @@ test('DELETE /api/automations/:id/runs clears only that automation history; the 
   assert.equal((await call(env, `/api/automations/${clear.data.automation.id}/runs`, { method: 'DELETE', cookie: sid('J'), origin: 'https://evil.test' })).res.status, 403, 'cross-site clears are refused');
 });
 
+test('POST /api/automations/:id/duplicate copies the task and cadence, switched off, with no run history; owner only', async () => {
+  const env = makeEnv();
+  const src = await call(env, '/api/automations', { method: 'POST', cookie: sid('D'), body: { name: 'Morning news', task: 'Summarise the news', every: 'day', hour: 7, mode: 'deepsearch' } });
+  const id = src.data.automation.id;
+  await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('D') });
+  const dup = await call(env, `/api/automations/${id}/duplicate`, { method: 'POST', cookie: sid('D') });
+  assert.equal(dup.res.status, 201);
+  const c = dup.data.automation;
+  assert.notEqual(c.id, id);
+  assert.equal(c.name, 'Morning news (copy)');
+  assert.equal(c.task, 'Summarise the news');
+  assert.equal(c.every, 'day');
+  assert.equal(c.hour, 7);
+  assert.equal(c.mode, 'deepsearch');
+  assert.equal(c.enabled, false, 'the copy waits to be switched on');
+  assert.deepEqual(c.runs, []);
+  assert.equal(c.lastRun, undefined);
+  const list = (await call(env, '/api/automations', { cookie: sid('D') })).data.automations;
+  assert.equal(list.length, 2);
+  assert.equal(list.find((x) => x.id === id).runs.length, 1, 'the original keeps its run history');
+  assert.equal((await call(env, `/api/automations/${id}/duplicate`, { method: 'POST', cookie: sid('E') })).res.status, 404, 'another visitor cannot copy it');
+  assert.equal((await call(env, `/api/automations/${id}/duplicate`, { method: 'POST', cookie: sid('D'), origin: 'https://evil.test' })).res.status, 403);
+  // The copy is switched off and not Studio-scheduled: switching it on schedules it from now.
+  const on = await call(env, `/api/automations/${c.id}`, { method: 'POST', cookie: sid('D'), body: { enabled: true } });
+  assert.equal(on.data.automation.enabled, true);
+  assert.equal(JSON.stringify(dup.data).includes('agentId'), false);
+  // At the limit, a copy is refused.
+  for (let i = 0; i < 18; i++) await call(env, '/api/automations', { method: 'POST', cookie: sid('D'), body: { task: `Fill ${i}`, every: 'day' } });
+  const full = await call(env, `/api/automations/${id}/duplicate`, { method: 'POST', cookie: sid('D') });
+  assert.equal(full.res.status, 400);
+  assert.match(full.data.error, /keep up to 20/);
+});
+
+test('an automation scheduled from Agent Studio is copied as a plain automation (no agent link)', async () => {
+  const env = makeEnv();
+  await call(env, '/api/automations/agent/agent_1', { method: 'POST', cookie: sid('G'), body: { schedule: 'daily', agent: { name: 'Scout' }, hour: 8 } });
+  const list = (await call(env, '/api/automations', { cookie: sid('G') })).data.automations;
+  const dup = await call(env, `/api/automations/${list[0].id}/duplicate`, { method: 'POST', cookie: sid('G') });
+  assert.equal(dup.res.status, 201);
+  assert.equal(dup.data.automation.agentId, undefined);
+  assert.equal(dup.data.automation.enabled, false);
+  // Editing the copy is allowed here (it is not owned by Agent Studio).
+  const edit = await call(env, `/api/automations/${dup.data.automation.id}`, { method: 'POST', cookie: sid('G'), body: { name: 'Scout copy, renamed' } });
+  assert.equal(edit.res.status, 200);
+});
+
 test('the cron runs only due, enabled automations, PER_TICK at most, and rotates owners fairly', async () => {
   const env = makeEnv();
   const owners = ['o1', 'o2', 'o3'];

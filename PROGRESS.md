@@ -328,3 +328,15 @@ Checks: `npm test` 261/261, `npm run check` OK (61 files), `npm run build` OK. `
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 21 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Duplicate an automation: `POST /api/automations/:id/duplicate` copies its name (with "(copy)"), task, mode, cadence, hour and `/skill`, switched off so the copy is reviewed before it spends model calls. Run history, failure streak, pause reason and run mark are not copied; a copy of an Agent Studio schedule is a plain automation (no agent link). Owner only (404 for others), cross-site refused (403), and the 20-automation limit applies (400) | `api/automations.js` | `tests/automations.test.js` (2 new tests) |
+
+Checks: `npm test` 263/263, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (the Automations screen has no copy control; adding one would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
