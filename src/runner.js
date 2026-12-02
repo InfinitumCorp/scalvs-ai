@@ -371,6 +371,104 @@ export function clearFinished() {
   update((st) => { st.runs = st.runs.filter(isActive); });
 }
 
+// "@search <question>": SCALVS Search reads the live web behind /api/search (the same streaming
+// endpoint as the Search page) and answers with numbered sources. Shown as a one-step run in the
+// same chat thread, streamed as it arrives. No credits are charged and nothing is verified.
+export const SEARCH_AGENT_ID = 'scalvs-search';
+
+/** Server-sent events out of a text buffer: returns the parsed events and the unfinished tail. */
+export function parseSse(buffer) {
+  const events = [];
+  let cut;
+  while ((cut = buffer.indexOf('\n\n')) !== -1) {
+    const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
+    buffer = buffer.slice(cut + 2);
+    if (!line) continue;
+    try { events.push(JSON.parse(line.slice(5))); } catch { /* skip a malformed event */ }
+  }
+  return { events, rest: buffer };
+}
+
+/** The answer, then the numbered sources, as Markdown. */
+export function searchRunText(answer, sources = []) {
+  const list = (Array.isArray(sources) ? sources : []).filter((s) => s && /^https?:\/\//.test(String(s.url || '')));
+  const lines = list.map((s, i) => `${s.n ?? i + 1}. [${String(s.title || s.url).replace(/[[\]]/g, '')}](${s.url})`);
+  const text = String(answer || '').trim() || (lines.length ? 'No written answer came back. These are the sources found:' : '');
+  return lines.length ? `${text}\n\n**Sources**\n${lines.join('\n')}` : text;
+}
+
+export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
+  const q = typeof task === 'string' ? task.trim() : '';
+  if (!q || q.length > 500) return { error: 'Enter a question between 1 and 500 characters after @search.' };
+  const run = {
+    id: uid('run'),
+    title: 'SCALVS Search',
+    task: q,
+    status: 'running',
+    createdAt: Date.now(),
+    current: 0,
+    steps: [{ agentId: SEARCH_AGENT_ID, name: 'SCALVS Search', status: 'running', output: '', mode: 'live' }],
+    parentId: opts.parentId || undefined,
+    private: opts.private || undefined,
+    attached: [],
+  };
+  update((st) => { st.runs.unshift(run); });
+  const ctrl = new AbortController();
+  controllers.set(run.id, ctrl);
+  (async () => {
+    let answer = '';
+    let sources = [];
+    let failure = '';
+    let finished = false;
+    try {
+      const res = await fetch('api/search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q, depth: depth === 'pro' ? 'pro' : 'quick' }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok || !(res.headers.get('content-type') || '').includes('event-stream') || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Search failed (${res.status}).`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const parsed = parseSse(buffer + decoder.decode(value, { stream: true }));
+        buffer = parsed.rest;
+        let changed = false;
+        for (const evt of parsed.events) {
+          if (evt.type === 'sources' && Array.isArray(evt.sources)) { sources = evt.sources; changed = true; }
+          else if (evt.type === 'text' && typeof evt.text === 'string') { answer += evt.text; changed = true; }
+          else if (evt.type === 'error') failure = String(evt.message || 'Search failed.');
+          else if (evt.type === 'done') finished = true;
+        }
+        if (changed) mutateRun(run.id, (r) => { if (r.status === 'running') r.steps[0].output = searchRunText(answer, sources); });
+      }
+      if (failure) throw new Error(failure);
+      if (!finished || !answer.trim()) throw new Error('No answer came back. Please retry.');
+      mutateRun(run.id, (r) => {
+        if (r.status !== 'running') return;
+        r.steps[0].status = 'done'; r.steps[0].output = searchRunText(answer, sources);
+        r.status = 'completed'; r.verified = false; r.finishedAt = Date.now();
+      });
+    } catch (err) {
+      const stopped = ctrl.signal.aborted;
+      mutateRun(run.id, (r) => {
+        if (r.status !== 'running') return;
+        r.steps[0].status = stopped ? 'stopped' : 'failed'; r.status = stopped ? 'stopped' : 'failed'; r.finishedAt = Date.now();
+        if (!stopped) r.error = err.message || 'Search failed. Please retry.';
+      });
+    } finally {
+      controllers.delete(run.id);
+    }
+  })();
+  return { run };
+}
+
 // "@scalvs <task>" (or "@scalus"): one answer from the SCALVS agent, which runs on an OpenClaw
 // gateway behind /api/openclaw. Shown as a one-step run so it lives in the same chat thread.
 // Needs the person's Cumulus ID token; the gateway token never leaves the server.

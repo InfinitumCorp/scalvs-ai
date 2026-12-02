@@ -45,6 +45,7 @@ Perplexity-style answers from the live web. Ask a question, SCALVS searches, rea
 - **Quick** searches once and reads 6 pages. **Pro** has the model plan up to 3 more searches, reads 9 pages and follows the 3 most relevant links on them.
 - The crawler (`api/_crawl.js`) identifies itself as `SCALVS-Search`, obeys `robots.txt` (user agent `scalvs-search`), fetches public `https://` pages only, caps each page at 450 KB, and caches extracted pages for 6 hours. It picks the passages that best match the question (BM25) and drops pages that don't cover it.
 - Search provider, first one configured wins: Brave Search API, Google Programmable Search, or your own SearXNG. With none, it uses the keyless Wikipedia and Hacker News APIs.
+- In the Command Center composer, `@search <question>` runs the same search as a one-step run in the chat thread: the cited answer streams in, followed by its numbered sources. Stop works; it charges no AI credits and is never marked verified.
 - `POST /api/search {q, depth, history}` streams `status`, `queries`, `sources`, `text`, `related`, `done` events. It needs a model (any engine above).
 
 ## Connectors
