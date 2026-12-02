@@ -3,7 +3,7 @@
 //   GET    /api/connectors                          catalog, your connections, custom connectors
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
-//   GET    /api/connectors/audit[?connector=&writes=1&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it
+//   GET    /api/connectors/audit[?connector=&writes=1&via=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it
 //   POST   /api/connectors/:id/connect              {token?}               connect; OAuth answers {redirect}
 //   POST   /api/connectors/:id/disconnect                                 forget tokens
 //   POST   /api/connectors/:id/refresh                                    re-read the tool list
@@ -219,11 +219,13 @@ export async function handle(request, env) {
     // GET /api/connectors/audit: this visitor's tool-call audit trail. DELETE clears it.
     if (parts[0] === 'audit' && parts.length === 1) {
       if (request.method === 'GET') {
-        // Optional filters: ?connector=<name, case-insensitive> &writes=1 &limit=<1-200>
+        // Optional filters: ?connector=<name, case-insensitive> &writes=1 &via=<run|browse|automation> &limit=<1-200>
         let trail = Array.isArray(record.audit) ? record.audit : [];
         const connector = (url.searchParams.get('connector') || '').trim().toLowerCase();
         if (connector) trail = trail.filter((e) => String(e.connector || '').toLowerCase() === connector);
         if (url.searchParams.get('writes') === '1') trail = trail.filter((e) => e.write === true);
+        const via = (url.searchParams.get('via') || '').trim().toLowerCase();
+        if (via) trail = trail.filter((e) => String(e.via || '').toLowerCase() === via);
         const limit = Number.parseInt(url.searchParams.get('limit') || '', 10);
         if (Number.isFinite(limit) && limit > 0) trail = trail.slice(0, Math.min(limit, AUDIT_MAX));
         return withCookie(json({ audit: trail }));

@@ -148,3 +148,13 @@ Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels. The `/skills` list is now 17 ids; further
 skills would be data-only and add little.
+
+### Overnight build round 5 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Audit trail can be filtered by origin: `GET /api/connectors/audit?via=run\|browse\|automation` (case-insensitive; combines with `connector`, `writes` and `limit`). Lets someone see just the calls scheduled automations made. No filter returns the same list as before | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing audit test) |
+
+Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
+
+Note: the brief file lives outside this repo (`~/10h-qwen-free/BRIEF-scalvs-8h.md`); it was read with the Read tool, not `cat`.

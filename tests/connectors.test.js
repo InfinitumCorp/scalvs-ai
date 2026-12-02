@@ -172,6 +172,14 @@ test('agent tool calls land in the audit trail, without arguments or output', as
   assert.ok(byName.length >= 1 && byName.every((e) => e.connector === 'Mock Notes'));
   assert.deepEqual(await filtered('?connector=no-such-connector'), []);
   assert.ok((await filtered('?writes=1')).every((e) => e.write === true));
+  // Filter by origin: run, browse or automation (case-insensitive); an unknown origin matches nothing.
+  assert.ok(trail.every((e) => ['run', 'browse', 'automation'].includes(e.via)));
+  for (const via of ['run', 'browse', 'automation']) {
+    const rows = await filtered(`?via=${via.toUpperCase()}`);
+    assert.ok(rows.every((e) => e.via === via));
+    assert.equal(rows.length, trail.filter((e) => e.via === via).length);
+  }
+  assert.deepEqual(await filtered('?via=no-such-origin'), []);
   assert.equal((await filtered('?limit=1')).length, 1);
   assert.equal((await filtered('?limit=0')).length, trail.length);
   assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
