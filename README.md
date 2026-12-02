@@ -117,6 +117,16 @@ Type `/ask question:...` in an allowed Discord server and a SCALVS.ai agent answ
 
 Every request's Ed25519 signature is checked; the reply is deferred at once and filled in within 25 s; answers never ping anyone; other servers and DMs get a private "not available here".
 
+## Microsoft Teams channel (`/api/teams/messages`)
+
+Mention the bot in a Teams channel or group chat, or message it directly, and a SCALVS.ai agent answers in that conversation (web search, no connected apps).
+
+1. Create an **Azure Bot** (multi-tenant, or single-tenant with `TEAMS_APP_TENANT`), add a client secret, and turn on the Microsoft Teams channel.
+2. Set `TEAMS_APP_ID`, the secret `TEAMS_APP_PASSWORD`, and `TEAMS_ALLOWED_TENANTS` (comma-separated Entra tenant ids), deploy, then set the bot's **Messaging endpoint** to `https://scalvs.app/api/teams/messages`.
+3. Add the bot to Teams with an app manifest that names the same app id.
+
+Each request's Bot Framework token is checked (Microsoft's keys, issuer, audience, expiry, channel endorsement) and replies go only to the `serviceUrl` Microsoft signed for. Other tenants are ignored; each message is answered once.
+
 ## HRVST usage (`public/hrvst-usage.js`)
 
 SCALVS.ai sends usage to the signed-in person's Infinitum user file through the official HRVST collector, vendored verbatim from Infinitum HRVST `src/collector/hrvst-usage.js`, as app `scalvs`. It starts only when a Cumulus ID token is present, and only once `npm run build` ran with `HRVST_USAGE_URL` set (the HRVST server must list `https://scalvs.app` and the mirror in its `HRVST_USAGE_ORIGINS`).
@@ -219,6 +229,7 @@ Set secrets with `npx wrangler secret put <NAME>`, or put them in a git-ignored 
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_ALLOWED_CHATS` | secret / secret / var | Optional Telegram channel (see below). Off until all are set. |
 | `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `SLACK_ALLOWED_TEAMS` | secret / secret / var | Optional Slack channel (see below). Off until all are set. |
 | `DISCORD_PUBLIC_KEY` / `DISCORD_ALLOWED_GUILDS` | var / var | Optional Discord channel (see below). Off until both are set. |
+| `TEAMS_APP_ID` / `TEAMS_APP_PASSWORD` / `TEAMS_ALLOWED_TENANTS` / `TEAMS_APP_TENANT` | var / secret / var / var | Optional Microsoft Teams channel (see below). Off until the id and secret are set; `TEAMS_APP_TENANT` only for a single-tenant bot. |
 | `HRVST_USAGE_URL` / `HRVST` | build var / build var | HRVST usage collection (see below): the HRVST server's `https://…/v1/usage`. Read by `npm run build`; off until set, `HRVST=off` turns it off. |
 
 There's no database: all state stays in the browser (`localStorage`), so this app has no Supabase schema.
