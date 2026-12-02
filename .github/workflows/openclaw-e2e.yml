@@ -81,7 +81,9 @@ jobs:
       - name: SCALVS.ai runtime against OpenClaw
         env:
           OPENCLAW_URL: http://127.0.0.1:18789/v1
-          OPEN_WEIGHTS_TIMEOUT_MS: 300000   # CPU-only runner: OpenClaw's agent prompt is ~13.5k tokens
+          # CPU-only runner: OpenClaw's agent prompt is ~13.5k tokens. The first SCALVS call prefills it cold
+          # (204 s to over 300 s seen); later calls reuse Ollama's prompt cache (~60 s).
+          OPEN_WEIGHTS_TIMEOUT_MS: 540000
         run: OPENCLAW_TOKEN="$OPENCLAW_GATEWAY_TOKEN" node scripts/openclaw-e2e.mjs
 
       - name: Gateway log
