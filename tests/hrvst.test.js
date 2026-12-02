@@ -34,11 +34,12 @@ test('boot is off without a URL or with HRVST=off', () => {
 });
 
 test('public/hrvst-usage.js is the official collector, unchanged', (t) => {
-  const vendored = read('public/hrvst-usage.js').replace(/^\/\*[^\n]*\*\/\n/, '');
+  const lf = (text) => text.replace(/\r\n/g, '\n'); // a checkout may use CRLF
+  const vendored = lf(read('public/hrvst-usage.js')).replace(/^\/\*[^\n]*\*\/\n/, '');
   assert.match(vendored, /window\.HRVSTUsage = \{ init \}/);
   const source = join(root, '..', '_wt-hrvst-claude-8h', 'src', 'collector', 'hrvst-usage.js');
   if (!existsSync(source)) return t.skip('HRVST worktree not on this machine');
-  assert.equal(vendored, readFileSync(source, 'utf8'));
+  assert.equal(vendored, lf(readFileSync(source, 'utf8')));
 });
 
 test('index.html loads the collector, then its boot', () => {

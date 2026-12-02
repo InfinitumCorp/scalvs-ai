@@ -106,6 +106,17 @@ events with request URL `https://scalvs.app/api/slack/events`, and set `SLACK_BO
 `SLACK_SIGNING_SECRET` and `SLACK_ALLOWED_TEAMS` (workspace ids). Every request's signature is
 checked; bots, edits and other workspaces are ignored; runs use no connected apps.
 
+## Discord channel (`/api/discord/interactions`)
+
+Type `/ask question:...` in an allowed Discord server and a SCALVS.ai agent answers there (web search, no connected apps).
+
+1. In the Discord Developer Portal, create an application with a bot; copy its **Public key**.
+2. Set `DISCORD_PUBLIC_KEY` and `DISCORD_ALLOWED_GUILDS` (comma-separated server ids), deploy, then set the **Interactions Endpoint URL** to `https://scalvs.app/api/discord/interactions` (Discord checks it on save).
+3. Register the command once: `DISCORD_APPLICATION_ID=... DISCORD_BOT_TOKEN=... node scripts/discord-register.mjs [server id]`. The bot token stays on your machine; the Worker never needs it.
+4. Invite the app to the server with the `applications.commands` scope.
+
+Every request's Ed25519 signature is checked; the reply is deferred at once and filled in within 25 s; answers never ping anyone; other servers and DMs get a private "not available here".
+
 ## HRVST usage (`public/hrvst-usage.js`)
 
 SCALVS.ai sends usage to the signed-in person's Infinitum user file through the official HRVST collector, vendored verbatim from Infinitum HRVST `src/collector/hrvst-usage.js`, as app `scalvs`. It starts only when a Cumulus ID token is present, and only once `npm run build` ran with `HRVST_USAGE_URL` set (the HRVST server must list `https://scalvs.app` and the mirror in its `HRVST_USAGE_ORIGINS`).
@@ -207,6 +218,7 @@ Set secrets with `npx wrangler secret put <NAME>`, or put them in a git-ignored 
 | `CONJURE_TOKEN` | secret | Token for that proxy. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_ALLOWED_CHATS` | secret / secret / var | Optional Telegram channel (see below). Off until all are set. |
 | `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `SLACK_ALLOWED_TEAMS` | secret / secret / var | Optional Slack channel (see below). Off until all are set. |
+| `DISCORD_PUBLIC_KEY` / `DISCORD_ALLOWED_GUILDS` | var / var | Optional Discord channel (see below). Off until both are set. |
 | `HRVST_USAGE_URL` / `HRVST` | build var / build var | HRVST usage collection (see below): the HRVST server's `https://…/v1/usage`. Read by `npm run build`; off until set, `HRVST=off` turns it off. |
 
 There's no database: all state stays in the browser (`localStorage`), so this app has no Supabase schema.

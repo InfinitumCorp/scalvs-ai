@@ -13,6 +13,7 @@ import * as search from './api/search.js';
 import * as sync from './api/sync.js';
 import * as telegram from './api/telegram.js';
 import * as slackBot from './api/slack-bot.js';
+import * as discordBot from './api/discord-bot.js';
 
 // Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
 export { SyncRecord } from './api/_sync-store.js';
@@ -31,7 +32,7 @@ const withBudget = (env, ctx) => {
   return tracer ? { ...out, AI: tracedAI(out.AI, tracer, { waitUntil: ctx?.waitUntil?.bind(ctx) }) } : out;
 };
 
-const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/telegram': telegram, '/api/slack/events': slackBot };
+const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/telegram': telegram, '/api/slack/events': slackBot, '/api/discord/interactions': discordBot };
 // Constant-time string comparison (the mirror key is a secret).
 function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
@@ -67,8 +68,8 @@ export default {
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
     const isAutomations = pathname.startsWith('/api/automations');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
-    // Chat channel webhooks (Telegram, Slack) can't pay per request; each checks its own secret.
-    const isChannel = ['/api/telegram', '/api/slack/events'].includes(pathname.replace(/\/$/, ''));
+    // Chat channel webhooks (Telegram, Slack, Discord) can't pay per request; each checks its own secret.
+    const isChannel = ['/api/telegram', '/api/slack/events', '/api/discord/interactions'].includes(pathname.replace(/\/$/, ''));
     const api = isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
@@ -76,7 +77,7 @@ export default {
     const handler = api[request.method];
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
     // Model calls cost money and the API is public: cap POSTs per client IP.
-    // Chat channel webhooks all come from a few Telegram/Slack server IPs: one shared bucket would drop
+    // Chat channel webhooks all come from a few Telegram/Slack/Discord server IPs: one shared bucket would drop
     // messages, and each channel already checks its own secret and allow-list.
     if (request.method === 'POST' && env.API_LIMIT && !isChannel) {
       const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });

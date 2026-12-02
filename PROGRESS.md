@@ -20,10 +20,11 @@ already in this branch (patch-equivalent) or was reviewed below.
 | Slack channel: mention the bot or DM it and an agent answers in the thread; Events API signature and timestamp checked, allowed workspaces only, bots/edits ignored, retries and repeated event ids ignored, acknowledged at once (Slack's 3 s limit) with the run in `waitUntil`; shares `api/_channel.js` with Telegram | `api/slack-bot.js` (new), `api/_channel.js` (new) | `tests/slack-bot.test.js` (new) |
 | Channel review fixes: chat channel webhooks skip the per-IP POST limit (all traffic comes from a few Telegram/Slack IPs); channel runs capped at 25 s with a "took too long" reply (waitUntil is cancelled ~30 s after the response); Telegram acknowledged at once like Slack; Slack `ok: false` replies logged; unlisted Telegram chats told once, not per message; long answers marked as cut, surrogate pairs never split | `worker.js`, `api/_channel.js`, `api/telegram.js`, `api/slack-bot.js` | `tests/telegram.test.js`, `tests/slack-bot.test.js` |
 | HRVST usage collection with the official collector (vendored verbatim, app `scalvs`): starts with a Cumulus ID token; `app.open` + coarse platform, `view.<screen>`, `run.start`/`run.finish` (counts, mode, skill id, status only). Built from `HRVST_USAGE_URL` (https ending `/v1/usage`, else off); committed boot is the off stub, no host in git | `public/hrvst-usage.js`, `public/hrvst-boot.js`, `scripts/hrvst-boot.mjs`, `src/usage.js`, `src/app.js`, `src/runner.js`, `index.html`, `dev-server.mjs`, `scripts/build-assets.mjs` | `tests/hrvst.test.js` (new) |
+| Discord channel: `/ask` in allowed servers runs a SCALVS.ai agent (web search, no connected apps). Ed25519 signature and timestamp checked (401 otherwise, as Discord's endpoint check requires), deferred at once and answered through the interaction webhook (no bot token in the Worker), each interaction once, `allowed_mentions` empty, 2000-character cut; `scripts/discord-register.mjs` registers the command | `api/discord-bot.js` (new), `scripts/discord-register.mjs` (new), `worker.js`, `dev-server.mjs` | `tests/discord-bot.test.js` (new) |
 | Sync retry test waited a fixed 20 ms on real sealing work and flaked under load; it now waits on the outcome | `tests/sync.test.js` | 5/5 runs |
 | Smoke test ignores the vendored Amplitude SDK's "Failed to fetch" when its host is unreachable | `scripts/smoke.mjs` | `npm run smoke` |
 
-Checks: `npm test` 288/288, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
+Checks: `npm test` 294/294, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
 Android debug APK built locally; Phone apps workflow on this branch (run 46840685425): Android and
 iOS builds succeeded with the AdMob changes.
 
@@ -111,7 +112,7 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 | Routines started by an event (webhook) | **Added** (second session): automation webhooks |
-| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram and Slack chat channels (second session). Teams not yet |
+| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram, Slack and Discord chat channels (second session). Teams not yet |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
 language, a Microsoft Teams channel. (Audit trail, event triggers and delivery: API only.)
