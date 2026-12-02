@@ -103,3 +103,13 @@ test('empty or overlong questions start nothing', () => {
   assert.ok(runner.startSearchRun({ task: 'x'.repeat(501) }).error);
   assert.equal(store.getState().runs.length, 0);
 });
+
+test('CRLF framing, multi-line data and a final event without a blank line still complete the run', async () => {
+  const body = 'data: {"type":"text",\r\ndata: "text":"Hello"}\r\n\r\ndata: {"type":"done"}';
+  globalThis.fetch = async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+  const { run } = runner.startSearchRun({ task: 'q' });
+  await tick(() => store.getState().runs.find((x) => x.id === run.id).status !== 'running');
+  const r = store.getState().runs.find((x) => x.id === run.id);
+  assert.equal(r.status, 'completed');
+  assert.equal(r.steps[0].output, 'Hello');
+});

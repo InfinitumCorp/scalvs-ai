@@ -15,6 +15,7 @@ async function serve(handler) {
 test('clientIp takes the hop Google appended (the last), not a forged first one', () => {
   assert.equal(clientIp({ headers: { 'x-forwarded-for': '6.6.6.6, 203.0.113.7' }, socket: {} }), '203.0.113.7');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '198.51.100.2' } }), '198.51.100.2');
+  assert.equal(clientIp({ headers: { 'x-forwarded-for': '6.6.6.6, 203.0.113.7, 34.1.1.1' }, socket: {} }, 2), '203.0.113.7');
 });
 
 test('forwards the visitor IP only with the mirror key, strips spoofed headers, rewrites Location and cookies', async () => {

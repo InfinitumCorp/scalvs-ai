@@ -14,11 +14,14 @@ const DROP_REQ = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding
 const DROP_RES = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-encoding',
   'content-length', 'alt-svc', 'strict-transport-security']);
 
-/** The visitor's IP as Cloud Run saw it: Google appends it as the last X-Forwarded-For entry (earlier
- * entries come from the client and can be forged), else the socket address. */
-export function clientIp(req) {
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
-  return xff || req.socket?.remoteAddress || '';
+/**
+ * The visitor's IP. Google appends it to X-Forwarded-For (earlier entries come from the client and
+ * can be forged), so it is the last entry when Cloud Run is reached directly. Behind a Google
+ * external load balancer the LB adds its own address after it: set MIRROR_XFF_HOPS=2 there.
+ */
+export function clientIp(req, hops = Number(process.env.MIRROR_XFF_HOPS) || 1) {
+  const list = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return list[list.length - Math.max(1, hops)] || req.socket?.remoteAddress || '';
 }
 
 /**

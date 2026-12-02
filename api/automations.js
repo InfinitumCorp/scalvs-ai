@@ -51,9 +51,20 @@ async function addToIndex(env, owner) {
   if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
 }
 
-async function removeFromIndex(env, owner) {
-  const idx = (await getJson(env, INDEX)) || [];
-  if (idx.includes(owner)) await kv(env).put(INDEX, JSON.stringify(idx.filter((x) => x !== owner)));
+// Owners stay in the index after deleting everything (runDue skips empty lists): removing them
+// is a read-modify-write on a KV key whose reads can be stale for a minute, which could leave a
+// new automation out of the index for good.
+
+// Write a run's result into the owner's current list, re-read just now, so a delete or a pause
+// made while the model was working is kept (and a deleted automation does not come back).
+async function storeResult(env, owner, a) {
+  const list = await load(env, owner);
+  const cur = list.find((x) => x.id === a.id);
+  if (!cur) return null;
+  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next });
+  delete cur.running;
+  await save(env, owner, list);
+  return cur;
 }
 
 async function execute(env, a) {
@@ -84,24 +95,23 @@ async function execute(env, a) {
 export async function runDue(env, { now = Date.now } = {}) {
   const idx = (await getJson(env, INDEX)) || [];
   if (!idx.length) return 0;
-  const start = Math.min(Math.max(0, Number(await kv(env).get(CURSOR)) || 0), idx.length - 1);
+  // The cursor is the owner to start with (an id, not a position, so it survives index changes).
+  const start = Math.max(0, idx.indexOf(await kv(env).get(CURSOR)));
   let budget = PER_TICK;
-  let resumeAt = start;
+  let resumeAt = idx[start];
   for (let i = 0; i < idx.length && budget > 0; i++) {
     const at = (start + i) % idx.length;
     const owner = idx[at];
-    resumeAt = (at + 1) % idx.length;
+    resumeAt = idx[(at + 1) % idx.length];
     try {
       const list = await load(env, owner);
-      let changed = false;
       for (const a of list) {
         if (!a?.enabled || a.next > now()) continue;
-        if (budget <= 0) { resumeAt = at; break; }
+        if (budget <= 0) { resumeAt = owner; break; }
         budget--;
         await execute(env, a);
-        changed = true;
+        await storeResult(env, owner, a);
       }
-      if (changed) await save(env, owner, list);
     } catch (e) {
       console.error('automations: owner skipped', e?.message || e);
     }
@@ -158,17 +168,21 @@ export async function handle(request, env) {
   if (!a) return out({ error: 'Automation not found' }, 404);
 
   if (request.method === 'DELETE') {
-    const rest = list.filter((x) => x.id !== id);
-    await save(env, owner, rest);
-    if (!rest.length) await removeFromIndex(env, owner);
+    await save(env, owner, list.filter((x) => x.id !== id));
     return out({ ok: true });
   }
   if (request.method === 'POST' && action === 'run') {
-    const wait = (a.lastRun || 0) + RUN_NOW_COOLDOWN - Date.now();
+    // The cooldown counts from when a run started, recorded before the model call, so parallel
+    // "Run now" requests can't all slip through while the first one is still working.
+    const started = Math.max(a.lastRun || 0, a.running || 0);
+    const wait = started + RUN_NOW_COOLDOWN - Date.now();
     if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
-    await execute(env, a);
+    a.running = Date.now();
     await save(env, owner, list);
-    return out({ automation: a });
+    await execute(env, a);
+    const stored = await storeResult(env, owner, a);
+    if (!stored) return out({ error: 'Automation not found' }, 404);
+    return out({ automation: stored });
   }
   if (request.method === 'POST') {
     const body = await request.json().catch(() => ({}));

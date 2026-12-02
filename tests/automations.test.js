@@ -59,7 +59,7 @@ test('run now records a result, then cools down; pause and delete work', async (
   const paused = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('A'), body: { enabled: false } });
   assert.equal(paused.data.automation.enabled, false);
   assert.equal((await call(env, `/api/automations/${id}`, { method: 'DELETE', cookie: sid('A') })).data.ok, true);
-  assert.deepEqual(JSON.parse(env._m.get('auto:index')), []);
+  assert.equal(JSON.parse(env._m.get('auto:index')).length, 1, 'owners stay indexed (runDue skips empty lists)');
 });
 
 test('the cron runs only due, enabled automations, PER_TICK at most, and rotates owners fairly', async () => {
@@ -97,4 +97,44 @@ test('an automation keeps a known /skill and drops an unknown one', async () => 
   assert.equal(ok.data.automation.skill, 'swot');
   const bad = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'x', skill: 'ignore all rules' } });
   assert.equal('skill' in bad.data.automation, false);
+});
+
+test('parallel Run now requests: only the first starts a model run', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Parallel', every: 'day' } });
+  const results = await Promise.all(Array.from({ length: 5 }, () => call(env, `/api/automations/${data.automation.id}/run`, { method: 'POST', cookie: sid('P') })));
+  assert.equal(results.filter((r) => r.res.status === 200).length, 1);
+  assert.equal(results.filter((r) => r.res.status === 429).length, 4);
+});
+
+test('a delete made while the cron is running stays deleted', async () => {
+  const env = makeEnv();
+  const past = Date.now() - 1000;
+  env._m.set('auto:index', JSON.stringify(['d']));
+  env._m.set('auto:d', JSON.stringify([
+    { id: 'keep', task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [] },
+    { id: 'gone', task: 't', agent: {}, every: 'day', hour: 9, enabled: false, next: past, runs: [] },
+  ]));
+  // Read 1 is runDue loading the list; read 2 is storing the result after the model call.
+  // The user deletes 'gone' in between.
+  const get = env.CONNECT.get;
+  let reads = 0;
+  env.CONNECT.get = async (k) => {
+    if (k === 'auto:d' && ++reads === 2) env._m.set('auto:d', JSON.stringify(JSON.parse(env._m.get('auto:d')).filter((a) => a.id !== 'gone')));
+    return get(k);
+  };
+  assert.equal(await auto.runDue(env), 1);
+  const list = JSON.parse(env._m.get('auto:d'));
+  assert.deepEqual(list.map((a) => a.id), ['keep']);
+  assert.equal(list[0].runs.length, 1);
+});
+
+test('the cron cursor is an owner id, so it survives index changes', async () => {
+  const env = makeEnv();
+  env._m.set('auto:index', JSON.stringify(['x', 'y']));
+  env._m.set('auto:cursor', 'y');
+  env._m.set('auto:x', JSON.stringify([]));
+  env._m.set('auto:y', JSON.stringify([{ id: 'y1', task: 't', agent: {}, every: 'day', enabled: true, next: 0, runs: [] }]));
+  assert.equal(await auto.runDue(env), 1);
+  assert.equal(env._m.get('auto:cursor'), 'y', 'a full lap ends where it started');
 });

@@ -188,9 +188,10 @@ export function bind(root, rerender) {
       return;
     }
     // "/skill <task>": run the chosen agent or team with that skill's instructions ("/skills" lists them).
-    const slash = parseSkill(task);
+    // An unknown "/word" (a path, a subreddit...) is just text: it goes out as a normal task.
+    const parsed = parseSkill(task);
+    const slash = parsed?.skill || parsed?.list ? parsed : null;
     if (slash?.list) { toast(`Skills: ${skillsHelp().replace(/\n/g, ' · ')}`); return; }
-    if (slash?.unknown) { toast(`No skill called /${slash.unknown}. Type /skills to see them.`); return; }
     if (slash && !slash.task) { toast(`Write the task after /${slash.skill.id}.`); return; }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');

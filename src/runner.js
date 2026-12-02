@@ -379,14 +379,16 @@ export function clearFinished() {
 export const SEARCH_AGENT_ID = 'scalvs-search';
 
 /** Server-sent events out of a text buffer: returns the parsed events and the unfinished tail. */
+// CRLF framing (some proxies re-frame streams) is accepted, and an event's data: lines are joined.
 export function parseSse(buffer) {
   const events = [];
+  buffer = buffer.replace(/\r\n?/g, '\n');
   let cut;
   while ((cut = buffer.indexOf('\n\n')) !== -1) {
-    const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
+    const data = buffer.slice(0, cut).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
     buffer = buffer.slice(cut + 2);
-    if (!line) continue;
-    try { events.push(JSON.parse(line.slice(5))); } catch { /* skip a malformed event */ }
+    if (!data) continue;
+    try { events.push(JSON.parse(data)); } catch { /* skip a malformed event */ }
   }
   return { events, rest: buffer };
 }
@@ -436,10 +438,12 @@ export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-      for (;;) {
+      for (let last = false; !last;) {
         const { done, value } = await reader.read();
-        if (done) break;
-        const parsed = parseSse(buffer + decoder.decode(value, { stream: true }));
+        last = done;
+        // At the end, flush the decoder and close a final event that had no blank line after it.
+        const text = done ? `${buffer}${decoder.decode()}\n\n` : buffer + decoder.decode(value, { stream: true });
+        const parsed = parseSse(text);
         buffer = parsed.rest;
         let changed = false;
         for (const evt of parsed.events) {
