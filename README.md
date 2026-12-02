@@ -81,7 +81,7 @@ Each OAuth app's redirect URI is `https://scalvs.app/api/oauth/callback`. Apps w
 
 Prototype credits reset by UTC calendar month. Queued steps in active teams reserve credits; rejecting or failing a run releases its unused reservation. Plan changes are rechecked before each step. Started steps consume prototype credits even if the provider fails; these credits are not provider-token billing. Limits are browser-local and are not a production billing or authorization boundary. Active and approval-pending runs are retained independently of the 40-item finished-history limit.
 
-Run `npm test` for agent lifecycle, streaming relay, Stop and API regression tests, and `npm run check` for a syntax check. Provider responses are fixtures; the tests do not establish live provider connectivity. Browser verification covers demo completion, visible demo labeling and unchanged reward balances.
+Run `npm test` for agent lifecycle, streaming relay, Stop and API regression tests, and `npm run check` for a syntax check. Provider responses are fixtures; the tests do not establish live provider connectivity. Browser verification covers demo completion, visible demo labeling and unchanged reward balances. The `CI` workflow (`.github/workflows/ci.yml`) runs the check, the tests, the asset build and a Worker bundle dry run on every pull request and on `main`; auto deploy waits for it.
 
 ## Predictive forecasts (CONJURE™)
 
