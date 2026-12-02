@@ -66,6 +66,8 @@ Perplexity-style answers from the live web. Ask a question, SCALVS searches, rea
 
 Sign-in is Cumulus://ID only. `public/cumulus-bar.js` is a copy of the Cumulus://ID account bar (`https://id.cumuluscloud.app/id/bar.js`, client `scalvs`; it sits at the right of the top bar on every page and provides `window.CumulusID`, PKCE S256, "Create a Cumulus://ID" sends `prompt=create`); there is no local password, passcode or PIN. `/api/openclaw` verifies the button's access token against the issuer's JWKS (`https://id.cumuluscloud.app/realms/cumulus`, ES256, `typ: at+jwt`, `aud: scalvs`, `exp`), confirms the session at the issuer's `userinfo`, and keys the person by the token's `sub`. `CID_ISSUER` names the issuer, or several separated by commas (for example the main realm and the Russia mirror's realm; they must serve the same accounts): each token is checked against the keys and `userinfo` of the issuer it names.
 
+Agents given **Cumulus://Cloud files** in the Studio can list the signed-in person's Drive and read its text files (Markdown, CSV, JSON, plain text; up to 256 KB, end-to-end encrypted files excluded) through the Drive API with the person's own access token (`api/_drive.js`; read-only). It is off until `CUMULUS_DRIVE_URL` names the Drive API origin, and Drive only accepts tokens issued to the `cumulus-cloud` audience, so the `scalvs` client's tokens need that audience added in Cumulus ID; until then the agent is told files aren't reachable.
+
 Setup before deploying:
 
 | Secret | For |
@@ -197,7 +199,7 @@ dev-server.mjs        zero-dependency local server
 
 ## Next steps
 
-- Files as a live agent tool (Cumulus://Cloud); web search and connected apps are already live tools, with write tools off until allowed
+- Cumulus://Cloud files for agents: set `CUMULUS_DRIVE_URL` and give the `scalvs` client's tokens the `cumulus-cloud` audience (Cumulus ID audience mapper) to turn the read-only tool on; saving files from agents is not built
 
 © 2026 Infinitum Corporation
 
