@@ -125,11 +125,13 @@ const runningNow = (a, at) => Boolean(a?.running) && at - a.running < RUNNING_ST
 
 // The newest runs across one person's automations, newest first, each tagged with its automation.
 // Screenshots are left out (they are only kept on an automation's latest run). failedOnly keeps failed
-// runs; since (epoch ms) keeps runs that started at or after that time.
-export function recentRuns(list, { failedOnly = false, limit = 20, since = null } = {}) {
+// runs; since (epoch ms) keeps runs that started at or after that time; automationId keeps one
+// automation's runs only.
+export function recentRuns(list, { failedOnly = false, limit = 20, since = null, automationId = null } = {}) {
   const rows = [];
   for (const a of Array.isArray(list) ? list : []) {
     if (!a || typeof a !== 'object' || !Array.isArray(a.runs)) continue;
+    if (automationId && a.id !== automationId) continue;
     for (const r of a.runs) {
       if (!r || typeof r !== 'object' || !Number.isFinite(r.at)) continue;
       if (failedOnly && r.ok !== false) continue;
@@ -333,7 +335,9 @@ export async function handle(request, env) {
       // ?since=<epoch ms> keeps runs at or after that time; a missing, zero or non-numeric value is ignored.
       const s = Number(url.searchParams.get('since'));
       const since = Number.isFinite(s) && s > 0 ? s : null;
-      return out({ runs: recentRuns(list, { failedOnly: url.searchParams.get('failed') === '1', limit, since }) });
+      // ?automation=<id> keeps one automation's runs (an unknown id gives an empty list).
+      const automationId = url.searchParams.get('automation') || null;
+      return out({ runs: recentRuns(list, { failedOnly: url.searchParams.get('failed') === '1', limit, since, automationId }) });
     }
     // GET /api/automations/:id -> one automation with its recent runs (its own list only).
     if (id) {

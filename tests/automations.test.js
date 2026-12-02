@@ -187,6 +187,11 @@ test('GET /api/automations/runs lists the newest runs across automations, failed
   assert.equal((await call(env, '/api/automations/runs?since=0', { cookie: sid('N') })).data.runs.length, 3, 'a zero since is ignored');
   assert.equal((await call(env, '/api/automations/runs?since=soon', { cookie: sid('N') })).data.runs.length, 3, 'a non-numeric since is ignored');
   assert.deepEqual((await call(env, '/api/automations/runs?since=2000&failed=1', { cookie: sid('N') })).data.runs.map((r) => r.at), [2000], 'since combines with failed');
+  const onlyAlpha = await call(env, `/api/automations/runs?automation=${a.data.automation.id}`, { cookie: sid('N') });
+  assert.deepEqual(onlyAlpha.data.runs.map((r) => r.at), [3000, 1000], 'automation= keeps one automation\'s runs');
+  assert.deepEqual((await call(env, `/api/automations/runs?automation=${a.data.automation.id}&failed=1`, { cookie: sid('N') })).data.runs.map((r) => r.at), [1000], 'automation= combines with failed');
+  assert.equal((await call(env, `/api/automations/runs?automation=${b.data.automation.id}&since=2500`, { cookie: sid('N') })).data.runs.length, 0, 'automation= combines with since');
+  assert.equal((await call(env, '/api/automations/runs?automation=nope', { cookie: sid('N') })).data.runs.length, 0, 'an unknown automation id gives an empty list');
   assert.equal((await call(env, '/api/automations/runs', { cookie: sid('M') })).data.runs.length, 0, 'another visitor sees none');
   assert.equal((await call(env, '/api/automations/runs', { method: 'POST', cookie: sid('N') })).res.status, 405);
   // Pure helper: sorting and skipping of bad entries.
@@ -194,6 +199,8 @@ test('GET /api/automations/runs lists the newest runs across automations, failed
   assert.deepEqual(h.map((r) => r.at), [9, 5]);
   const hs = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }, { at: 9, ok: true, output: 'p' }] }], { since: 6, limit: 10 });
   assert.deepEqual(hs.map((r) => r.at), [9], 'helper: since drops earlier runs');
+  const ha = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }] }, { id: 'q', name: 'Q', runs: [{ at: 9, ok: true, output: 'q' }] }], { automationId: 'q', limit: 10 });
+  assert.deepEqual(ha.map((r) => r.automationName), ['Q'], 'helper: automationId keeps only that automation');
 });
 
 test('DELETE /api/automations/:id/runs clears only that automation history; the automation stays, others are untouched', async () => {
