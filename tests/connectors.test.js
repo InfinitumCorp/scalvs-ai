@@ -172,6 +172,10 @@ test('agent tool calls land in the audit trail, without arguments or output', as
   assert.ok(byName.length >= 1 && byName.every((e) => e.connector === 'Mock Notes'));
   assert.deepEqual(await filtered('?connector=no-such-connector'), []);
   assert.ok((await filtered('?writes=1')).every((e) => e.write === true));
+  // Failed calls only: ?failed=1 keeps entries whose call did not succeed (ok === false).
+  const failedRows = await filtered('?failed=1');
+  assert.ok(failedRows.every((e) => e.ok === false));
+  assert.equal(failedRows.length, trail.filter((e) => e.ok === false).length);
   // Filter by origin: run, browse or automation (case-insensitive); an unknown origin matches nothing.
   assert.ok(trail.every((e) => ['run', 'browse', 'automation'].includes(e.via)));
   for (const via of ['run', 'browse', 'automation']) {
