@@ -81,6 +81,22 @@ Setup before deploying:
 
 Each OAuth app's redirect URI is `https://scalvs.app/api/oauth/callback`. Apps without their secrets show "needs setup". All other directory connectors work with no setup.
 
+## Automations: events and delivery
+
+An automation can also start on an event: `POST /api/automations/:id/webhook` returns a secret URL
+(`/api/automations/hook/<token>`; only its hash is stored, a new one replaces the old). Another
+service POSTs up to 8 KB to it and the automation runs with that body attached as data, without the
+account's connected apps. `{ "deliver": "<url>" }` on an automation sends each run's result to a
+Slack or Discord incoming webhook, or to any other public https URL as JSON.
+
+## Telegram channel (`/api/telegram`)
+
+People in approved Telegram chats can message a SCALVS.ai agent (with web search, no connected apps)
+and get the answer in the chat. Create a bot with @BotFather, set `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_WEBHOOK_SECRET` (any long random string) and `TELEGRAM_ALLOWED_CHATS` (comma-separated
+chat ids; anyone else is told their chat id), then point the bot at the Worker:
+`https://api.telegram.org/bot<token>/setWebhook?url=https://scalvs.app/api/telegram&secret_token=<secret>`.
+
 ## Sync across devices (`/api/sync`)
 
 Signed in with Cumulus ID, a person's agents, teams, Context Vault, recent run history and finished forecasts follow them to every browser, desktop and phone app where they sign in. Run history is the newest finished runs (up to 25, within 96 KB, text only, about 24 KB per run at most; history only takes the room agents, teams and the vault leave under the 256 KB cap); finished forecasts sync with their ReportAgent chat (up to 10, within 80 KB). Running and private runs, running forecasts, images, attachments and screenshots stay on the device, as do the simulated wallet, plan and billing (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
@@ -174,6 +190,7 @@ Set secrets with `npx wrangler secret put <NAME>`, or put them in a git-ignored 
 | `SEARXNG_URL` | var | Optional. Your own SearXNG with `format=json` enabled. With none of these, Search uses Wikipedia + Hacker News. |
 | `CONJURE_URL` | var | CONJURE™ engine base URL. Must be private or behind a token-checking proxy. |
 | `CONJURE_TOKEN` | secret | Token for that proxy. |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_ALLOWED_CHATS` | secret / secret / var | Optional Telegram channel (see below). Off until all are set. |
 
 There's no database: all state stays in the browser (`localStorage`), so this app has no Supabase schema.
 
