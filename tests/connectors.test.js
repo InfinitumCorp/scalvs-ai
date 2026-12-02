@@ -221,6 +221,16 @@ test('agent tool calls land in the audit trail, without arguments or output', as
     { connector: 'A', calls: 1, failed: 0, writes: 0, lastAt: 9 },
   ] });
   assert.equal((await call('/api/connectors/audit/summary', { method: 'POST' })).status, 405);
+  // Clear one connector's entries (case-insensitive); others stay. An unknown name removes nothing.
+  const none = await (await call('/api/connectors/audit?connector=no-such-connector', { method: 'DELETE' })).json();
+  assert.deepEqual(none, { ok: true, removed: 0 });
+  assert.equal((await filtered('')).length, trail.length);
+  const mockCount = trail.filter((e) => e.connector === 'Mock Notes').length;
+  const cleared = await (await call('/api/connectors/audit?connector=mock%20NOTES', { method: 'DELETE' })).json();
+  assert.deepEqual(cleared, { ok: true, removed: mockCount });
+  const left = await filtered('');
+  assert.equal(left.length, trail.length - mockCount);
+  assert.ok(left.every((e) => e.connector !== 'Mock Notes'));
   assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
   assert.deepEqual((await (await call('/api/connectors/audit')).json()).audit, []);
 });
