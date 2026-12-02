@@ -76,6 +76,26 @@ test('the list can be filtered by status: active (on) or paused (off), and an un
   assert.equal((await call(env, '/api/automations?status=running', { cookie: sid('F') })).res.status, 400);
 });
 
+test('?status=failing lists only switched-on automations with a failed run in a row', async () => {
+  const env = makeEnv();
+  const ok = await call(env, '/api/automations', { method: 'POST', cookie: sid('X'), body: { task: 'Fine', every: 'day' } });
+  const bad = await call(env, '/api/automations', { method: 'POST', cookie: sid('X'), body: { task: 'Broken', every: 'day' } });
+  const off = await call(env, '/api/automations', { method: 'POST', cookie: sid('X'), body: { task: 'Off', every: 'day' } });
+  const ownerKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
+  const list = JSON.parse(env._m.get(ownerKey));
+  for (const x of list) {
+    if (x.id === bad.data.automation.id) x.failStreak = 1;
+    if (x.id === off.data.automation.id) { x.failStreak = 2; x.enabled = false; }
+  }
+  env._m.set(ownerKey, JSON.stringify(list));
+  const failing = await call(env, '/api/automations?status=failing', { cookie: sid('X') });
+  assert.equal(failing.res.status, 200);
+  assert.deepEqual(failing.data.automations.map((a) => a.id), [bad.data.automation.id], 'the paused one is not failing-listed');
+  assert.equal('failStreak' in failing.data.automations[0], false, 'the streak stays server-side');
+  assert.equal(ok.res.status, 201);
+  assert.equal((await call(env, '/api/automations?status=running', { cookie: sid('X') })).res.status, 400);
+});
+
 test('GET /api/automations/:id returns that automation with its runs, only for its owner', async () => {
   const env = makeEnv();
   const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('G'), body: { task: 'Single fetch', every: 'day' } });

@@ -293,3 +293,16 @@ Checks: `npm test` 259/259, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 18 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations list can be filtered to failing ones: `GET /api/automations?status=failing` returns switched-on automations with a failed run in a row (the same count as the summary's `failing`). Paused automations are not listed even if they have a streak. `status=running` is still refused with 400; the 400 message now names all three values | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 260/260, `npm run check` OK (61 files), `npm run build` OK. One run first failed on
+`tests/sync.test.js` "a failed save is retried with backoff" (timing-dependent; sync code untouched); it passed on
+re-run and is worth a look for flakiness.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
