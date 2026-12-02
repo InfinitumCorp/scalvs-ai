@@ -9,7 +9,7 @@
 //           ?status=failing lists those switched on with a failed run in a row;
 //           ?status=running lists those with a run in progress)
 //   GET    /api/automations/summary      -> { summary }   (counts only: total, active, paused, running, failing, runs, failedRuns, nextRun, lastRun)
-//   GET    /api/automations/runs         -> { runs }      (newest runs across all automations; ?failed=1 for failed only; ?limit=1..100, default 20)
+//   GET    /api/automations/runs         -> { runs }      (newest runs across all automations; ?failed=1 for failed only; ?limit=1..100, default 20; ?since=<epoch ms> for runs from that time on)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   GET    /api/automations/:id          -> { automation }   (one automation, its runs)
 //   POST   /api/automations/:id          { enabled } -> { automation }
@@ -124,14 +124,16 @@ async function execute(env, a) {
 const runningNow = (a, at) => Boolean(a?.running) && at - a.running < RUNNING_STALE;
 
 // The newest runs across one person's automations, newest first, each tagged with its automation.
-// Screenshots are left out (they are only kept on an automation's latest run). failedOnly keeps failed runs.
-export function recentRuns(list, { failedOnly = false, limit = 20 } = {}) {
+// Screenshots are left out (they are only kept on an automation's latest run). failedOnly keeps failed
+// runs; since (epoch ms) keeps runs that started at or after that time.
+export function recentRuns(list, { failedOnly = false, limit = 20, since = null } = {}) {
   const rows = [];
   for (const a of Array.isArray(list) ? list : []) {
     if (!a || typeof a !== 'object' || !Array.isArray(a.runs)) continue;
     for (const r of a.runs) {
       if (!r || typeof r !== 'object' || !Number.isFinite(r.at)) continue;
       if (failedOnly && r.ok !== false) continue;
+      if (Number.isFinite(since) && r.at < since) continue;
       rows.push({ automationId: a.id, automationName: a.name, at: r.at, ok: r.ok === true, ...(r.ok === true ? { output: r.output } : { error: r.error }) });
     }
   }
@@ -328,7 +330,10 @@ export async function handle(request, env) {
     if (id === 'runs' && !action) {
       const n = Number(url.searchParams.get('limit'));
       const limit = Number.isInteger(n) && n >= 1 && n <= 100 ? n : 20;
-      return out({ runs: recentRuns(list, { failedOnly: url.searchParams.get('failed') === '1', limit }) });
+      // ?since=<epoch ms> keeps runs at or after that time; a missing, zero or non-numeric value is ignored.
+      const s = Number(url.searchParams.get('since'));
+      const since = Number.isFinite(s) && s > 0 ? s : null;
+      return out({ runs: recentRuns(list, { failedOnly: url.searchParams.get('failed') === '1', limit, since }) });
     }
     // GET /api/automations/:id -> one automation with its recent runs (its own list only).
     if (id) {

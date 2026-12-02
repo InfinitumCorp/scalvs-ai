@@ -181,11 +181,19 @@ test('GET /api/automations/runs lists the newest runs across automations, failed
   const capped = await call(env, '/api/automations/runs?limit=1', { cookie: sid('N') });
   assert.equal(capped.data.runs.length, 1);
   assert.equal((await call(env, '/api/automations/runs?limit=abc', { cookie: sid('N') })).data.runs.length, 3, 'a bad limit falls back to the default');
+  const since = await call(env, '/api/automations/runs?since=2000', { cookie: sid('N') });
+  assert.deepEqual(since.data.runs.map((r) => r.at), [3000, 2000], 'since keeps runs at or after the time');
+  assert.equal((await call(env, '/api/automations/runs?since=4000', { cookie: sid('N') })).data.runs.length, 0, 'since after every run keeps none');
+  assert.equal((await call(env, '/api/automations/runs?since=0', { cookie: sid('N') })).data.runs.length, 3, 'a zero since is ignored');
+  assert.equal((await call(env, '/api/automations/runs?since=soon', { cookie: sid('N') })).data.runs.length, 3, 'a non-numeric since is ignored');
+  assert.deepEqual((await call(env, '/api/automations/runs?since=2000&failed=1', { cookie: sid('N') })).data.runs.map((r) => r.at), [2000], 'since combines with failed');
   assert.equal((await call(env, '/api/automations/runs', { cookie: sid('M') })).data.runs.length, 0, 'another visitor sees none');
   assert.equal((await call(env, '/api/automations/runs', { method: 'POST', cookie: sid('N') })).res.status, 405);
   // Pure helper: sorting and skipping of bad entries.
   const h = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }, null, { at: 'x' }, { at: 9, ok: false, error: 'e' }] }, null], { failedOnly: false, limit: 10 });
   assert.deepEqual(h.map((r) => r.at), [9, 5]);
+  const hs = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }, { at: 9, ok: true, output: 'p' }] }], { since: 6, limit: 10 });
+  assert.deepEqual(hs.map((r) => r.at), [9], 'helper: since drops earlier runs');
 });
 
 test('DELETE /api/automations/:id/runs clears only that automation history; the automation stays, others are untouched', async () => {
