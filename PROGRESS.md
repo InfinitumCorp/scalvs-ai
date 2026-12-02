@@ -457,3 +457,14 @@ Checks: `npm test` 270/270, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (a writes-off button on the Connect screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 32 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The writes-off switch now reaches runs already in progress. A run takes its tool list when it starts, so a write tool switched off (or an app disconnected) mid-run was still called afterwards. Before each write call the run re-reads the record; if the tool is off or the app gone, the call is refused ("nothing was changed") and audited as a failed call. Read tools are unaffected | `api/connectors.js` (`agentTools`, `run`) | `tests/connectors.test.js` (new test: write refused after writes-off, read in the same run still answers) |
+
+Checks: `npm test` 271/271, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
