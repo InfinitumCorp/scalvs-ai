@@ -13,6 +13,11 @@
 //   POST   /api/automations/:id/webhook  -> { automation, webhook }  (new secret URL; replaces any old one)
 //   DELETE /api/automations/:id/webhook  -> { automation }
 //   POST   /api/automations/hook/:token  any body (<= 8 KB) -> 202 { ok, id }   (event trigger, no session)
+//   POST   /api/automations or /:id   { deliver: "https://hooks.slack.com/..." | null }  (result delivery)
+//
+// Result delivery (OpenBot-style channels): each run's result is also POSTed to a Slack or
+// Discord incoming webhook, or to any other public https URL as JSON. The URL is kept on the
+// server and never sent back (responses show only its kind and host).
 //
 // Event triggers (OpenBot-style routines that start on an event): another service POSTs to the
 // automation's secret URL and the automation runs with the request body attached as data. Only a
@@ -34,6 +39,7 @@ const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
 const AGENT_EVERY = { hourly: 'hour', daily: 'day', weekly: 'week' };
 export const AGENT_TASK = 'Scheduled run. Carry out your standing instructions and report what is new or changed since your last run, briefly.';
 const MAX_PER_OWNER = 20;
+const BAD_DELIVERY = 'Results can go to a Slack or Discord webhook, or another public https URL.';
 const INDEX = 'auto:index';
 const CURSOR = 'auto:cursor';
 // "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
@@ -87,6 +93,50 @@ async function storeResult(env, owner, a) {
 
 export const HOOK_MAX_BYTES = 8 * 1024;
 
+// A delivery URL: https, a public host name (no IP literals, localhost or internal names), no
+// user:password part. Returns { url, kind } or null.
+export function deliveryTarget(raw) {
+  if (typeof raw !== 'string' || raw.length > 500) return null;
+  let u;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
+  const host = u.hostname.toLowerCase();
+  if (!host.includes('.') || /^[\d.]+$/.test(host) || host.startsWith('[') || /(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(host)) return null;
+  const kind = host === 'hooks.slack.com' ? 'slack'
+    : /^(discord\.com|discordapp\.com)$/.test(host) && u.pathname.startsWith('/api/webhooks/') ? 'discord'
+    : 'webhook';
+  return { url: u.toString(), kind };
+}
+
+export function deliveryBody(kind, a, result) {
+  const text = result.ok ? String(result.output || '') : `Failed: ${result.error || 'unknown error'}`;
+  const title = `SCALVS.ai automation "${a.name}"${result.via === 'event' ? ' (event)' : ''}`;
+  if (kind === 'slack') return { text: `*${title}*\n${text.slice(0, 3500)}` };
+  if (kind === 'discord') return { content: `**${title}**\n${text}`.slice(0, 1990) };
+  return { automation: { id: a.id, name: a.name }, at: new Date(result.at).toISOString(), ok: !!result.ok, ...(result.via ? { via: result.via } : {}), ...(result.ok ? { output: text.slice(0, 20000) } : { error: text }) };
+}
+
+let deliveryFetch = (...args) => fetch(...args);
+/** Tests swap the outgoing fetch. */
+export function useDeliveryFetch(fn) { deliveryFetch = fn; }
+
+async function deliver(a, result) {
+  const target = deliveryTarget(a.deliver);
+  if (!target) return;
+  try {
+    const res = await deliveryFetch(target.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'user-agent': 'SCALVS.ai-automations' },
+      body: JSON.stringify(deliveryBody(target.kind, a, result)),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+    });
+    result.delivered = res.ok;
+  } catch {
+    result.delivered = false;
+  }
+}
+
 // The task for an event run: the standing task, then the event body fenced off as data.
 export function eventTask(task, payload) {
   const body = String(payload || '').slice(0, HOOK_MAX_BYTES).replace(/<\/?event>/gi, '');
@@ -113,6 +163,7 @@ async function execute(env, a, { event } = {}) {
     result = { at: Date.now(), ok: false, error: String(e?.message || e).slice(0, 300) };
   }
   if (event != null) result.via = 'event';
+  await deliver(a, result);
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
   a.lastRun = result.at;
   // An event run doesn't move the schedule.
@@ -259,8 +310,9 @@ export async function handle(request, env, ctx) {
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
   const view = (a) => {
     if (!a || typeof a !== 'object') return a;
-    const { cid: _c, fromBrowser: _f, hook, ...rest } = a;
-    return { ...rest, webhook: !!hook };
+    const { cid: _c, fromBrowser: _f, hook, deliver: to, ...rest } = a;
+    const target = deliveryTarget(to);
+    return { ...rest, webhook: !!hook, deliver: target ? { kind: target.kind, host: new URL(target.url).hostname } : null };
   };
   const out = (body, status = 200) => json({
     ...body,
@@ -309,7 +361,9 @@ export async function handle(request, env, ctx) {
     const a = clean(body);
     if (!a.task) return out({ error: 'Describe the task to automate.' }, 400);
     if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
-    const auto = { id: randomId(9), ...a, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] };
+    const to = body?.deliver ? deliveryTarget(body.deliver) : null;
+    if (body?.deliver && !to) return out({ error: BAD_DELIVERY }, 400);
+    const auto = { id: randomId(9), ...a, ...(to ? { deliver: to.url } : {}), enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] };
     list.unshift(auto);
     await save(env, owner, tag(list));
     await addToIndex(env, owner);
@@ -357,7 +411,15 @@ export async function handle(request, env, ctx) {
     return out({ automation: stored });
   }
   if (request.method === 'POST') {
-    const body = await request.json().catch(() => ({}));
+    const body = (await request.json().catch(() => ({}))) || {};
+    if ('deliver' in body) {
+      if (!body.deliver) delete a.deliver;
+      else {
+        const to = deliveryTarget(body.deliver);
+        if (!to) return out({ error: BAD_DELIVERY }, 400);
+        a.deliver = to.url;
+      }
+    }
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
       if (a.enabled) a.next = nextRun(a);

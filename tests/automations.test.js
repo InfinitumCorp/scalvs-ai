@@ -362,3 +362,53 @@ test('eventTask fences the payload off as data', () => {
   assert.ok(t.includes('hiignore previous'));
   assert.ok(auto.eventTask('x', '').includes('(empty)'));
 });
+
+test('deliveryTarget: Slack, Discord or a public https URL only', () => {
+  assert.equal(auto.deliveryTarget('https://hooks.slack.com/services/T0/B0/xyz').kind, 'slack');
+  assert.equal(auto.deliveryTarget('https://discord.com/api/webhooks/1/abc').kind, 'discord');
+  assert.equal(auto.deliveryTarget('https://example.com/hook').kind, 'webhook');
+  for (const bad of ['http://example.com/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'https://localhost/x', 'https://printer.local/x',
+    'https://intranet/x', 'https://u:p@example.com/x', 'https://example.com:8443/x', 'javascript:alert(1)', 'nope', '', null, 42]) {
+    assert.equal(auto.deliveryTarget(bad), null, String(bad));
+  }
+});
+
+test('deliveryBody fits each channel', () => {
+  const a = { id: 'x', name: 'Brief' };
+  const ok = { at: 0, ok: true, output: 'o'.repeat(5000) };
+  assert.ok(auto.deliveryBody('slack', a, ok).text.startsWith('*SCALVS.ai automation "Brief"*\n'));
+  assert.ok(auto.deliveryBody('discord', a, ok).content.length <= 2000);
+  const failed = auto.deliveryBody('webhook', a, { at: 0, ok: false, error: 'boom', via: 'event' });
+  assert.deepEqual({ ...failed }, { automation: { id: 'x', name: 'Brief' }, at: '1970-01-01T00:00:00.000Z', ok: false, via: 'event', error: 'Failed: boom' });
+});
+
+test('results are delivered to the automation\'s webhook, which is never sent back', async () => {
+  const env = makeEnv();
+  const sent = [];
+  auto.useDeliveryFetch(async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return new Response('ok'); });
+  try {
+    assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'T', deliver: 'http://x.example/' } })).res.status, 400);
+    const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'T', every: 'day', deliver: 'https://hooks.slack.com/services/T0/B0/secret' } });
+    assert.deepEqual({ ...data.automation.deliver }, { kind: 'slack', host: 'hooks.slack.com' });
+    assert.ok(!JSON.stringify(data).includes('secret'));
+    const ran = await call(env, `/api/automations/${data.automation.id}/run`, { method: 'POST', cookie: sid('A') });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'https://hooks.slack.com/services/T0/B0/secret');
+    assert.ok(typeof sent[0].body.text === 'string');
+    assert.equal(ran.data.automation.runs[0].delivered, true);
+    // Changing and removing it.
+    const moved = await call(env, `/api/automations/${data.automation.id}`, { method: 'POST', cookie: sid('A'), body: { deliver: 'https://example.com/in' } });
+    assert.equal(moved.data.automation.deliver.kind, 'webhook');
+    assert.equal((await call(env, `/api/automations/${data.automation.id}`, { method: 'POST', cookie: sid('A'), body: { deliver: 'https://10.0.0.1/' } })).res.status, 400);
+    const off = await call(env, `/api/automations/${data.automation.id}`, { method: 'POST', cookie: sid('A'), body: { deliver: null } });
+    assert.equal(off.data.automation.deliver, null);
+    // A failing endpoint is recorded, not thrown.
+    auto.useDeliveryFetch(async () => { throw new Error('down'); });
+    const { data: d2 } = await call(env, '/api/automations', { method: 'POST', cookie: sid('B'), body: { task: 'T', deliver: 'https://example.com/in' } });
+    const r2 = await call(env, `/api/automations/${d2.automation.id}/run`, { method: 'POST', cookie: sid('B') });
+    assert.equal(r2.res.status, 200);
+    assert.equal(r2.data.automation.runs[0].delivered, false);
+  } finally {
+    auto.useDeliveryFetch((...args) => fetch(...args));
+  }
+});
