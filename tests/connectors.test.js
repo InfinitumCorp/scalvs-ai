@@ -396,6 +396,12 @@ test('GET /api/connectors/writes lists the write tools agents may call now, read
   assert.ok(!on.writes.some((w) => w.connector === 'Write List' && w.tool === 'search_notes'), 'read tools are not listed');
   assert.equal(on.count, on.writes.length);
 
+  // ?connector= keeps one app's write tools (case-insensitive); an unknown app gives an empty list.
+  const one = await (await call('/api/connectors/writes?connector=WRITE%20list')).json();
+  assert.ok(one.writes.length > 0 && one.writes.every((w) => w.connector === 'Write List'));
+  assert.equal(one.count, one.writes.length);
+  assert.deepEqual(await (await call('/api/connectors/writes?connector=no-such-app')).json(), { count: 0, writes: [] });
+
   // After the writes-off switch, that tool is no longer listed.
   await call('/api/connectors/writes-off', { method: 'POST', body: {} });
   const off = await list();

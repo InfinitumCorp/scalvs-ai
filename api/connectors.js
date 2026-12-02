@@ -1,7 +1,7 @@
 // Connectors API (Worker routes /api/connectors/* and /api/oauth/callback).
 //
 //   GET    /api/connectors                          catalog, your connections, custom connectors
-//   GET    /api/connectors/writes                   {count, writes}        the write tools agents may call now: [{connector, tool}]
+//   GET    /api/connectors/writes[?connector=<name>] {count, writes}     the write tools agents may call now: [{connector, tool}]
 //   POST   /api/connectors/writes-off               {ok, switched}         switch off every write tool on every connected app (read tools stay)
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
@@ -278,10 +278,11 @@ export async function handle(request, env) {
     }
 
     // GET /api/connectors/writes: the write tools that agents may call right now, so the person can see
-    // what the writes-off switch would turn off before using it.
+    // what the writes-off switch would turn off before using it. ?connector=<name> (case-insensitive) keeps one app's.
     if (parts[0] === 'writes' && parts.length === 1) {
       if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
-      const writes = writesOn(record);
+      const only = new URL(request.url).searchParams.get('connector')?.trim().toLowerCase();
+      const writes = writesOn(record).filter((w) => !only || w.connector.toLowerCase() === only);
       return withCookie(json({ count: writes.length, writes }));
     }
 

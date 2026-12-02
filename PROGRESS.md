@@ -506,3 +506,14 @@ Checks: `npm test` 273/273, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (a list of live write tools on the Connect screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 36 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The write-tools list can be limited to one app: `GET /api/connectors/writes?connector=<name>` (case-insensitive), same filter as the audit trail. Without it the list is unchanged; an unknown app gives `{ count: 0, writes: [] }` | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing writes test) |
+
+Checks: `npm test` 273/273, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
