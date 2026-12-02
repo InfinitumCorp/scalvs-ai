@@ -22,10 +22,12 @@ already in this branch (patch-equivalent) or was reviewed below.
 | HRVST usage collection with the official collector (vendored verbatim, app `scalvs`): starts with a Cumulus ID token; `app.open` + coarse platform, `view.<screen>`, `run.start`/`run.finish` (counts, mode, skill id, status only). Built from `HRVST_USAGE_URL` (https ending `/v1/usage`, else off); committed boot is the off stub, no host in git | `public/hrvst-usage.js`, `public/hrvst-boot.js`, `scripts/hrvst-boot.mjs`, `src/usage.js`, `src/app.js`, `src/runner.js`, `index.html`, `dev-server.mjs`, `scripts/build-assets.mjs` | `tests/hrvst.test.js` (new) |
 | Discord channel: `/ask` in allowed servers runs a SCALVS.ai agent (web search, no connected apps). Ed25519 signature and timestamp checked (401 otherwise, as Discord's endpoint check requires), deferred at once and answered through the interaction webhook (no bot token in the Worker), each interaction once, `allowed_mentions` empty, 2000-character cut; `scripts/discord-register.mjs` registers the command | `api/discord-bot.js` (new), `scripts/discord-register.mjs` (new), `worker.js`, `dev-server.mjs` | `tests/discord-bot.test.js` (new) |
 | HRVST collector re-vendored at HRVST `aad23b7`, then `704df99` (adds `assign()` for experiments; SCALVS does not call it yet) (event ids for server dedup, typed helpers, automatic error hashes and web vitals); SCALVS now sends `screen.view` through `screen()` and one `campaign.touch`; search queries deliberately not sent. Collector test compares with line endings normalised | `public/hrvst-usage.js`, `src/usage.js`, `src/app.js`, `scripts/hrvst-boot.mjs` | `tests/hrvst.test.js` |
+| Microsoft Teams channel: mention or message the bot and a SCALVS.ai agent answers (see commit 3f1a163); off until configured | `api/teams-bot.js`, `worker.js`, `dev-server.mjs` | `tests/teams-bot.test.js` |
+| HRVST collector re-vendored again (device queue kept per Cumulus ID account; `owner` passed from `src/usage.js`/`hrvst-boot`); matches HRVST's current `src/collector/hrvst-usage.js` byte for byte apart from the header line | `public/hrvst-usage.js` | `tests/hrvst.test.js` |
 | Sync retry test waited a fixed 20 ms on real sealing work and flaked under load; it now waits on the outcome | `tests/sync.test.js` | 5/5 runs |
 | Smoke test ignores the vendored Amplitude SDK's "Failed to fetch" when its host is unreachable | `scripts/smoke.mjs` | `npm run smoke` |
 
-Checks: `npm test` 295/295, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
+Checks: `npm test` 303/303, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
 Android debug APK built locally; Phone apps workflow on this branch (run 46840685425): Android and
 iOS builds succeeded with the AdMob changes.
 
@@ -113,10 +115,10 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 | Routines started by an event (webhook) | **Added** (second session): automation webhooks |
-| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram, Slack and Discord chat channels (second session). Teams not yet |
+| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram, Slack and Discord chat channels (second session). Microsoft Teams too (second session) |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
-language, a Microsoft Teams channel. (Audit trail, event triggers and delivery: API only.)
+language. (Audit trail, event triggers and delivery: API only.)
 
 ### Open items (need William or another repo)
 
