@@ -298,7 +298,7 @@ export async function handle(request, env) {
   if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
-  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, failStreak: _s, ...rest } = a; return rest; };
+  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, failStreak: _s, pausedAll: _pa, ...rest } = a; return rest; };
   const out = (body, status = 200) => json({
     ...body,
     ...(Array.isArray(body.automations) ? { automations: body.automations.map(view) } : {}),
@@ -367,13 +367,32 @@ export async function handle(request, env) {
   if (id === 'summary') return out({ error: 'Method Not Allowed' }, 405);
 
   // POST /api/automations/pause -> switches every automation off (one step to stop them all). Runs
-  // already in progress finish; nothing is deleted or edited, and nothing is switched on.
+  // already in progress finish; nothing is deleted or edited, and nothing is switched on. The ones
+  // switched off here are marked (pausedAll) so resume can switch back exactly those.
   if (id === 'pause' && !action) {
     if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
     let paused = 0;
-    for (const x of list) if (x?.enabled) { x.enabled = false; paused++; }
+    for (const x of list) if (x?.enabled) { x.enabled = false; x.pausedAll = true; paused++; }
     if (paused) await save(env, owner, tag(list));
     return out({ ok: true, paused });
+  }
+  // POST /api/automations/resume -> switches back on only the automations that pause-all switched off.
+  // Ones the person turned off by hand stay off. Next run times are recalculated; failure streaks reset.
+  if (id === 'resume' && !action) {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    let resumed = 0;
+    for (const x of list) {
+      if (!x?.pausedAll) continue;
+      delete x.pausedAll;
+      x.enabled = true;
+      x.next = nextRun(x);
+      x.failStreak = 0;
+      delete x.pausedReason;
+      if (cid) delete x.fromBrowser;
+      resumed++;
+    }
+    if (resumed) await save(env, owner, tag(list));
+    return out({ ok: true, resumed });
   }
 
   if (request.method === 'POST' && !id) {
@@ -421,7 +440,7 @@ export async function handle(request, env) {
   // failure streak and run mark are not copied, and a copy is never tied to an Agent Studio agent.
   if (request.method === 'POST' && action === 'duplicate') {
     if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
-    const { id: _id, runs: _r, lastRun: _l, failStreak: _s, pausedReason: _p, running: _g, next: _n, enabled: _e, createdAt: _c, agentId: _a, cid: _k, ...rest } = a;
+    const { id: _id, runs: _r, lastRun: _l, failStreak: _s, pausedReason: _p, pausedAll: _pa, running: _g, next: _n, enabled: _e, createdAt: _c, agentId: _a, cid: _k, ...rest } = a;
     const copy = { id: randomId(9), ...rest, name: `${String(a.name || 'Automation').slice(0, 70)} (copy)`, enabled: false, createdAt: Date.now(), runs: [], next: nextRun(rest) };
     list.unshift(copy);
     await save(env, owner, tag(list));
@@ -440,6 +459,7 @@ export async function handle(request, env) {
     }
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
+      delete a.pausedAll; // a switch made here is the person's own choice, so resume-all leaves it alone
       if (a.enabled) { a.next = nextRun(a); a.failStreak = 0; delete a.pausedReason; }
       if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
     }

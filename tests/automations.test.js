@@ -231,6 +231,34 @@ test('POST /api/automations/pause switches every automation off, deletes none, a
   assert.equal((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P'), origin: 'https://evil.test' })).res.status, 403);
 });
 
+test('POST /api/automations/resume switches back on only what pause-all switched off', async () => {
+  const env = makeEnv();
+  const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Resume me', every: 'day' } });
+  const b = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Hand off', every: 'hour' } });
+  // b is switched off by hand before pause-all: resume must leave it off.
+  await call(env, `/api/automations/${b.data.automation.id}`, { method: 'POST', cookie: sid('R'), body: { enabled: false } });
+  await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('R') });
+  const resumed = await call(env, '/api/automations/resume', { method: 'POST', cookie: sid('R') });
+  assert.equal(resumed.res.status, 200);
+  assert.deepEqual(resumed.data, { ok: true, resumed: 1 }, 'only the one pause-all turned off is counted');
+  const after = (await call(env, '/api/automations', { cookie: sid('R') })).data.automations;
+  assert.equal(after.length, 2, 'nothing is deleted');
+  assert.equal(after.find((x) => x.id === a.data.automation.id).enabled, true, 'pause-all one is back on');
+  assert.equal(after.find((x) => x.id === a.data.automation.id).task, 'Resume me', 'tasks are untouched');
+  assert.equal(after.find((x) => x.id === b.data.automation.id).enabled, false, 'the hand-paused one stays off');
+  assert.equal('pausedAll' in after.find((x) => x.id === a.data.automation.id), false, 'the marker is internal');
+  // Nothing left to resume, and a resumed one is not switched off again by a second resume.
+  assert.deepEqual((await call(env, '/api/automations/resume', { method: 'POST', cookie: sid('R') })).data, { ok: true, resumed: 0 });
+  // Pause-all, then a hand switch on: the switch is the person's choice, so resume leaves it on.
+  await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('R') });
+  await call(env, `/api/automations/${a.data.automation.id}`, { method: 'POST', cookie: sid('R'), body: { enabled: true } });
+  assert.deepEqual((await call(env, '/api/automations/resume', { method: 'POST', cookie: sid('R') })).data, { ok: true, resumed: 0 }, 'a hand-on one is not a resume target');
+  // Owner only, POST only, cross-site refused.
+  assert.equal((await call(env, '/api/automations/resume', { method: 'GET', cookie: sid('R') })).res.status, 404, 'GET is not a resume');
+  assert.equal((await call(env, '/api/automations/resume', { method: 'POST', cookie: sid('R'), origin: 'https://evil.test' })).res.status, 403);
+  assert.equal((await call(env, '/api/automations/resume', { method: 'POST', cookie: sid('S') })).data.resumed, 0, 'another visitor has nothing to resume');
+});
+
 test('an automation scheduled from Agent Studio is copied as a plain automation (no agent link)', async () => {
   const env = makeEnv();
   await call(env, '/api/automations/agent/agent_1', { method: 'POST', cookie: sid('G'), body: { schedule: 'daily', agent: { name: 'Scout' }, hour: 8 } });

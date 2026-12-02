@@ -352,3 +352,15 @@ Checks: `npm test` 264/264, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (a pause-all button on the Automations screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 23 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Undo for the pause-all switch: `POST /api/automations/resume` switches back on only the automations that `POST /api/automations/pause` switched off (they are marked internally, `pausedAll`, and the mark is hidden from responses). Automations the person turned off by hand stay off; any hand switch clears the mark. Resumed ones get a fresh next run time and a reset failure streak. Returns `{ ok, resumed }`. Owner only, POST only (GET is 404), cross-site refused (403). The duplicate route never copies the mark | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 265/265, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (a resume-all button on the Automations screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
