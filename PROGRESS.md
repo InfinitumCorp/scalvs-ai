@@ -386,3 +386,14 @@ Checks: `npm test` 266/266, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 26 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Run history can be limited to one automation: `GET /api/automations/runs?automation=<id>`. Combines with `failed`, `since` and `limit`; an unknown id gives an empty list. No filter returns the same list as before | `api/automations.js` (`recentRuns`, route) | `tests/automations.test.js` (assertions added to the existing runs test; helper case) |
+
+Checks: `npm test` 266/266, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
