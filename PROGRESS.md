@@ -306,3 +306,14 @@ re-run and is worth a look for flakiness.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 19 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations list can be filtered to those with a run in progress: `GET /api/automations?status=running`, the same count as the summary's `running` (a run mark older than 15 min does not count). Previously refused with 400; the 400 message now names all four values. Other statuses and the no-filter list are unchanged | `api/automations.js` | `tests/automations.test.js` (new test; the two existing `status=running` 400 assertions now expect 200) |
+
+Checks: `npm test` 261/261, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

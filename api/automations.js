@@ -6,7 +6,8 @@
 //
 //   GET    /api/automations              -> { automations }
 //          (?status=active or ?status=paused lists only those switched on or off;
-//           ?status=failing lists those switched on with a failed run in a row)
+//           ?status=failing lists those switched on with a failed run in a row;
+//           ?status=running lists those with a run in progress)
 //   GET    /api/automations/summary      -> { summary }   (counts only: total, active, paused, running, failing, runs, failedRuns, nextRun, lastRun)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   GET    /api/automations/:id          -> { automation }   (one automation, its runs)
@@ -43,7 +44,7 @@ export const FAILS_TO_PAUSE = 3;
 // A run marked as in progress blocks the cron and "Run now" from starting it again. The mark expires
 // after this long, so a run lost to a crashed Worker can't block the automation for good.
 export const RUNNING_STALE = 15 * 60e3;
-const STATUS_FILTERS = ['active', 'paused', 'failing'];
+const STATUS_FILTERS = ['active', 'paused', 'failing', 'running'];
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -313,13 +314,16 @@ export async function handle(request, env) {
     }
     // ?status=active (switched on), ?status=paused (switched off, by hand or after failed runs),
     // ?status=failing (switched on, last run(s) failed; same count as the summary's "failing").
+    // ?status=running (a run is in progress now; same count as the summary's "running").
     const status = url.searchParams.get('status');
     if (status === null) return out({ automations: list });
-    if (!STATUS_FILTERS.includes(status)) return out({ error: 'status must be active, paused or failing' }, 400);
+    if (!STATUS_FILTERS.includes(status)) return out({ error: 'status must be active, paused, failing or running' }, 400);
+    const now = Date.now();
     const keep = {
       active: (x) => Boolean(x?.enabled),
       paused: (x) => !x?.enabled,
       failing: (x) => Boolean(x?.enabled) && (x.failStreak || 0) > 0,
+      running: (x) => runningNow(x, now),
     }[status];
     return out({ automations: list.filter(keep) });
   }
