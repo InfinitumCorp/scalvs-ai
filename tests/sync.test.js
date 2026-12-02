@@ -377,3 +377,28 @@ test('a synced forecast\'s progress is always a number from 0 to 100', () => {
   const [f] = sanitizeDoc({ forecasts: [{ id: 'f1', createdAt: 1, mode: 'live', job: { status: 'completed', progress: '"><img src=x onerror=alert(1)>' }, chat: [] }] }).forecasts;
   assert.equal(f.job.progress, 0);
 });
+
+test('a failed save is retried with backoff until it goes through', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  let fail = 2;
+  const real = client(handler, env);
+  const timers = [];
+  let state = { agents: [agent('a1', 'Atlas')], teams: [], vault: [], runs: [] };
+  const s = createSync({
+    getState: () => state, update: (fn) => fn(state), subscribe: () => () => {},
+    token: () => tokenFor('cid_r'),
+    fetch: async (...args) => (fail-- > 0 ? new Response('{"error":"Too many requests"}', { status: 429 }) : real(...args)),
+    storage: { getItem: () => null, setItem: () => {} },
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
+  });
+  assert.equal(await s.pull(), 'error');
+  assert.equal(timers.at(-1).ms, 15000);
+  timers.at(-1).fn(); await s.flush().catch(() => {}); await new Promise((r) => setTimeout(r, 10));
+  assert.equal(timers.at(-1).ms, 30000);
+  timers.at(-1).fn(); await new Promise((r) => setTimeout(r, 20));
+  assert.equal(s.status(), 'synced');
+  const n = timers.length;
+  await s.push();
+  assert.equal(timers.length, n); // nothing more scheduled once synced
+});

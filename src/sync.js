@@ -11,6 +11,8 @@ const META_KEY = 'scalvs.sync.v1';
 const PUSH_DELAY_MS = 1500;
 const PULL_EVERY_MS = 30_000;
 const MAX_RETRIES = 3;
+const RETRY_FIRST_MS = 15_000;
+const RETRY_MAX_MS = 5 * 60_000;
 
 /** The account id inside a Cumulus ID access token (not verified here: the server verifies it). */
 export function tokenSubject(token) {
@@ -52,6 +54,8 @@ export function createSync({
   let busy = null;
   let lastPull = 0;
   let status = 'idle';
+  let retryIn = 0;
+  let stopped = false;
 
   const readMeta = () => {
     try { return JSON.parse(storage?.getItem(META_KEY) || 'null') || {}; } catch { return {}; }
@@ -165,7 +169,15 @@ export function createSync({
 
   // Passes never overlap; a request during one runs once it ends.
   function run(opts) {
-    const go = () => pass(opts).catch(() => { status = 'error'; return status; });
+    const go = () => pass(opts).catch(() => { status = 'error'; return status; }).then((result) => {
+      // A save that failed (offline, rate limited, server error) is tried again with backoff, so it
+      // isn't left waiting for the next edit. Success resets the wait.
+      if (result === 'error' && !stopped) {
+        retryIn = Math.min(retryIn ? retryIn * 2 : RETRY_FIRST_MS, RETRY_MAX_MS);
+        if (!timer) timer = setTimer(() => { timer = null; push(); }, retryIn);
+      } else if (result === 'synced') retryIn = 0;
+      return result;
+    });
     busy = (busy || Promise.resolve()).then(go, go);
     const mine = busy;
     mine.finally(() => { if (busy === mine) busy = null; });
@@ -193,7 +205,7 @@ export function createSync({
       timer = null;
       return push();
     },
-    stop: () => { unsubscribe?.(); if (timer) clearTimer(timer); timer = null; },
+    stop: () => { stopped = true; unsubscribe?.(); if (timer) clearTimer(timer); timer = null; },
     status: () => status,
   };
 }
