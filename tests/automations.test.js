@@ -91,6 +91,24 @@ test('GET /api/automations/:id returns that automation with its runs, only for i
   assert.equal((await call(env, '/api/automations/nope', { cookie: sid('G') })).res.status, 404);
 });
 
+test('DELETE /api/automations/:id/runs clears only that automation history; the automation stays, others are untouched', async () => {
+  const env = makeEnv();
+  const keep = await call(env, '/api/automations', { method: 'POST', cookie: sid('J'), body: { task: 'Keep me', every: 'day' } });
+  const clear = await call(env, '/api/automations', { method: 'POST', cookie: sid('J'), body: { task: 'Clear me', every: 'day' } });
+  await call(env, `/api/automations/${clear.data.automation.id}/run`, { method: 'POST', cookie: sid('J') });
+  await call(env, `/api/automations/${keep.data.automation.id}/run`, { method: 'POST', cookie: sid('J') });
+  const cleared = await call(env, `/api/automations/${clear.data.automation.id}/runs`, { method: 'DELETE', cookie: sid('J') });
+  assert.equal(cleared.res.status, 200);
+  assert.deepEqual(cleared.data, { ok: true, removed: 1 });
+  const after = await call(env, `/api/automations/${clear.data.automation.id}`, { cookie: sid('J') });
+  assert.equal(after.res.status, 200, 'the automation itself is kept');
+  assert.deepEqual(after.data.automation.runs, []);
+  const other = await call(env, `/api/automations/${keep.data.automation.id}`, { cookie: sid('J') });
+  assert.equal(other.data.automation.runs.length, 1, 'another automation keeps its runs');
+  assert.equal((await call(env, `/api/automations/${clear.data.automation.id}/runs`, { method: 'DELETE', cookie: sid('K') })).res.status, 404, 'another visitor cannot clear it');
+  assert.equal((await call(env, `/api/automations/${clear.data.automation.id}/runs`, { method: 'DELETE', cookie: sid('J'), origin: 'https://evil.test' })).res.status, 403, 'cross-site clears are refused');
+});
+
 test('the cron runs only due, enabled automations, PER_TICK at most, and rotates owners fairly', async () => {
   const env = makeEnv();
   const owners = ['o1', 'o2', 'o3'];

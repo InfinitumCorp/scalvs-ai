@@ -341,6 +341,13 @@ export async function handle(request, env) {
   const a = list.find((x) => x.id === id);
   if (!a) return out({ error: 'Automation not found' }, 404);
 
+  // DELETE /api/automations/:id/runs clears this automation's run history (the automation stays).
+  if (request.method === 'DELETE' && action === 'runs') {
+    const removed = Array.isArray(a.runs) ? a.runs.length : 0;
+    a.runs = [];
+    await save(env, owner, tag(list));
+    return out({ ok: true, removed });
+  }
   if (request.method === 'DELETE') {
     await save(env, owner, tag(list.filter((x) => x.id !== id)));
     return out({ ok: true });
