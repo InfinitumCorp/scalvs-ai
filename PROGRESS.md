@@ -468,3 +468,18 @@ Checks: `npm test` 271/271, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 33 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The pause-all switch reports how many automations were still running when it was called: `POST /api/automations/pause` now returns `{ ok, paused, running }`. `running` counts runs with a live mark (a mark older than 15 min does not count), so the person can see runs still finishing. Count-only; nothing else about pause changes | `api/automations.js` | `tests/automations.test.js` (existing exact-match assertions updated to include `running`; new case with a mid-run and a stale mark) |
+
+Checks: `npm test` 271/271, `npm run check` OK (61 files), `npm run build` OK.
+
+Known gap, not changed here: pause-all says runs in progress finish, but such a run can still make write calls
+(round 32 only refuses writes switched off on the connector record, not the automation switch). Stopping an
+in-flight run's writes on pause-all would need the same per-call re-check as round 32; left for a later round.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

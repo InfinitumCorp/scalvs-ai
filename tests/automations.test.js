@@ -313,13 +313,23 @@ test('POST /api/automations/pause switches every automation off, deletes none, a
   assert.equal(before.length, 2);
   const paused = await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') });
   assert.equal(paused.res.status, 200);
-  assert.deepEqual(paused.data, { ok: true, paused: 1 }, 'only the one that was on is counted');
+  assert.deepEqual(paused.data, { ok: true, paused: 1, running: 0 }, 'only the one that was on is counted');
   const after = (await call(env, '/api/automations', { cookie: sid('P') })).data.automations;
   assert.equal(after.length, 2, 'nothing is deleted');
   assert.equal(after.every((x) => x.enabled === false), true);
   assert.equal(after.find((x) => x.id === a.data.automation.id).task, 'Stop me 1', 'tasks are untouched');
   // Nothing on: nothing to switch, and a second call says so.
-  assert.deepEqual((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') })).data, { ok: true, paused: 0 });
+  assert.deepEqual((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') })).data, { ok: true, paused: 0, running: 0 });
+  // A run still in progress when pause-all is called is counted as still finishing; a stale mark is not.
+  const busy = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Mid-run', every: 'day' } });
+  const pKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor' && env._m.get(k).includes(busy.data.automation.id));
+  const pList = JSON.parse(env._m.get(pKey));
+  pList[0].running = Date.now() - 60e3;
+  pList.push({ ...pList[0], id: 'stale-run', task: 'Stale', enabled: false, running: Date.now() - 16 * 60e3 });
+  env._m.set(pKey, JSON.stringify(pList));
+  assert.deepEqual((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') })).data, { ok: true, paused: 1, running: 1 }, 'the mid-run one is counted, the stale mark is not');
+  // Stop it again so later assertions in this test are unaffected.
+  await call(env, `/api/automations/${busy.data.automation.id}`, { method: 'POST', cookie: sid('P'), body: { enabled: true } });
   // Owner only, POST only, cross-site refused.
   assert.equal((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('Q') })).data.paused, 0, 'another visitor has nothing to pause');
   assert.equal((await call(env, '/api/automations/pause', { method: 'GET', cookie: sid('P') })).res.status, 404, 'GET is not a pause');

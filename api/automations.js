@@ -16,7 +16,7 @@
 //          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   POST   /api/automations/:id/duplicate -> { automation }  (a copy, switched off; no run history)
-//   POST   /api/automations/pause        -> { ok, paused }  (switches every automation off; deletes and edits nothing)
+//   POST   /api/automations/pause        -> { ok, paused, running }  (switches every automation off; deletes and edits nothing; running = runs still finishing)
 //   DELETE /api/automations/runs         -> { ok, removed }  (clears run history of every automation; they stay as they are)
 //   DELETE /api/automations/:id/runs/:at -> { ok, removed }  (one run, by its start time in ms; 404 if none)
 //   DELETE /api/automations/:id          -> { ok }
@@ -418,12 +418,18 @@ export async function handle(request, env) {
   // POST /api/automations/pause -> switches every automation off (one step to stop them all). Runs
   // already in progress finish; nothing is deleted or edited, and nothing is switched on. The ones
   // switched off here are marked (pausedAll) so resume can switch back exactly those.
+  // `running` counts the automations whose run is still going on when this is called (they finish).
   if (id === 'pause' && !action) {
     if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    const now = Date.now();
     let paused = 0;
-    for (const x of list) if (x?.enabled) { x.enabled = false; x.pausedAll = true; paused++; }
+    let running = 0;
+    for (const x of list) {
+      if (runningNow(x, now)) running++;
+      if (x?.enabled) { x.enabled = false; x.pausedAll = true; paused++; }
+    }
     if (paused) await save(env, owner, tag(list));
-    return out({ ok: true, paused });
+    return out({ ok: true, paused, running });
   }
   // POST /api/automations/resume -> switches back on only the automations that pause-all switched off.
   // Ones the person turned off by hand stay off. Next run times are recalculated; failure streaks reset.
