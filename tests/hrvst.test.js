@@ -51,7 +51,7 @@ test('index.html loads the collector, then its boot', () => {
 });
 
 /** Runs the collector and boot in a fake browser; returns the requests it made. */
-function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537.36', search = '' } = {}) {
+function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537.36', search = '', token = 'tok-123', storage, fail = false } = {}) {
   const requests = [];
   const listeners = {};
   const ctx = {
@@ -59,7 +59,8 @@ function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/1
     document: { visibilityState: 'visible', referrer: '', addEventListener() {} },
     location: { search, hostname: 'scalvs.app', pathname: '/' },
     URL, URLSearchParams, Uint8Array, Array, Math, crypto: globalThis.crypto,
-    CumulusID: { token: () => (signedIn ? 'tok-123' : null) },
+    CumulusID: { token: () => (signedIn ? token : null) },
+    localStorage: storage, atob, escape, decodeURIComponent,
     setTimeout: (fn) => { ctx.pending.push(fn); return ctx.pending.length; },
     clearTimeout() {},
     pending: [],
@@ -68,6 +69,7 @@ function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/1
     dispatchEvent: (e) => { (listeners[e.type] || []).forEach((fn) => fn(e)); return true; },
     fetch: async (url, init) => {
       requests.push({ url, init, body: JSON.parse(init.body) });
+      if (fail) throw new Error('offline');
       return { ok: true, status: 200, json: async () => ({}) };
     },
     Date, JSON, Promise, Error, Object, String, Number,
@@ -101,6 +103,42 @@ test('signed in: creates the collection record and sends app.open as app "scalvs
   assert.deepEqual(open.props, { platform: 'web' });
   const finish = sent.find((e) => e.name === 'run.finish');
   assert.deepEqual(finish.props, { status: 'completed' }, 'identity keys and long text dropped');
+});
+
+const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+function memoryStorage() {
+  const m = new Map();
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+}
+
+test('unsent events wait on the device for the same Cumulus ID account only', async () => {
+  const storage = memoryStorage();
+  const a = browser({ token: jwt({ sub: 'acct-a' }), storage, fail: true });
+  a.ctx.SCALVS_USAGE.track('run.finish', { status: 'completed' });
+  await a.flush();
+  const kept = JSON.parse(storage.getItem('hrvst-usage:q:scalvs'));
+  assert.equal(kept.owner, 'acct-a', 'kept under the token subject');
+  assert.ok(kept.events.some((e) => e.name === 'run.finish'));
+  // Next launch, same person: the earlier events go out.
+  const again = browser({ token: jwt({ sub: 'acct-a' }), storage });
+  await again.flush();
+  assert.ok(again.requests.flatMap((r) => r.body.events || []).some((e) => e.name === 'run.finish'));
+  // Next launch, someone else: the earlier person's events are dropped, not sent with this token.
+  const s2 = memoryStorage();
+  const b1 = browser({ token: jwt({ sub: 'acct-a' }), storage: s2, fail: true });
+  b1.ctx.SCALVS_USAGE.track('run.finish', { status: 'failed' });
+  await b1.flush();
+  const b2 = browser({ token: jwt({ sub: 'acct-b' }), storage: s2 });
+  await b2.flush();
+  assert.ok(!b2.requests.flatMap((r) => r.body.events || []).some((e) => e.name === 'run.finish' && e.props?.status === 'failed'));
+});
+
+test('a token without a subject keeps nothing on the device', async () => {
+  const storage = memoryStorage();
+  const { ctx, flush } = browser({ token: 'not-a-jwt', storage, fail: true });
+  ctx.SCALVS_USAGE.track('run.finish', { status: 'completed' });
+  await flush();
+  assert.equal(storage.getItem('hrvst-usage:q:scalvs'), null);
 });
 
 test('signed out: nothing is sent', async () => {

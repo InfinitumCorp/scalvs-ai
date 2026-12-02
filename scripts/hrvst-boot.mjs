@@ -32,10 +32,22 @@ export function hrvstBoot(env = process.env) {
   if (!on) return `${head}/* HRVST is off: HRVST_USAGE_URL is not set (or HRVST=off). */\n`;
   return `${head}(function () {
   if (!window.HRVSTUsage) return;
+  function token() { return (window.CumulusID && window.CumulusID.token && window.CumulusID.token()) || null; }
   var usage = window.HRVSTUsage.init({
     app: "scalvs",
     endpoint: ${JSON.stringify(endpoint)},
-    token: function () { return (window.CumulusID && window.CumulusID.token && window.CumulusID.token()) || null; }
+    token: token,
+    // The Cumulus ID account (the token's sub) the device-side queue is kept for: events left over
+    // from a closed page go out only when that same person is signed in again.
+    owner: function () {
+      try {
+        var part = String(token() || "").split(".")[1];
+        if (!part) return null;
+        var b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+        var claims = JSON.parse(decodeURIComponent(escape(atob(b64 + "===".slice((b64.length + 3) % 4)))));
+        return typeof claims.sub === "string" && claims.sub ? claims.sub : null;
+      } catch (e) { return null; }
+    }
   });
   window.SCALVS_USAGE = usage;
   // Only this coarse word is sent, never the browser string: the Electron desktop app, the Android
