@@ -26,7 +26,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | Agents with the Studio's "Web search" tool search the live web (real `web_search` tool in the run loop) instead of a simulated tool; it is no longer listed as simulated in the prompt | `api/run.js` | `tests/api.test.js` |
 | OpenBot-style audit trail: each connector tool call an agent makes (time, connector, tool, write or read, ok, run or browse; no arguments or output) kept with the sealed visitor record, newest 200; `GET`/`DELETE /api/connectors/audit` | `api/connectors.js`, `api/run.js` | `tests/connectors.test.js` |
 | Automations follow the Cumulus ID: signed-in requests are owned by the cid (all devices), the browser's cookie-owned automations move over once, an expired token gets 401 instead of the empty cookie list; sync saves on tab close use `keepalive` | `api/automations.js`, `src/views/automations.js`, `src/grok.js`, `src/sync.js` | `tests/automations.test.js` |
-| Mobile lockfile: Dependabot glob 14.0.7 and minimatch 11.0.10 brought in | `mobile/package-lock.json` | — |
+| Lockfiles: Dependabot glob 14.0.7 and minimatch 11.0.10 brought in; `npm audit fix` (no `--force`) clears cross-spawn (critical) in desktop and mobile and moves tar to 7.5.24 and @trapezedev/project to 7.1.13. Left: tar `<=8.0.1` advisories (high; only fixed by a major) and wrangler's dev-only `ws`/miniflare | `desktop/package-lock.json`, `mobile/package-lock.json` | `npm ls` clean |
 
 | Russia mirror: Stop / closed tab cancels the upstream fetch (the model run stops); optional `MIRROR_KEY` lets the Worker rate-limit each mirror visitor instead of the mirror as one IP (`MIRROR_XFF_HOPS` behind a load balancer) | `mirror/cloudrun/server.mjs`, `worker.js` | `tests/mirror.test.js` (new) |
 
