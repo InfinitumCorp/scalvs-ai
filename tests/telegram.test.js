@@ -128,3 +128,15 @@ test('channelAnswer gives up after its time limit with a clear message', async (
   assert.equal(cutAt('ab😀', 3), 2);
   assert.equal(cutAt('abc', 5), 5);
 });
+
+test('channels take OpenBot-style /skills', async () => {
+  const { channelAnswer } = await import('../api/_channel.js');
+  const list = await channelAnswer(makeEnv(), '/skills', 'Telegram');
+  assert.match(list, /^Skills \(start a message with one\):\n\/summarize — /);
+  assert.equal(await channelAnswer(makeEnv(), '/skills@MyBot', 'Telegram'), list);
+  assert.match(await channelAnswer(makeEnv(), '/summarize', 'Slack'), /^Add your text after \/summarize/);
+  assert.match(await channelAnswer(makeEnv(), '/plan@MyBot', 'Telegram'), /^Add your text after \/plan/);
+  // With text, or an unknown /word, it is a normal run (no model here, so it answers with an error text).
+  assert.doesNotMatch(await channelAnswer(makeEnv(), '/summarize@MyBot some text', 'Telegram', { timeoutMs: 0 }), /^Add your text/);
+  assert.doesNotMatch(await channelAnswer(makeEnv(), '/nonsense hello', 'Telegram', { timeoutMs: 0 }), /^Add your text|^Skills/);
+});

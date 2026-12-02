@@ -8,8 +8,9 @@ Times are Europe/Moscow.
 |---|---|---|
 | WhatsApp channel (OpenBot-style): approved numbers message the SCALVS.ai WhatsApp Business number and an agent answers (Cloud API). `GET` verification handshake, `X-Hub-Signature-256` checked, allowed numbers only (strangers get no reply), each message id once, acknowledged at once with the run in `waitUntil`; off until `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_ALLOWED_NUMBERS` are set. README has setup | `api/whatsapp.js` (new), `worker.js`, `dev-server.mjs` | `tests/whatsapp.test.js` (new) |
 | Automations deliver results to an approved Telegram chat: `deliver: "telegram:<chat id>"` (only chats in `TELEGRAM_ALLOWED_CHATS`, only while the bot is set up; the id is never sent back) | `api/automations.js`, `api/telegram.js` | `tests/automations.test.js` |
+| `/skills` in every chat channel (Telegram, Slack, Teams, Discord, WhatsApp): `/summarize <text>` runs with that skill, `/skills` lists them, `/plan@BotName` suffix handled, empty skill gets a hint, unknown `/word` is a normal task | `api/_channel.js` | `tests/telegram.test.js` |
 
-Android test gate (before push; re-run after the Telegram delivery change: `npm test` 310/310, same Gradle results, APK running after 12 s, no FATAL EXCEPTION). Earlier run: `npm test` 304/304, `npm run check`, `npm run build`; `cap sync android`;
+Android test gate (before push; re-run after the channel `/skills` change: `npm test` 311/311, same Gradle results, APK running after 12 s, no FATAL EXCEPTION). Earlier run: `npm test` 304/304, `npm run check`, `npm run build`; `cap sync android`;
 `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (lint: no new issues). Debug APK
 installed on the connected device (adb), launched, still running after 12 s, no `FATAL EXCEPTION` in
 logcat; the Ads SDK read the manifest app id (AdMob wiring live).

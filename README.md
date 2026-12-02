@@ -92,6 +92,9 @@ sends it to a chat already listed in `TELEGRAM_ALLOWED_CHATS` (see the Telegram 
 
 ## Telegram channel (`/api/telegram`)
 
+Every chat channel understands the same `/skills` as the app: `/summarize <text>`, `/plan <goal>`,
+`/skills` for the list.
+
 People in approved Telegram chats can message a SCALVS.ai agent (with web search, no connected apps)
 and get the answer in the chat. Create a bot with @BotFather, set `TELEGRAM_BOT_TOKEN`,
 `TELEGRAM_WEBHOOK_SECRET` (any long random string) and `TELEGRAM_ALLOWED_CHATS` (comma-separated

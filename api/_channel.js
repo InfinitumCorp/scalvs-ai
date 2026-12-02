@@ -1,6 +1,7 @@
 // Shared by the chat channels (Telegram, Slack): one agent run for a message from outside.
 // No connected apps (the message is outside input), web search on, plain short answers.
 import * as run from './run.js';
+import { parseSkill, skillsHelp } from '../src/skills.js';
 
 export function channelAgent(where) {
   return {
@@ -18,11 +19,22 @@ const TOO_LONG = "Sorry, that took too long to answer here. Try a shorter questi
 
 /** Run the channel agent on a message; always returns text (an error is explained, not thrown). */
 export async function channelAnswer(env, task, where, { timeoutMs = CHANNEL_RUN_MS } = {}) {
+  // OpenBot-style /skills: "/summarize <text>" runs with that skill's instructions, "/skills" lists
+  // them. Telegram appends the bot's name to commands ("/plan@MyBot"); an unknown /word is a normal task.
+  const cmd = parseSkill(String(task ?? '').replace(/^(\s*\/[a-z][\w-]{0,30})@\w+/i, '$1'));
+  if (cmd?.list) return `Skills (start a message with one):
+${skillsHelp()}`;
+  let skill;
+  if (cmd?.skill) {
+    if (!cmd.task) return `Add your text after /${cmd.skill.id}, for example: /${cmd.skill.id} <text>`;
+    skill = cmd.skill.id;
+    task = cmd.task;
+  }
   const abort = new AbortController();
   const req = new Request('https://scalvs.internal/api/run', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ agent: channelAgent(where), task, mode: 'auto', stream: false }),
+    body: JSON.stringify({ agent: channelAgent(where), task, mode: 'auto', stream: false, ...(skill ? { skill } : {}) }),
     signal: abort.signal,
   });
   let timer;
