@@ -169,3 +169,14 @@ Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 7 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Audit trail can show only failed calls: `GET /api/connectors/audit?failed=1` keeps entries whose call did not succeed (`ok: false`). Combines with `connector`, `writes`, `via`, `run` and `limit`. No filter returns the same list as before | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing audit test) |
+
+Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
