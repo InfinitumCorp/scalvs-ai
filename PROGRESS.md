@@ -249,3 +249,14 @@ Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels. No UI change made.
+
+### Overnight build round 14 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Audit trail summary: `GET /api/connectors/audit/summary` returns `{ summary }` with the trail counted per connector (calls, failed, writes, last call time), busiest first, plus totals. Counts only; the trail itself is unchanged and the existing audit routes behave as before. Other methods get 405 | `api/connectors.js` (`summarizeAudit`, route) | `tests/connectors.test.js` (assertions added to the existing audit test; `summarizeAudit` unit cases) |
+
+Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

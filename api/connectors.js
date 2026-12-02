@@ -4,6 +4,7 @@
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
 //   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it
+//   GET    /api/connectors/audit/summary    {summary}  the trail counted per connector (calls, failed, writes, last call)
 //   POST   /api/connectors/:id/connect              {token?}               connect; OAuth answers {redirect}
 //   POST   /api/connectors/:id/disconnect                                 forget tokens
 //   POST   /api/connectors/:id/refresh                                    re-read the tool list
@@ -216,6 +217,12 @@ export async function handle(request, env) {
       }));
     }
 
+    // GET /api/connectors/audit/summary: the same trail counted per connector (calls, failed, writes, last call).
+    if (parts[0] === 'audit' && parts[1] === 'summary' && parts.length === 2) {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+      return withCookie(json({ summary: summarizeAudit(Array.isArray(record.audit) ? record.audit : []) }));
+    }
+
     // GET /api/connectors/audit: this visitor's tool-call audit trail. DELETE clears it.
     if (parts[0] === 'audit' && parts.length === 1) {
       if (request.method === 'GET') {
@@ -312,6 +319,24 @@ function runTool(entry, conn, name, args) {
 // visitor's sealed record. Which tool, on which connector, whether it can write, whether it worked and
 // what started it; never the arguments or the output, which can hold private data.
 export const AUDIT_MAX = 200;
+// Counts an audit trail per connector: { total, failed, writes, connectors: [{ connector, calls, failed, writes, lastAt }] },
+// busiest connector first. Only counts; no arguments or output are in the trail to begin with.
+export function summarizeAudit(trail) {
+  const by = new Map();
+  let failed = 0;
+  let writes = 0;
+  for (const e of trail) {
+    const name = String(e?.connector || 'Unknown');
+    const row = by.get(name) || { connector: name, calls: 0, failed: 0, writes: 0, lastAt: 0 };
+    row.calls++;
+    if (e?.ok === false) { row.failed++; failed++; }
+    if (e?.write === true) { row.writes++; writes++; }
+    if (Number.isFinite(e?.at) && e.at > row.lastAt) row.lastAt = e.at;
+    by.set(name, row);
+  }
+  const connectors = [...by.values()].sort((a, b) => b.calls - a.calls || a.connector.localeCompare(b.connector));
+  return { total: trail.length, failed, writes, connectors };
+}
 export function audit(record, entry, now = Date.now()) {
   record.audit = [{ at: now, ...entry }, ...(Array.isArray(record.audit) ? record.audit : [])].slice(0, AUDIT_MAX);
 }
