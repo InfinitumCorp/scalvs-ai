@@ -47,7 +47,7 @@ function card(a) {
       <div class="auto-run ${r.ok ? '' : 'failed'}">
         <p class="small muted">${when(r.at)}${r.ok ? '' : ' · failed'}</p>
         ${r.ok ? `<div class="prose">${md(r.output)}</div>` : `<p class="error small">${esc(r.error)}</p>`}
-        ${(r.shots || []).map((s) => `<img class="shot" src="${s.image}" alt="Browser: ${esc(s.title || s.url)}" loading="lazy">`).join('')}
+        ${(r.shots || []).map((s) => `<img class="shot" src="${esc(s.image)}" alt="Browser: ${esc(s.title || s.url)}" loading="lazy">`).join('')}
       </div>`).join('') || '<p class="small muted">No results yet. Use Run now to try it.</p>'}</div>` : ''}
   </article>`;
 }

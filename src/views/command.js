@@ -69,8 +69,8 @@ function message(r, st, i) {
 
 function media(r, i, st) {
   const m = mediaFor(r.id, i);
-  const img = m.image ? `<figure class="gen-image"><img src="${m.image}" alt="Generated image"><figcaption><a class="tool" href="${m.image}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
-  const shots = (m.shots || []).length ? `<div class="shots" aria-label="Browser screenshots">${m.shots.map((x, k) => `<figure><img src="${x.image}" alt="Browser step ${k + 1}: ${esc(x.title || x.url)}" loading="lazy"><figcaption class="small muted">${k + 1}. ${esc(x.title || x.url)}</figcaption></figure>`).join('')}</div>` : (st.shotCount ? `<p class="small muted">${st.shotCount} browser screenshots (not kept after reload).</p>` : '');
+  const img = m.image ? `<figure class="gen-image"><img src="${esc(m.image)}" alt="Generated image"><figcaption><a class="tool" href="${esc(m.image)}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
+  const shots = (m.shots || []).length ? `<div class="shots" aria-label="Browser screenshots">${m.shots.map((x, k) => `<figure><img src="${esc(x.image)}" alt="Browser step ${k + 1}: ${esc(x.title || x.url)}" loading="lazy"><figcaption class="small muted">${k + 1}. ${esc(x.title || x.url)}</figcaption></figure>`).join('')}</div>` : (st.shotCount ? `<p class="small muted">${st.shotCount} browser screenshots (not kept after reload).</p>` : '');
   return img + shots;
 }
 
