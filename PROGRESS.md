@@ -72,6 +72,10 @@ language and audit trail, Slack/Teams channels.
 
 ### Checks
 
-`npm test`, `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally.
-Android/iOS/desktop packaging runs in CI (`.github/workflows/mobile.yml`, `desktop.yml`); not run
-on this PC.
+`npm test` (209), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
+
+Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):
+- Phone apps (run 46802684270): Android and iOS simulator builds succeeded, iOS including the
+  Amplitude-Swift re-add after `cap sync`.
+- Desktop apps (run 46802689033): Windows, macOS and Linux builds succeeded.
