@@ -70,10 +70,17 @@ export async function verifyCidAccessToken(token, { issuer, audience, getKeys, n
  */
 export function createCidVerifier({ issuer = DEFAULT_ISSUER, ...opts } = {}) {
   // CID_ISSUER may list several issuers (comma or space separated), e.g. the main realm and the
-  // Russia mirror's realm. They must serve the same accounts: a token's `sub` is the person either way.
+  // Russian realm at ru-id.cumuluscloud.app. Each issuer keeps its own accounts, so ids from every
+  // issuer after the first are namespaced by its host ("ru-id.cumuluscloud.app:<sub>"): the same
+  // `sub` on two realms is never the same person here. The first issuer's ids are unchanged.
   const issuers = [...new Set(String(issuer || DEFAULT_ISSUER).split(/[\s,]+/).filter(Boolean).map((i) => i.replace(/\/+$/, '')))];
   if (issuers.length === 1) return createSingleIssuerVerifier({ issuer: issuers[0], ...opts });
-  const byIssuer = new Map(issuers.map((i) => [i, createSingleIssuerVerifier({ issuer: i, ...opts })]));
+  const byIssuer = new Map(issuers.map((i, n) => {
+    const one = createSingleIssuerVerifier({ issuer: i, ...opts });
+    if (n === 0) return [i, one];
+    const host = new URL(i).host;
+    return [i, async (t) => { const sub = await one(t); return sub ? `${host}:${sub}` : null; }];
+  }));
   return async function verify(token) {
     let iss;
     try { iss = b64urlJson(String(token).split('.')[1] || '').iss; } catch { return null; }

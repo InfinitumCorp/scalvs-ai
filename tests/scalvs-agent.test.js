@@ -153,7 +153,7 @@ test('a new issuer key is accepted at once (the cut-over); made-up key ids canno
   assert.equal(certs, 2, 'no second fetch inside 30 s');
 });
 
-test('CID_ISSUER can list several issuers (main realm and the Russia mirror): each token checks against its own', async () => {
+test('CID_ISSUER can list several issuers: each token checks against its own, and ids from other realms never collide with the first', async () => {
   const MIRROR = 'https://ru.id.cumuluscloud.app/realms/cumulus';
   const main = await issuer('main');
   const mirror = await issuer('ru');
@@ -168,7 +168,8 @@ test('CID_ISSUER can list several issuers (main realm and the Russia mirror): ea
     },
   });
   assert.equal(await v(await main.sign()), 'cid_7c1e');
-  assert.equal(await v(await mirror.sign({ iss: MIRROR })), 'cid_7c1e');
+  // Same sub on the second realm is a different account: namespaced by that issuer's host.
+  assert.equal(await v(await mirror.sign({ iss: MIRROR })), 'ru.id.cumuluscloud.app:cid_7c1e');
   assert.ok(calls.includes(`${MIRROR}/protocol/openid-connect/userinfo`));
   // A mirror-claimed token signed with the main realm's key, or an unlisted issuer, is refused.
   assert.equal(await v(await main.sign({ iss: MIRROR })), null);

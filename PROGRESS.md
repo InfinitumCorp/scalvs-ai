@@ -34,7 +34,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | Forecast history follows the account: finished forecasts (≤10, ≤80 KB; job kept whole so the ReportAgent still works) with their chat; running and oversized ones stay on the device | `src/sync-doc.js`, `src/sync.js` | `tests/sync.test.js` |
 | Run history follows the account: the newest finished runs (≤25, ≤96 KB, text only; same cut on every device and the server) sync and merge by id; running and private runs, older runs past the budget, and local-only detail (thinking, screenshots) stay on the device | `src/sync-doc.js`, `src/sync.js` | `tests/sync.test.js` |
 | Second review fixes: scheduled-agent automations deduplicated by agent (on sign-in and in the agent route), editing an agent keeps its run hour, a browser hands its automations to an account only once. Agent automations show (and can be removed) under Automations, which covers deleting a scheduled agent while signed out | `api/automations.js`, `api/connectors.js` | `tests/automations.test.js`, `tests/connectors.test.js` |
-| `CID_ISSUER` accepts several issuers (main realm + Russia mirror realm); each token is verified against the issuer it names, unlisted issuers refused | `api/scalvs-agent.js` | `tests/scalvs-agent.test.js` |
+| `CID_ISSUER` accepts several issuers; each token is verified against the issuer it names, unlisted issuers refused; ids from issuers after the first (e.g. the separate Russian realm `ru-id`) are namespaced by host so two realms' accounts never share data | `api/scalvs-agent.js` | `tests/scalvs-agent.test.js` |
 | Connected apps follow the Cumulus ID: connector requests and agent runs that carry the access token use the account's record (OAuth sign-ins started while signed in land there too); after review, a browser's signed-out connections are never moved into an account (on a shared computer they could be another person's tokens); an expired token gets 401 / no tools rather than the browser's record | `api/_owner.js` (new), `api/connectors.js`, `src/views/connect.js`, `src/runner.js` | `tests/connectors.test.js` |
 | Agent Studio schedules run: an agent set to hourly/daily/weekly gets one server automation (standing task: carry out its instructions and report what changed), kept in step on save, removed on "On demand" or delete; automations keep the live Web search tool | `api/automations.js`, `src/agent-schedule.js` (new), `src/views/studio.js` | `tests/automations.test.js`; browser check on the dev server |
 | OpenClaw e2e workflow: the first SCALVS call prefills OpenClaw's ~13.5k-token prompt cold on the CPU runner (204 s when it passed, over 300 s when it failed); per-call limit raised to 540 s | `.github/workflows/openclaw-e2e.yml` | CI |
@@ -87,9 +87,13 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Open items (need William or another repo)
 
-- Russia without VPN: the web account bar always uses `id.cumuluscloud.app`. The server side is
-  ready: `CID_ISSUER` now takes a comma-separated list, so adding the mirror realm's `iss` there and
-  pointing the Russia mirror's bar at it is all that's left; that needs the mirror's real `iss` value.
+- Russia without VPN (checked live on 2 December 2026): the `ru.id.cumuluscloud.app` mirror's OIDC
+  discovery reports the main issuer (`https://id.cumuluscloud.app/realms/cumulus`), so its tokens
+  already verify here with no change. But it also advertises `id.cumuluscloud.app` as the
+  authorization endpoint, so a sign-in started through the mirror still sends the browser to the US
+  host. That is a Cumulus ID setting (the mirror's frontend URL), not SCALVS code. The separate
+  Russian realm `ru-id.cumuluscloud.app` has its own accounts; it can be added to `CID_ISSUER`
+  (its ids are namespaced, so they never mix with the main realm's) once it has a `scalvs` client.
 
 ### Checks
 
