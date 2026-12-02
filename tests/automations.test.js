@@ -91,6 +91,34 @@ test('GET /api/automations/:id returns that automation with its runs, only for i
   assert.equal((await call(env, '/api/automations/nope', { cookie: sid('G') })).res.status, 404);
 });
 
+test('GET /api/automations/summary counts the list (no tasks or outputs); other methods are refused', async () => {
+  const env = makeEnv();
+  const empty = await call(env, '/api/automations/summary', { cookie: sid('S') });
+  assert.equal(empty.res.status, 200);
+  assert.deepEqual(empty.data.summary, { total: 0, active: 0, paused: 0, running: 0, failing: 0, runs: 0, failedRuns: 0, nextRun: null, lastRun: null });
+  const on = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Count me', every: 'day' } });
+  const off = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Count off', every: 'day' } });
+  await call(env, `/api/automations/${on.data.automation.id}/run`, { method: 'POST', cookie: sid('S') });
+  await call(env, `/api/automations/${off.data.automation.id}`, { method: 'POST', cookie: sid('S'), body: { enabled: false } });
+  const s = await call(env, '/api/automations/summary', { cookie: sid('S') });
+  assert.equal(s.data.summary.total, 2);
+  assert.equal(s.data.summary.active, 1);
+  assert.equal(s.data.summary.paused, 1);
+  assert.equal(s.data.summary.runs, 1);
+  assert.equal(typeof s.data.summary.lastRun, 'number');
+  assert.equal(typeof s.data.summary.nextRun, 'number');
+  assert.equal(JSON.stringify(s.data).includes('Count me'), false, 'no task text in the summary');
+  assert.equal((await call(env, '/api/automations/summary', { method: 'POST', cookie: sid('S') })).res.status, 405);
+  assert.equal((await call(env, '/api/automations/summary', { method: 'DELETE', cookie: sid('S') })).res.status, 405);
+  // Pure helper: a failing, switched-on automation counts as failing; a paused one does not.
+  const at = 1000;
+  const h = auto.summarizeAutomations([
+    { id: 'a', enabled: true, failStreak: 2, next: 5000, lastRun: 300, runs: [{ ok: false }, { ok: true }] },
+    { id: 'b', enabled: false, failStreak: 3, next: 100, lastRun: 900, runs: [{ ok: false }] },
+  ], at);
+  assert.deepEqual(h, { total: 2, active: 1, paused: 1, running: 0, failing: 1, runs: 3, failedRuns: 2, nextRun: 5000, lastRun: 900 });
+});
+
 test('DELETE /api/automations/:id/runs clears only that automation history; the automation stays, others are untouched', async () => {
   const env = makeEnv();
   const keep = await call(env, '/api/automations', { method: 'POST', cookie: sid('J'), body: { task: 'Keep me', every: 'day' } });

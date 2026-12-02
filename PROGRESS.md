@@ -282,3 +282,14 @@ Checks: `npm test` 258/258, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 17 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations summary: `GET /api/automations/summary` returns `{ summary }` with counts for the signed-in person's automations (total, active, paused, running, failing, runs, failedRuns, nextRun, lastRun). Counts only: no task text, outputs or ids. Other methods get 405. Same pattern as the audit summary (round 14) | `api/automations.js` (`summarizeAutomations`, route) | `tests/automations.test.js` (new test, incl. a pure-helper case) |
+
+Checks: `npm test` 259/259, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

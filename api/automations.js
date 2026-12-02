@@ -6,6 +6,7 @@
 //
 //   GET    /api/automations              -> { automations }
 //          (?status=active or ?status=paused lists only those switched on or off)
+//   GET    /api/automations/summary      -> { summary }   (counts only: total, active, paused, running, failing, runs, failedRuns, nextRun, lastRun)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   GET    /api/automations/:id          -> { automation }   (one automation, its runs)
 //   POST   /api/automations/:id          { enabled } -> { automation }
@@ -116,6 +117,28 @@ async function execute(env, a) {
 }
 
 const runningNow = (a, at) => Boolean(a?.running) && at - a.running < RUNNING_STALE;
+
+// Counts for one person's automations (no tasks, outputs or ids). "failing" counts switched-on
+// automations with a failed run streak; "next" is the earliest due time among switched-on ones.
+export function summarizeAutomations(list, at = Date.now()) {
+  const items = (Array.isArray(list) ? list : []).filter((a) => a && typeof a === 'object');
+  const on = items.filter((a) => a.enabled);
+  const dues = on.map((a) => a.next).filter((n) => Number.isFinite(n));
+  const lastRuns = items.map((a) => a.lastRun).filter((n) => Number.isFinite(n));
+  const runs = items.reduce((sum, a) => sum + (Array.isArray(a.runs) ? a.runs.length : 0), 0);
+  const failedRuns = items.reduce((sum, a) => sum + (Array.isArray(a.runs) ? a.runs.filter((r) => r && r.ok === false).length : 0), 0);
+  return {
+    total: items.length,
+    active: on.length,
+    paused: items.length - on.length,
+    running: items.filter((a) => runningNow(a, at)).length,
+    failing: on.filter((a) => (a.failStreak || 0) > 0).length,
+    runs,
+    failedRuns,
+    nextRun: dues.length ? Math.min(...dues) : null,
+    lastRun: lastRuns.length ? Math.max(...lastRuns) : null,
+  };
+}
 
 // Marks an automation as running, on a fresh read, only if it is still enabled, due and not already
 // running. Returns the fresh record, or null when it should not run (deleted, switched off, run
@@ -279,6 +302,8 @@ export async function handle(request, env) {
   }, status, setCookie);
 
   if (request.method === 'GET') {
+    // GET /api/automations/summary -> counts only (switched on/off, running, failing, runs, next and last run).
+    if (id === 'summary') return out({ summary: summarizeAutomations(list, Date.now()) });
     // GET /api/automations/:id -> one automation with its recent runs (its own list only).
     if (id) {
       const one = list.find((x) => x?.id === id);
@@ -325,6 +350,8 @@ export async function handle(request, env) {
     await addToIndex(env, owner);
     return out({ automation: list.find((x) => x.agentId === action) });
   }
+
+  if (id === 'summary') return out({ error: 'Method Not Allowed' }, 405);
 
   if (request.method === 'POST' && !id) {
     const body = await request.json().catch(() => null);
