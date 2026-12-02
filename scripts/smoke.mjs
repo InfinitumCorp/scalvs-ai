@@ -45,6 +45,9 @@ try {
     const url = m.location()?.url || '';
     // Third-party hosts are unreachable here on purpose (no network); only this origin counts.
     if (url && !url.startsWith(ORIGIN)) return;
+    // A third-party API refusing localhost (CORS) is about the host, not the app.
+    const blocked = m.text().match(/Access to fetch at '([^']+)'/);
+    if (blocked && !blocked[1].startsWith(ORIGIN)) return;
     if (/Failed to load resource/.test(m.text()) && !url.startsWith(`${ORIGIN}/src`) && !url.startsWith(`${ORIGIN}/public`)) return;
     failures.push(`${screen}: console error: ${m.text()}`);
   });
@@ -82,6 +85,39 @@ try {
   } catch {
     failures.push('demo run: did not finish in 30 s');
   }
+  // Agent Studio: editing an agent saves it (the free plan's agent slots are already used by
+  // the starter agents, so the edit form is the path every plan has).
+  screen = 'studio edit';
+  const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('scalvs.state.v1') || '{}'));
+  await page.evaluate(() => { location.hash = '#/studio'; });
+  await page.waitForSelector('[data-action="edit-agent"]');
+  await page.click('[data-action="edit-agent"]');
+  await page.waitForSelector('#agent-form input[name="name"]');
+  await page.fill('#agent-form input[name="name"]', 'Smoke Agent');
+  await page.evaluate(() => document.getElementById('agent-form').requestSubmit());
+  await page.waitForTimeout(300);
+  if (!((await state()).agents || []).some((a) => a.name === 'Smoke Agent')) failures.push('studio edit: change not saved');
+  else console.log('ok  studio edit');
+
+  // Forecasts: one demo forecast runs to a completed report.
+  screen = 'demo forecast';
+  await page.evaluate(() => { location.hash = '#/forecast'; });
+  await page.waitForSelector('#fc-form textarea[name="question"]');
+  await page.fill('#fc-form textarea[name="question"]', 'Will small agencies adopt AI agents for client reporting next year?');
+  await page.fill('#fc-form textarea[name="seed"]', 'Agencies report rising client demand for weekly reporting. Several tools now automate dashboards, and pricing pressure is high across the market this year.');
+  await page.evaluate(() => document.getElementById('fc-form').requestSubmit());
+  try {
+    await page.waitForFunction(() => {
+      const f = (JSON.parse(localStorage.getItem('scalvs.state.v1') || '{}').forecasts || [])[0];
+      return f && f.job.status !== 'running';
+    }, null, { timeout: 60000 });
+    const f = (await state()).forecasts[0];
+    if (f.job.status !== 'completed' || !f.job.report) failures.push(`demo forecast: ended as ${f.job.status}`);
+    else console.log('ok  demo forecast');
+  } catch {
+    failures.push('demo forecast: did not finish in 60 s');
+  }
+
   await browser.close();
 } catch (e) {
   failures.push(`setup: ${e.message}`);
