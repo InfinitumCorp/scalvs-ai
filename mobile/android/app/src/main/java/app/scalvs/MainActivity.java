@@ -3,10 +3,14 @@ package app.scalvs;
 import android.os.Bundle;
 import android.webkit.WebView;
 import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
+import java.util.Collections;
 
 public class MainActivity extends BridgeActivity {
+    private boolean documentStartConfig = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -18,6 +22,17 @@ public class MainActivity extends BridgeActivity {
             WebSettingsCompat.setWebAuthenticationSupport(web.getSettings(), WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
         }
         Analytics.start(this);
+        if (web != null) {
+            AdInset.attach(web);
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                // Set before the shell's own scripts run, so boot() in www/index.html sees the
+                // native flags (an evaluateJavascript call lands before or after the page).
+                // Only the app's own shell (https://localhost) gets it.
+                WebViewCompat.addDocumentStartJavaScript(web, adsConfigJs(),
+                    Collections.singleton("https://localhost"));
+                documentStartConfig = true;
+            }
+        }
         injectAdsConfig();
     }
 
@@ -30,17 +45,21 @@ public class MainActivity extends BridgeActivity {
     /**
      * Pushes Gradle BuildConfig (ADS_ENABLED, debug vs release banner id) into
      * the WebView so ads.js can use test units in debug and the real unit in
-     * release. Ads stay off until ADS_ENABLED is flipped to true.
+     * release. Only used on WebViews without document-start scripts; there the
+     * shell may already have booted, so this also starts the banner.
      */
     private void injectAdsConfig() {
-        if (getBridge() == null) return;
+        if (documentStartConfig || getBridge() == null) return;
         WebView web = getBridge().getWebView();
         if (web == null) return;
+        web.evaluateJavascript(adsConfigJs() + "window.startScalvsAds&&window.startScalvsAds();", null);
+    }
+
+    /** window.SCALVS_ADS_DEBUG / _ENABLED / _ADMOB_BANNER_ID from Gradle BuildConfig. */
+    static String adsConfigJs() {
         String banner = BuildConfig.ADMOB_BANNER_ID.replace("\\", "\\\\").replace("'", "\\'");
-        String js = "window.SCALVS_ADS_DEBUG=" + (BuildConfig.DEBUG ? "true" : "false")
+        return "window.SCALVS_ADS_DEBUG=" + (BuildConfig.DEBUG ? "true" : "false")
             + ";window.SCALVS_ADS_ENABLED=" + (BuildConfig.ADS_ENABLED ? "true" : "false")
-            + ";window.SCALVS_ADMOB_BANNER_ID='" + banner + "';"
-            + "window.startScalvsAds&&window.startScalvsAds();";
-        web.evaluateJavascript(js, null);
+            + ";window.SCALVS_ADMOB_BANNER_ID='" + banner + "';";
     }
 }

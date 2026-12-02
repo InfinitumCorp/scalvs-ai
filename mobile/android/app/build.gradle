@@ -10,8 +10,9 @@ android {
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        // Ads stay off until ADS_ENABLED is flipped to true.
-        buildConfigField "boolean", "ADS_ENABLED", "false"
+        // AdMob banner on. Set ADS_ENABLED to "false" here and in both build types to turn it off.
+        // Debug builds serve Google's TEST banner unit; release builds the SCALVS.ai unit.
+        buildConfigField "boolean", "ADS_ENABLED", "true"
         buildConfigField "String", "ADMOB_BANNER_ID", "\"ca-app-pub-3940256099942544/6300978111\""
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -36,7 +37,8 @@ android {
     }
     buildTypes {
         debug {
-            buildConfigField "boolean", "ADS_ENABLED", "false"
+            // TEST unit (Google sample ca-app-pub-3940256099942544/6300978111): never a real impression.
+            buildConfigField "boolean", "ADS_ENABLED", "true"
             buildConfigField "String", "ADMOB_BANNER_ID", "\"ca-app-pub-3940256099942544/6300978111\""
         }
         release {
@@ -45,8 +47,8 @@ android {
             }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            // Flip ADS_ENABLED to true to serve the real banner in release. Off until then.
-            buildConfigField "boolean", "ADS_ENABLED", "false"
+            // Production SCALVS.ai Android banner unit (also in mobile/www/ads-config.js).
+            buildConfigField "boolean", "ADS_ENABLED", "true"
             buildConfigField "String", "ADMOB_BANNER_ID", "\"ca-app-pub-7308175971826620/3564925547\""
         }
     }
