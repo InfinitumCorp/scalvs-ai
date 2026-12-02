@@ -67,6 +67,7 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 
 - Brought in: `cid-jwks-new-key` (cherry-pick), `feat/search-mention` (re-implemented on main's search).
 - Already in main: `feat/web-search`, `feat/veil-search`, `feat/veil-search-on`, `feat/cumulus-id-sign-in`, `feat/i18n`, `cursor/geo-dat-datasets-d674`, `feat/admob`, `feat/x402`, `feat/langfuse`, `feat/exa-search`, `feat/amplitude`, and the 0-ahead branches.
+- Open PRs: Dependabot #36/#37 (glob, minimatch in `/mobile`) are already in this branch's lockfile; #1 (`cursor/google-free-integrations-bcf2`) is not brought in because it changes `src/styles.css` and the views (UI changes) and predates the current runner and store.
 - Not brought in: `feat/stripe-billing` (a "save local work" snapshot of an older billing client; it would drop `geoRouting` from the store and regress the newer `src/billing.js`), `save/feat-search-mention-2026-11-28` (stash snapshot of the same @search work), `fix/demo-forecast-wait` (only deletes a comment).
 
 ### OpenBot features (CopilotKit/OpenBot, MIT) and SCALVS equivalents
