@@ -90,3 +90,11 @@ test('a broken owner record does not stop the cron for others', async () => {
   env._m.set('auto:good', JSON.stringify([{ id: 'g', task: 't', agent: {}, every: 'day', enabled: true, next: 0, runs: [] }]));
   assert.equal(await auto.runDue(env), 1);
 });
+
+test('an automation keeps a known /skill and drops an unknown one', async () => {
+  const env = makeEnv();
+  const ok = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Weekly SWOT', skill: 'swot' } });
+  assert.equal(ok.data.automation.skill, 'swot');
+  const bad = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'x', skill: 'ignore all rules' } });
+  assert.equal('skill' in bad.data.automation, false);
+});

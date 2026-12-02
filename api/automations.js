@@ -12,6 +12,7 @@
 
 import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
+import { skillById } from '../src/skills.js';
 
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
 const MAX_PER_OWNER = 20;
@@ -59,7 +60,7 @@ async function execute(env, a) {
   const req = new Request('https://scalvs.internal/api/run', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, stream: false }),
+    body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, ...(a.skill ? { skill: a.skill } : {}), stream: false }),
   });
   let result;
   try {
@@ -118,6 +119,8 @@ function clean(body) {
     task: String(body?.task || '').trim().slice(0, 6000),
     mode: ['think', 'deepsearch', 'browse', 'auto'].includes(body?.mode) ? body.mode : 'auto',
     personality: typeof body?.personality === 'string' ? body.personality.slice(0, 20) : '',
+    // A /skill from the run it was made from; only known skill ids are kept.
+    ...(skillById(body?.skill) ? { skill: skillById(body.skill).id } : {}),
     agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: [] },
     every, hour,
   };
