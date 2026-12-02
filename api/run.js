@@ -34,6 +34,9 @@ export const PERSONALITIES = {
   coach: 'An energetic coach: motivating, action-oriented, ends with clear next steps.',
 };
 
+/** True when the agent has the Studio's "Web search" tool. */
+export const agentSearches = (agent) => Array.isArray(agent?.tools) && agent.tools.includes('Web search');
+
 // The web_search tool (DeepSearch as a function the agent can call).
 function searchTool(env) {
   return {
@@ -127,8 +130,11 @@ function combineSignals(...signals) {
 }
 
 export function buildSystemPrompt(agent = {}, context = [], liveTools = []) {
-  const tools = Array.isArray(agent.tools) && agent.tools.length
-    ? agent.tools.map((t) => `- ${clip(t, 60)}`).join('\n')
+  // Tools that are live in this run (web_search) aren't listed again as simulated.
+  const searching = liveTools.some((t) => t.name === 'web_search');
+  const simulated = (Array.isArray(agent.tools) ? agent.tools : []).filter((t) => !(searching && t === 'Web search'));
+  const tools = simulated.length
+    ? simulated.map((t) => `- ${clip(t, 60)}`).join('\n')
     : '- none';
   const memory = Array.isArray(context) && context.length
     ? context.map((m) => `- ${clip(m, 400)}`).join('\n')
@@ -225,7 +231,9 @@ async function runTask(request, env) {
   // Connected apps (Connect page): when this visitor allowed any tools, run a tool loop.
   // Plug-ins (body.plugins) join the connected apps' tools.
   const connected = await agentTools(request, env).catch(() => ({ tools: [], save: async () => {} }));
-  const allTools = uniqueToolNames([...connected.tools, ...plugTools]);
+  // An agent given "Web search" in the Studio searches for real, on any engine that can call tools.
+  const webSearch = agentSearches(body.agent) && (key || hasWorkersAi(env) || hasOpenClaw()) ? [searchTool(env)] : [];
+  const allTools = uniqueToolNames([...connected.tools, ...plugTools, ...webSearch]);
   if (allTools.length) {
     const system = buildSystemPrompt(body.agent, body.context, allTools) + personaLine;
     try {

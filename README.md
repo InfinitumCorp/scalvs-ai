@@ -50,6 +50,7 @@ Perplexity-style answers from the live web. Ask a question, SCALVS searches, rea
 - The crawler (`api/_crawl.js`) identifies itself as `SCALVS-Search`, obeys `robots.txt` (user agent `scalvs-search`), fetches public `https://` pages only, caps each page at 450 KB, and caches extracted pages for 6 hours. It picks the passages that best match the question (BM25) and drops pages that don't cover it.
 - Search provider, first one configured wins: Brave Search API, Google Programmable Search, or your own SearXNG. With none, it uses the keyless Wikipedia and Hacker News APIs.
 - In the Command Center composer, `@search <question>` runs the same search as a one-step run in the chat thread: the cited answer streams in, followed by its numbered sources. Stop works; it charges no AI credits and is never marked verified.
+- Agents given the **Web search** tool in Agent Studio (Researcher and Sales rep templates) call the same search as a real `web_search` tool during their runs, on Claude, Workers AI or OpenClaw; other Studio tools stay simulated.
 - `POST /api/search {q, depth, history}` streams `status`, `queries`, `sources`, `text`, `related`, `done` events. It needs a model (any engine above).
 
 ## Connectors

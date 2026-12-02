@@ -51,3 +51,25 @@ test('colliding tool names are made unique so the provider accepts them', async 
   assert.ok(names.every((n) => n.length <= 64));
   assert.equal(names[0], 'a');
 });
+
+test('an agent with "Web search" gets the real web_search tool, not a simulated one', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const { buildSystemPrompt, agentSearches } = await import('../api/run.js');
+  const agent = { name: 'Atlas', tools: ['Web search', 'METATRON¹⁰⁰'] };
+  assert.equal(agentSearches(agent), true);
+  assert.equal(agentSearches({ tools: ['GitHub'] }), false);
+  const live = buildSystemPrompt(agent, [], [{ name: 'web_search', label: 'Web · search' }]);
+  assert.doesNotMatch(live.split('Other tools')[1], /Web search/);
+  assert.match(live, /METATRON/);
+  assert.match(buildSystemPrompt(agent).split('Other tools')[1], /Web search/);
+
+  let offered = null;
+  const env = { AI: { async run(_model, input) { offered ??= (input.tools || []).map((t) => t.function?.name ?? t.name); return { response: 'Answer.' }; } } };
+  const res = await POST(new Request('https://scalvs.test/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'Latest on X', agent }) }), env);
+  assert.equal(res.status, 200);
+  assert.ok(offered?.includes('web_search'), `tools offered: ${offered}`);
+
+  offered = null;
+  await POST(new Request('https://scalvs.test/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'Write', agent: { name: 'Quill', tools: [] } }) }), env);
+  assert.ok(!offered?.includes('web_search'));
+});
