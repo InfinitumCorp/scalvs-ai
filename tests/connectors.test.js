@@ -382,6 +382,27 @@ test('writes-off switches every write tool off across connected apps, leaving re
   assert.deepEqual(await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
 });
 
+test('GET /api/connectors/writes lists the write tools agents may call now, read tools excluded', async () => {
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Write List', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  const list = async () => (await call('/api/connectors/writes')).json();
+
+  // GET only.
+  assert.equal((await call('/api/connectors/writes', { method: 'POST', body: {} })).status, 405);
+  const on = await list();
+  assert.ok(on.writes.some((w) => w.connector === 'Write List' && w.tool === 'create_note'));
+  assert.ok(!on.writes.some((w) => w.connector === 'Write List' && w.tool === 'search_notes'), 'read tools are not listed');
+  assert.equal(on.count, on.writes.length);
+
+  // After the writes-off switch, that tool is no longer listed.
+  await call('/api/connectors/writes-off', { method: 'POST', body: {} });
+  const off = await list();
+  assert.ok(!off.writes.some((w) => w.connector === 'Write List'));
+  assert.equal(off.count, off.writes.length);
+});
+
 test('a write tool switched off during a run is not called by that run', async () => {
   const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Mid Run', url: `${base}/open-mcp` } })).json();
   const id = added.custom.id;

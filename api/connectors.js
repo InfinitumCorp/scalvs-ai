@@ -1,6 +1,7 @@
 // Connectors API (Worker routes /api/connectors/* and /api/oauth/callback).
 //
 //   GET    /api/connectors                          catalog, your connections, custom connectors
+//   GET    /api/connectors/writes                   {count, writes}        the write tools agents may call now: [{connector, tool}]
 //   POST   /api/connectors/writes-off               {ok, switched}         switch off every write tool on every connected app (read tools stay)
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
@@ -276,6 +277,14 @@ export async function handle(request, env) {
       }
     }
 
+    // GET /api/connectors/writes: the write tools that agents may call right now, so the person can see
+    // what the writes-off switch would turn off before using it.
+    if (parts[0] === 'writes' && parts.length === 1) {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+      const writes = writesOn(record);
+      return withCookie(json({ count: writes.length, writes }));
+    }
+
     // POST /api/connectors/writes-off: switches off every write tool on every connected app, so agents
     // can't change anything until they are switched on again one by one. Read tools and connections stay.
     if (parts[0] === 'writes-off' && parts.length === 1) {
@@ -333,6 +342,19 @@ export async function handle(request, env) {
   } catch (e) {
     return withCookie(json({ error: errText(e) }, 400));
   }
+}
+
+// The write tools currently switched on, across every connection: [{ connector, tool }], by connector
+// name then tool name. Read tools are not listed (they are never switched off by writes-off).
+export function writesOn(record) {
+  const out = [];
+  for (const conn of Object.values(record?.connections || {})) {
+    for (const t of conn.tools || []) {
+      if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
+      out.push({ connector: conn.name || conn.id, tool: t.name });
+    }
+  }
+  return out.sort((a, b) => a.connector.localeCompare(b.connector) || a.tool.localeCompare(b.tool));
 }
 
 function runTool(entry, conn, name, args) {

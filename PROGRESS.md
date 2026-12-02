@@ -494,3 +494,15 @@ Behaviour change to note: a scheduled run whose automation is switched off by ha
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 35 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| See what writes-off would switch off: `GET /api/connectors/writes` returns `{ count, writes }`, the write tools agents may call now as `[{ connector, tool }]` (sorted; read tools never listed). Read-only; other methods get 405. Same owner rules as the other connector routes. Backed by a pure helper `writesOn(record)` | `api/connectors.js` | `tests/connectors.test.js` (new test: listing, read tools excluded, gone after writes-off) |
+
+Checks: `npm test` 273/273, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (a list of live write tools on the Connect screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
