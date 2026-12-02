@@ -23,6 +23,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
 | Cross-device sync for Cumulus ID accounts: agents, teams and the Context Vault saved to `/api/sync` (sealed in KV per cid, revisioned, 409 on conflict) and merged by item on every device (3-way against the last agreed copy; starter items not duplicated on first sign-in). Background only, no UI change | `api/sync.js`, `src/sync-doc.js`, `src/sync.js`, `src/app.js`, `src/store.js`, `worker.js` | `tests/sync.test.js` (new) |
+| Scheduled automations of a signed-in account use that account's connected apps (same per-tool permissions, audited as `run`): the automation stores the verified cid (never from the body), and its internal `/api/run` request is marked in memory (`api/_internal.js`), so no outside request can claim an account | `api/_internal.js` (new), `api/_owner.js`, `api/automations.js` | `tests/automations.test.js` |
 | Checked: Amplitude-Swift 1.20.0 `TrackingOptions` has no lat/lng or IDFA field (verified against the v1.20.0 source), so iOS already meets the mobile rule with city, DMA, region, IP and IDFV off; noted in `AmplitudeBoot.swift`. Android disables city, DMA, lat/lng and IP explicitly | `mobile/ios/App/App/AmplitudeBoot.swift` | source check |
 | Cumulus://Cloud files as a live agent tool: list folders/files and read text files from the person's Drive with their own token (read-only, ≤256 KB, encrypted and binary files refused, ids validated). Off until `CUMULUS_DRIVE_URL` is set; Drive needs the `cumulus-cloud` audience on SCALVS tokens (not changed here) | `api/_drive.js` (new), `api/run.js` | `tests/drive.test.js` (new) |
 | Forecast history follows the account: finished forecasts (≤10, ≤80 KB; job kept whole so the ReportAgent still works) with their chat; running and oversized ones stay on the device | `src/sync-doc.js`, `src/sync.js` | `tests/sync.test.js` |
@@ -86,7 +87,7 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Checks
 
-`npm test` (240), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (241), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):

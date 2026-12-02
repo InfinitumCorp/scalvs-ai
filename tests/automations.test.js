@@ -250,3 +250,25 @@ test('review fixes: no duplicate agent automations, edits keep the run hour, a b
   assert.equal((await call(env, '/api/automations', { cookie: sid('C') })).data.automations.length, 1);
   auto.useCidVerifier(null);
 });
+
+test("an account's scheduled runs act for that account (connected apps); nothing from outside can claim it", async () => {
+  const env = makeEnv();
+  auto.useCidVerifier(async (t) => (t === 'w' ? 'cid_w3' : null));
+  const signed = (path, opts = {}) => auto.handle(new Request(ORIGIN + path, { method: opts.method || 'GET', headers: { authorization: 'Bearer w', cookie: `scalvs_sid=${sid('Z')}`, ...(opts.body ? { 'content-type': 'application/json' } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined }), env).then((r) => r.json());
+  await signed('/api/automations', { method: 'POST', body: { task: 'Morning brief', every: 'day', cid: 'cid_attacker' } });
+  const stored = [...env._m.entries()].filter(([k]) => k.startsWith('auto:') && !k.startsWith('auto-moved')).flatMap(([, v]) => { try { return JSON.parse(v); } catch { return []; } }).filter((a) => a?.task === 'Morning brief');
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].cid, 'cid_w3'); // from the verified token, not the body
+
+  // A cookie-only (signed-out) automation never gets a cid.
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('Y'), body: { task: 'Signed out', every: 'day', cid: 'cid_w3' } });
+  const out = [...env._m.values()].flatMap((v) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } }).find((a) => a?.task === 'Signed out');
+  assert.equal(out.cid, undefined);
+
+  const { actFor } = await import('../api/_internal.js');
+  const { ownerOf } = await import('../api/_owner.js');
+  assert.equal((await ownerOf(actFor(new Request('https://scalvs.internal/api/run', { method: 'POST' }), 'cid:cid_w3'), {})).owner, 'cid:cid_w3');
+  // A look-alike request from outside is just a signed-out visitor.
+  assert.equal((await ownerOf(new Request('https://scalvs.internal/api/run', { method: 'POST', headers: { 'x-act-for': 'cid:cid_w3' } }), {})).owner, null);
+  auto.useCidVerifier(null);
+});

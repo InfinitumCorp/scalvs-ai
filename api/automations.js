@@ -17,6 +17,7 @@
 
 import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
+import { actFor } from './_internal.js';
 import { skillById } from '../src/skills.js';
 import { createCidVerifier } from './scalvs-agent.js';
 
@@ -77,11 +78,12 @@ async function storeResult(env, owner, a) {
 }
 
 async function execute(env, a) {
-  const req = new Request('https://scalvs.internal/api/run', {
+  // An account's automation runs with that account's connected apps (and their permissions).
+  const req = actFor(new Request('https://scalvs.internal/api/run', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, ...(a.skill ? { skill: a.skill } : {}), stream: false }),
-  });
+  }), typeof a.cid === 'string' && a.cid ? `cid:${a.cid}` : null);
   let result;
   try {
     const res = await run.POST(req, env);
@@ -191,13 +193,18 @@ export async function handle(request, env) {
   const auth = request.headers.get('authorization') || '';
   let owner = cookieOwner;
   let list;
+  let cid = null;
   if (/^Bearer\s+\S/i.test(auth)) {
-    const cid = await cidVerifier(env)(auth.replace(/^Bearer\s+/i, '').trim()).catch(() => null);
+    cid = await cidVerifier(env)(auth.replace(/^Bearer\s+/i, '').trim()).catch(() => null);
     if (!cid) return json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401, setCookie);
     ({ owner, list } = await cidOwner(env, cid, cookieOwner));
   } else {
     list = await load(env, owner);
   }
+  // Signed in: the account's automations remember its cid, so their scheduled runs can use the
+  // account's connected apps (never set from the request body; clean() drops unknown fields).
+  const tag = (l) => { if (cid) for (const x of l) if (x) x.cid = cid; return l; };
+  if (cid && list.some((x) => x && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
   const out = (body, status = 200) => json(body, status, setCookie);
 
@@ -216,7 +223,7 @@ export async function handle(request, env) {
     if (dupes.length) for (const d of dupes) list.splice(list.indexOf(d), 1);
     if (!every) {
       if (at >= 0) { list.splice(list.findIndex((x) => x.agentId === action), 1); }
-      if (at >= 0 || dupes.length) await save(env, owner, list);
+      if (at >= 0 || dupes.length) await save(env, owner, tag(list));
       return out({ ok: true, automation: null });
     }
     const a = clean({ ...body, every, task: AGENT_TASK, name: `${String(body.agent?.name || 'Agent').slice(0, 60)} (scheduled)` });
@@ -231,7 +238,7 @@ export async function handle(request, env) {
       if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations. Remove one to schedule this agent.` }, 400);
       list.unshift({ id: randomId(9), ...a, agentId: action, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] });
     }
-    await save(env, owner, list);
+    await save(env, owner, tag(list));
     await addToIndex(env, owner);
     return out({ automation: list.find((x) => x.agentId === action) });
   }
@@ -243,7 +250,7 @@ export async function handle(request, env) {
     if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
     const auto = { id: randomId(9), ...a, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] };
     list.unshift(auto);
-    await save(env, owner, list);
+    await save(env, owner, tag(list));
     await addToIndex(env, owner);
     return out({ automation: auto }, 201);
   }
@@ -252,7 +259,7 @@ export async function handle(request, env) {
   if (!a) return out({ error: 'Automation not found' }, 404);
 
   if (request.method === 'DELETE') {
-    await save(env, owner, list.filter((x) => x.id !== id));
+    await save(env, owner, tag(list.filter((x) => x.id !== id)));
     return out({ ok: true });
   }
   if (request.method === 'POST' && action === 'run') {
@@ -262,7 +269,7 @@ export async function handle(request, env) {
     const wait = started + RUN_NOW_COOLDOWN - Date.now();
     if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
     a.running = Date.now();
-    await save(env, owner, list);
+    await save(env, owner, tag(list));
     await execute(env, a);
     const stored = await storeResult(env, owner, a);
     if (!stored) return out({ error: 'Automation not found' }, 404);
@@ -271,7 +278,7 @@ export async function handle(request, env) {
   if (request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
     if (typeof body.enabled === 'boolean') { a.enabled = body.enabled; if (a.enabled) a.next = nextRun(a); }
-    await save(env, owner, list);
+    await save(env, owner, tag(list));
     return out({ automation: a });
   }
   return out({ error: 'Method Not Allowed' }, 405);

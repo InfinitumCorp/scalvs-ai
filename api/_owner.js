@@ -3,6 +3,7 @@
 // browser's HttpOnly session cookie, as before. Owner ids are "cid:<cid>" or the 43-character
 // cookie id, and both are hashed before they become storage keys, so they can't collide.
 import { readSession } from './_vault.js';
+import { actingFor } from './_internal.js';
 import { createCidVerifier } from './scalvs-agent.js';
 
 let verifier = null;
@@ -15,6 +16,9 @@ const verify = (env) => (verifier ??= createCidVerifier({ issuer: env?.CID_ISSUE
  * (expired or revoked): callers answer 401 rather than falling back to the cookie's record.
  */
 export async function ownerOf(request, env, sid = readSession(request)) {
+  // A scheduled automation's own run acts for the account that owns it (api/automations.js).
+  const internal = actingFor(request);
+  if (internal) return { owner: internal, sid: null, cid: internal.replace(/^cid:/, '') };
   const auth = request.headers.get('authorization') || '';
   if (!/^Bearer\s+\S/i.test(auth)) return { owner: sid, sid, cid: null };
   const cid = await verify(env)(auth.replace(/^Bearer\s+/i, '').trim()).catch(() => null);
