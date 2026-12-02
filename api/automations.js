@@ -4,9 +4,12 @@
 // /api/run's own handler (all modes: think, deepsearch, browse) and keeps its
 // last 10 results.
 //
-//   GET    /api/automations              -> { automations }
+//   GET    /api/automations              -> { automations }   (?status=active or ?status=paused filters)
+//   GET    /api/automations/:id          -> { automation }    (one automation, its runs)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   POST   /api/automations/:id          { enabled } -> { automation }
+//          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
+//          Three failed runs in a row switch it off (pausedReason says why); switching it on clears the streak.
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
@@ -47,6 +50,10 @@ const CURSOR = 'auto:cursor';
 export const RUN_NOW_COOLDOWN = 60e3;
 // Due automations started per cron tick, across all owners (bounds cost per tick).
 export const PER_TICK = 10;
+// An automation that fails this many runs in a row switches itself off (so a broken one stops
+// spending model calls every hour). Switching it on again clears the streak.
+export const FAILS_TO_PAUSE = 3;
+const STATUS_FILTERS = ['active', 'paused'];
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -90,7 +97,9 @@ async function storeResult(env, owner, a) {
   // (cron and an event, say) keeps its own result too.
   const result = a.runs?.[0];
   const rest = (cur.runs || []).filter((r) => r && !(r.at === result?.at && r.via === result?.via)).map(({ shots, ...r }) => r);
-  Object.assign(cur, { runs: result ? [result, ...rest].slice(0, 10) : rest, lastRun: Math.max(cur.lastRun || 0, a.lastRun || 0), next: cur.enabled ? a.next : cur.next });
+  Object.assign(cur, { runs: result ? [result, ...rest].slice(0, 10) : rest, lastRun: Math.max(cur.lastRun || 0, a.lastRun || 0), next: cur.enabled ? a.next : cur.next, failStreak: a.failStreak || 0 });
+  // Auto-paused by this run: only if it is still on (a person who switched it off meanwhile wins).
+  if (a.pausedReason && cur.enabled) { cur.enabled = false; cur.pausedReason = a.pausedReason; }
   delete cur.running;
   await save(env, owner, list);
   return cur;
@@ -158,7 +167,7 @@ export function eventTask(task, payload) {
 }
 
 // A run that started this long ago and never stored a result is taken as dead.
-const RUNNING_STALE = 15 * 60e3;
+export const RUNNING_STALE = 15 * 60e3;
 
 // Mark an automation as running on its current record (re-read now). False if it is gone, paused or
 // already running.
@@ -196,6 +205,10 @@ async function execute(env, a, { event } = {}) {
   a.lastRun = result.at;
   // An event run doesn't move the schedule.
   if (event == null) a.next = nextRun(a);
+  a.failStreak = result.ok ? 0 : (a.failStreak || 0) + 1;
+  if (a.failStreak >= FAILS_TO_PAUSE && a.enabled) {
+    a.pausedReason = `Paused after ${FAILS_TO_PAUSE} failed runs in a row. Fix the task or its connected apps, then switch it on again.`;
+  }
   return a;
 }
 
@@ -280,6 +293,36 @@ export async function runDue(env, { now = Date.now } = {}) {
   }
   await kv(env).put(CURSOR, String(resumeAt));
   return PER_TICK - budget;
+}
+
+// Edit an automation's name, task, mode or cadence in place (the enabled flag is separate). Only the
+// fields sent change; an invalid value is refused rather than silently replaced.
+export const EDITABLE = ['name', 'task', 'mode', 'every', 'hour'];
+export function editFields(body) {
+  const f = {};
+  if (body.name !== undefined) {
+    const name = String(body.name).trim().slice(0, 80);
+    if (!name) return { error: 'Give the automation a name.' };
+    f.name = name;
+  }
+  if (body.task !== undefined) {
+    const task = String(body.task).trim().slice(0, 6000);
+    if (!task) return { error: 'Describe the task to automate.' };
+    f.task = task;
+  }
+  if (body.mode !== undefined) {
+    if (!['think', 'deepsearch', 'browse', 'auto'].includes(body.mode)) return { error: 'Unknown mode.' };
+    f.mode = body.mode;
+  }
+  if (body.every !== undefined) {
+    if (!EVERY[body.every]) return { error: 'Choose hour, day or week.' };
+    f.every = body.every;
+  }
+  if (body.hour !== undefined) {
+    if (!(Number.isInteger(body.hour) && body.hour >= 0 && body.hour < 24)) return { error: 'Hour must be 0 to 23 (UTC).' };
+    f.hour = body.hour;
+  }
+  return { fields: f };
 }
 
 function clean(body) {
@@ -369,7 +412,7 @@ export async function handle(request, env, ctx) {
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
   const view = (a) => {
     if (!a || typeof a !== 'object') return a;
-    const { cid: _c, fromBrowser: _f, hook, deliver: to, ...rest } = a;
+    const { cid: _c, fromBrowser: _f, failStreak: _s, hook, deliver: to, ...rest } = a;
     const target = deliveryTarget(to, env);
     return { ...rest, webhook: !!hook, deliver: target ? { kind: target.kind, host: target.kind === 'telegram' ? 'telegram' : new URL(target.url).hostname } : null };
   };
@@ -379,7 +422,19 @@ export async function handle(request, env, ctx) {
     ...(body.automation ? { automation: view(body.automation) } : {}),
   }, status, setCookie);
 
-  if (request.method === 'GET') return out({ automations: list });
+  if (request.method === 'GET') {
+    // GET /api/automations/:id -> one automation with its recent runs (its own list only).
+    if (id) {
+      const one = list.find((x) => x?.id === id);
+      if (!one) return out({ error: 'Automation not found' }, 404);
+      return out({ automation: one });
+    }
+    // ?status=active (switched on) or ?status=paused (switched off, by hand or after failed runs).
+    const status = url.searchParams.get('status');
+    if (status === null) return out({ automations: list });
+    if (!STATUS_FILTERS.includes(status)) return out({ error: 'status must be active or paused' }, 400);
+    return out({ automations: list.filter((x) => (status === 'active' ? x?.enabled : !x?.enabled)) });
+  }
 
   // An Agent Studio agent set to run hourly, daily or weekly: one automation per agent, kept in step
   // with the agent (schedule 'none' removes it).
@@ -460,6 +515,7 @@ export async function handle(request, env, ctx) {
   if (request.method === 'POST' && action === 'run') {
     // The cooldown counts from when a run started, recorded before the model call, so parallel
     // "Run now" requests can't all slip through while the first one is still working.
+    if (a.running && Date.now() - a.running < RUNNING_STALE) return out({ error: 'This automation is already running.' }, 429);
     const started = Math.max(a.lastRun || 0, a.running || 0);
     const wait = started + RUN_NOW_COOLDOWN - Date.now();
     if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
@@ -480,9 +536,18 @@ export async function handle(request, env, ctx) {
         a.deliver = to.url;
       }
     }
+    if (EDITABLE.some((k) => body[k] !== undefined)) {
+      // A scheduled Agent Studio agent keeps the cadence and task Studio gave it.
+      if (a.agentId) return out({ error: 'Edit this schedule in Agent Studio.' }, 400);
+      const edit = editFields(body);
+      if (edit.error) return out({ error: edit.error }, 400);
+      const cadenceChanged = (edit.fields.every && edit.fields.every !== a.every) || (edit.fields.hour !== undefined && edit.fields.hour !== a.hour);
+      Object.assign(a, edit.fields);
+      if (a.enabled && cadenceChanged) a.next = nextRun(a);
+    }
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
-      if (a.enabled) a.next = nextRun(a);
+      if (a.enabled) { a.next = nextRun(a); a.failStreak = 0; delete a.pausedReason; }
       if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
     }
     await save(env, owner, tag(list));
