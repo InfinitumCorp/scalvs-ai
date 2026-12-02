@@ -18,7 +18,7 @@ import { CATALOG, findConnector, isReadOnlyTool } from '../src/connectors.js';
 import { cfg, checkUrl, loadRecord, putPending, randomId, readSession, saveRecord, sessionCookie, takePending } from './_vault.js';
 import { AuthRequired, callTool, listTools } from './_mcp.js';
 import { ownerOf } from './_owner.js';
-import { actingFor } from './_internal.js';
+import { actingFor, automationStillOn } from './_internal.js';
 import { authorizeUrl, discover, exchangeCode, expiresSoon, pkce, refreshTokens, register, tokenSet } from './_oauth.js';
 import { APPS, PROVIDER_APP, nativeTools, runNativeTool } from './_native.js';
 
@@ -393,11 +393,13 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
           dirty = true;
           let ok = false;
           try {
-            // The run may have started before the person switched a write tool off (or disconnected the app).
-            // Check the record as it is now, so the switch takes effect on calls still to come.
+            // The run may have started before the person switched a write tool off (or disconnected the app),
+            // or before a pause-all switched off the automation that is running. Check them as they are now,
+            // so the switch takes effect on calls still to come.
             if (!isReadOnlyTool(t)) {
               const current = (await loadRecord(env, owner)).connections[conn.id];
               if (!current || !allowed(current, t)) return 'Error: this tool was switched off or disconnected while the run was working, so nothing was changed.';
+              if (!(await automationStillOn(request))) return 'Error: this automation was switched off or deleted while the run was working, so nothing was changed.';
             }
             const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args));
             ok = !out.isError;

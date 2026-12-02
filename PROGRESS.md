@@ -477,9 +477,20 @@ shell workspace, CEL-style policy language, Slack/Teams channels.
 
 Checks: `npm test` 271/271, `npm run check` OK (61 files), `npm run build` OK.
 
-Known gap, not changed here: pause-all says runs in progress finish, but such a run can still make write calls
-(round 32 only refuses writes switched off on the connector record, not the automation switch). Stopping an
-in-flight run's writes on pause-all would need the same per-call re-check as round 32; left for a later round.
+Known gap (closed in round 34): pause-all let an in-flight run keep making write calls. Round 34 fixes it.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 34 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Pause-all reaches runs already in progress. A scheduled automation run that starts switched on now checks, before each connector write, whether its automation is still switched on (not paused, not deleted). If not, the write is refused ("nothing was changed") and audited as a failed call; reads still work. The check reads the automation fresh; if the check itself fails, the write is refused (fails closed). Runs that start switched off (a "Run now" on a paused automation) get no check, so they behave as before. Closes the round 33 known gap | `api/_internal.js` (`actFor` takes `{ stillOn }`, `automationStillOn`), `api/automations.js` (`execute` takes the owner and passes the check), `api/connectors.js` (write re-check) | `tests/connectors.test.js` (new test: write allowed while on, refused after switch-off, reads unaffected, a failing check counts as off) |
+
+Checks: `npm test` 272/272, `npm run check` OK (61 files), `npm run build` OK.
+
+Behaviour change to note: a scheduled run whose automation is switched off by hand (not only by pause-all) also stops its writes from that point. That is the intended reading of the kill switch.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.

@@ -97,13 +97,16 @@ async function storeResult(env, owner, a) {
   return cur;
 }
 
-async function execute(env, a) {
+async function execute(env, owner, a) {
   // An account's automation runs with that account's connected apps (and their permissions).
+  // A run that starts switched on stops making connector writes once it is switched off (pause-all, or
+  // by hand) or deleted: the check reads the automation fresh before each write.
+  const stillOn = a.enabled === true ? async () => Boolean((await load(env, owner)).find((x) => x?.id === a.id)?.enabled) : undefined;
   const req = actFor(new Request('https://scalvs.internal/api/run', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, ...(a.skill ? { skill: a.skill } : {}), stream: false }),
-  }), typeof a.cid === 'string' && a.cid ? `cid:${a.cid}` : null);
+  }), typeof a.cid === 'string' && a.cid ? `cid:${a.cid}` : null, { stillOn });
   let result;
   const began = Date.now();
   try {
@@ -204,7 +207,7 @@ export async function runDue(env, { now = Date.now } = {}) {
         const cur = await markRunning(env, owner, a.id, now());
         if (!cur) continue;
         budget--;
-        await execute(env, cur);
+        await execute(env, owner, cur);
         await storeResult(env, owner, cur);
       }
     } catch (e) {
@@ -416,8 +419,9 @@ export async function handle(request, env) {
   if (id === 'summary' || (id === 'runs' && !action)) return out({ error: 'Method Not Allowed' }, 405);
 
   // POST /api/automations/pause -> switches every automation off (one step to stop them all). Runs
-  // already in progress finish; nothing is deleted or edited, and nothing is switched on. The ones
-  // switched off here are marked (pausedAll) so resume can switch back exactly those.
+  // already in progress finish their reads, but their connector writes stop (see execute); nothing is
+  // deleted or edited, and nothing is switched on. The ones switched off here are marked (pausedAll)
+  // so resume can switch back exactly those.
   // `running` counts the automations whose run is still going on when this is called (they finish).
   if (id === 'pause' && !action) {
     if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
@@ -497,7 +501,7 @@ export async function handle(request, env) {
     if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
     a.running = Date.now();
     await save(env, owner, tag(list));
-    await execute(env, a);
+    await execute(env, owner, a);
     const stored = await storeResult(env, owner, a);
     if (!stored) return out({ error: 'Automation not found' }, 404);
     return out({ automation: stored });

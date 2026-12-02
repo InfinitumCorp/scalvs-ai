@@ -401,3 +401,38 @@ test('a write tool switched off during a run is not called by that run', async (
   assert.match(await read.run({ q: 'still on' }), /found: still on/);
   await started.save();
 });
+
+test('pause-all reaches a scheduled run in progress: its writes stop once the automation is off', async () => {
+  const { actFor } = await import('../api/_internal.js');
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Pause Run', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  let on = true;
+  let checkFails = false;
+  const internal = actFor(req('/api/run'), null, { stillOn: async () => { if (checkFails) throw new Error('kv down'); return on; } });
+  const started = await agentTools(internal, {});
+  const write = started.tools.find((t) => t.label === 'Pause Run · create_note');
+  const read = started.tools.find((t) => t.label === 'Pause Run · search_notes');
+  assert.ok(write && read);
+
+  // Still switched on: the write goes through.
+  let before = calls.length;
+  await write.run({ text: 'while on' });
+  assert.equal(calls.length, before + 1, 'a write is allowed while its automation is on');
+
+  // pause-all switches the automation off while the run is still going: the next write is refused.
+  on = false;
+  before = calls.length;
+  assert.match(await write.run({ text: 'after pause' }), /switched off or deleted/);
+  assert.equal(calls.length, before, 'no write reached the server after the automation was switched off');
+  assert.match(await read.run({ q: 'reads go on' }), /found: reads go on/, 'reads still work');
+
+  // A check that errors counts as off (fails closed).
+  on = true;
+  checkFails = true;
+  before = calls.length; // re-read: the read above also reached the server
+  assert.match(await write.run({ text: 'check broke' }), /switched off or deleted/);
+  assert.equal(calls.length, before, 'nothing reached the server when the check failed');
+  await started.save();
+});
