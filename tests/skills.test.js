@@ -25,6 +25,15 @@ test('skills have unique lowercase ids and instructions', () => {
   assert.equal(skillsHelp().split('\n').length, SKILLS.length);
 });
 
+test('the newer skills (action items, compare, explain, checklist) parse and resolve', () => {
+  for (const id of ['actions', 'compare', 'explain', 'checklist']) {
+    assert.equal(parseSkill(`/${id} the Q3 notes`).skill.id, id);
+    assert.match(skillBlock(id), new RegExp(`/${id},`));
+  }
+  assert.equal(parseSkill('/checklist').task, '');
+  assert.match(skillsHelp(), /\/actions — /);
+});
+
 test('parseSkill reads a leading /name, lists skills and flags unknown ones', () => {
   assert.deepEqual(parseSkill('/summarize  the Q3 notes'), { skill: skillById('summarize'), task: 'the Q3 notes' });
   assert.equal(parseSkill('/Email: ask for the invoice').skill.id, 'email');

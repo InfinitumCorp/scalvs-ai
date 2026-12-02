@@ -114,3 +114,14 @@ Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):
 - Phone apps (run 46802684270): Android and iOS simulator builds succeeded, iOS including the
   Amplitude-Swift re-add after `cap sync`.
 - Desktop apps (run 46802689033): Windows, macOS and Linux builds succeeded.
+
+### Overnight build round 2 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Four more `/skills` for the Command Center: `/actions` (owner, task and due date from notes, no invented owners or dates), `/compare` (options side by side with a verdict), `/explain` (plain-language explanation with a glossary), `/checklist` (Before/During/After with "STOP IF" conditions). Data-only: the composer, `/skills` list and server lookup pick them up with no layout change | `src/skills.js` | `tests/skills.test.js` (new test for the four ids) |
+
+Checks: `npm test` 249/249, `npm run check` OK, `npm run build` OK.
+
+Next candidates (not started): per-person browser computer with human takeover, shell workspace, CEL-style
+policy language, Slack/Teams channels (all larger than one overnight increment).
