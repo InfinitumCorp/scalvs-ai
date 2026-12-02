@@ -16,6 +16,11 @@ import * as run from './run.js';
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
 const MAX_PER_OWNER = 20;
 const INDEX = 'auto:index';
+const CURSOR = 'auto:cursor';
+// "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
+export const RUN_NOW_COOLDOWN = 60e3;
+// Due automations started per cron tick, across all owners (bounds cost per tick).
+export const PER_TICK = 10;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -45,6 +50,11 @@ async function addToIndex(env, owner) {
   if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
 }
 
+async function removeFromIndex(env, owner) {
+  const idx = (await getJson(env, INDEX)) || [];
+  if (idx.includes(owner)) await kv(env).put(INDEX, JSON.stringify(idx.filter((x) => x !== owner)));
+}
+
 async function execute(env, a) {
   const req = new Request('https://scalvs.internal/api/run', {
     method: 'POST',
@@ -66,23 +76,37 @@ async function execute(env, a) {
   return a;
 }
 
-// Cron entry: runs every due automation (at most 10 per tick to bound cost).
-export async function runDue(env) {
+// Cron entry: runs due automations, at most PER_TICK per tick to bound cost. Owners are visited
+// round-robin from a saved cursor, so when more are due than fit in one tick the ones left over
+// go first next tick instead of the same owners always winning. One owner's broken record never
+// stops the others. Returns how many automations ran.
+export async function runDue(env, { now = Date.now } = {}) {
   const idx = (await getJson(env, INDEX)) || [];
-  let budget = 10;
-  for (const owner of idx) {
-    if (budget <= 0) break;
-    const list = await load(env, owner);
-    let changed = false;
-    for (const a of list) {
-      if (budget <= 0) break;
-      if (!a.enabled || a.next > Date.now()) continue;
-      budget--;
-      await execute(env, a);
-      changed = true;
+  if (!idx.length) return 0;
+  const start = Math.min(Math.max(0, Number(await kv(env).get(CURSOR)) || 0), idx.length - 1);
+  let budget = PER_TICK;
+  let resumeAt = start;
+  for (let i = 0; i < idx.length && budget > 0; i++) {
+    const at = (start + i) % idx.length;
+    const owner = idx[at];
+    resumeAt = (at + 1) % idx.length;
+    try {
+      const list = await load(env, owner);
+      let changed = false;
+      for (const a of list) {
+        if (!a?.enabled || a.next > now()) continue;
+        if (budget <= 0) { resumeAt = at; break; }
+        budget--;
+        await execute(env, a);
+        changed = true;
+      }
+      if (changed) await save(env, owner, list);
+    } catch (e) {
+      console.error('automations: owner skipped', e?.message || e);
     }
-    if (changed) await save(env, owner, list);
   }
+  await kv(env).put(CURSOR, String(resumeAt));
+  return PER_TICK - budget;
 }
 
 function clean(body) {
@@ -131,10 +155,14 @@ export async function handle(request, env) {
   if (!a) return out({ error: 'Automation not found' }, 404);
 
   if (request.method === 'DELETE') {
-    await save(env, owner, list.filter((x) => x.id !== id));
+    const rest = list.filter((x) => x.id !== id);
+    await save(env, owner, rest);
+    if (!rest.length) await removeFromIndex(env, owner);
     return out({ ok: true });
   }
   if (request.method === 'POST' && action === 'run') {
+    const wait = (a.lastRun || 0) + RUN_NOW_COOLDOWN - Date.now();
+    if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
     await execute(env, a);
     await save(env, owner, list);
     return out({ automation: a });

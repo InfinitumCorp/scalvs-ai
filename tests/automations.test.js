@@ -1,0 +1,92 @@
+// Server automations: owner isolation, cross-site refusal, run-now cooldown, fair cron rotation.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+for (const k of ['ANTHROPIC_API_KEY', 'OPEN_WEIGHTS_URL', 'OPENCLAW_URL', 'XAI_API_KEY']) delete process.env[k];
+const auto = await import('../api/automations.js');
+
+function makeEnv() {
+  const m = new Map();
+  return { CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }, _m: m };
+}
+const ORIGIN = 'https://scalvs.test';
+const sid = (c) => 'a'.repeat(42) + c; // 43 url-safe chars
+const req = (path, { method = 'GET', body, cookie, origin } = {}) => new Request(ORIGIN + path, {
+  method,
+  headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie: `scalvs_sid=${cookie}` } : {}), ...(origin ? { origin } : {}) },
+  body: body ? JSON.stringify(body) : undefined,
+});
+const call = async (env, path, opts) => { const res = await auto.handle(req(path, opts), env); return { res, data: await res.json() }; };
+
+test('nextRun: hourly from now, daily and weekly at the chosen UTC hour', () => {
+  const from = Date.UTC(2026, 11, 2, 10, 30);
+  assert.equal(auto.nextRun({ every: 'hour' }, from), from + 3600e3);
+  assert.equal(auto.nextRun({ every: 'day', hour: 9 }, from), Date.UTC(2026, 11, 3, 9));
+  assert.equal(auto.nextRun({ every: 'day', hour: 11 }, from), Date.UTC(2026, 11, 2, 11));
+  assert.ok(auto.nextRun({ every: 'week', hour: 9 }, from) - from >= 6 * 86400e3);
+});
+
+test('a new visitor gets a cookie, and automations are private to that cookie', async () => {
+  const env = makeEnv();
+  const first = await auto.handle(req('/api/automations', { method: 'POST', body: { task: 'Daily brief', every: 'day' } }), env);
+  assert.equal(first.status, 201);
+  assert.match(first.headers.get('set-cookie') || '', /scalvs_sid=.*HttpOnly/);
+  const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'Mine', every: 'hour' } });
+  assert.equal(a.res.status, 201);
+  assert.equal(a.data.automation.every, 'hour');
+  assert.equal((await call(env, '/api/automations', { cookie: sid('A') })).data.automations.length, 1);
+  assert.equal((await call(env, '/api/automations', { cookie: sid('B') })).data.automations.length, 0);
+  assert.equal((await call(env, `/api/automations/${a.data.automation.id}`, { method: 'DELETE', cookie: sid('B') })).res.status, 404);
+});
+
+test('cross-site writes are refused and empty tasks rejected', async () => {
+  const env = makeEnv();
+  assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), origin: 'https://evil.test', body: { task: 'x' } })).res.status, 403);
+  assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: '   ' } })).res.status, 400);
+});
+
+test('run now records a result, then cools down; pause and delete work', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'Check news', every: 'day' } });
+  const id = data.automation.id;
+  const ran = await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('A') });
+  assert.equal(ran.res.status, 200);
+  assert.equal(ran.data.automation.runs.length, 1);
+  assert.equal(typeof ran.data.automation.runs[0].ok, 'boolean');
+  const again = await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('A') });
+  assert.equal(again.res.status, 429);
+  assert.ok(Number(again.res.headers.get('retry-after')) > 0);
+  const paused = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('A'), body: { enabled: false } });
+  assert.equal(paused.data.automation.enabled, false);
+  assert.equal((await call(env, `/api/automations/${id}`, { method: 'DELETE', cookie: sid('A') })).data.ok, true);
+  assert.deepEqual(JSON.parse(env._m.get('auto:index')), []);
+});
+
+test('the cron runs only due, enabled automations, PER_TICK at most, and rotates owners fairly', async () => {
+  const env = makeEnv();
+  const owners = ['o1', 'o2', 'o3'];
+  const past = Date.now() - 1000;
+  for (const o of owners) {
+    const list = Array.from({ length: 6 }, (_, i) => ({ id: `${o}-${i}`, task: 't', agent: { name: 'A' }, mode: 'auto', every: 'day', hour: 9, enabled: true, next: past, runs: [] }));
+    list.push({ id: `${o}-off`, task: 't', agent: {}, every: 'day', enabled: false, next: past, runs: [] });
+    env._m.set(`auto:${o}`, JSON.stringify(list));
+  }
+  env._m.set('auto:index', JSON.stringify(owners));
+  env._m.set('auto:broken', 'not json');
+  const ranIds = () => owners.flatMap((o) => JSON.parse(env._m.get(`auto:${o}`)).filter((a) => a.runs.length).map((a) => a.id));
+  assert.equal(await auto.runDue(env), auto.PER_TICK);
+  const firstTick = ranIds();
+  assert.equal(firstTick.length, auto.PER_TICK);
+  assert.ok(!firstTick.some((id) => id.endsWith('-off')));
+  assert.equal(await auto.runDue(env), 18 - auto.PER_TICK);
+  assert.equal(ranIds().length, 18, 'every due automation ran within two ticks');
+  assert.equal(await auto.runDue(env), 0, 'nothing is due any more');
+});
+
+test('a broken owner record does not stop the cron for others', async () => {
+  const env = makeEnv();
+  env._m.set('auto:index', JSON.stringify(['bad', 'good']));
+  env._m.set('auto:bad', '{');
+  env._m.set('auto:good', JSON.stringify([{ id: 'g', task: 't', agent: {}, every: 'day', enabled: true, next: 0, runs: [] }]));
+  assert.equal(await auto.runDue(env), 1);
+});
