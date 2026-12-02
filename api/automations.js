@@ -5,6 +5,7 @@
 // last 10 results. Three failed runs in a row switch it off (pausedReason says why).
 //
 //   GET    /api/automations              -> { automations }
+//          (?status=active or ?status=paused lists only those switched on or off)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
@@ -39,6 +40,7 @@ export const FAILS_TO_PAUSE = 3;
 // A run marked as in progress blocks the cron and "Run now" from starting it again. The mark expires
 // after this long, so a run lost to a crashed Worker can't block the automation for good.
 export const RUNNING_STALE = 15 * 60e3;
+const STATUS_FILTERS = ['active', 'paused'];
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -275,7 +277,13 @@ export async function handle(request, env) {
     ...(body.automation ? { automation: view(body.automation) } : {}),
   }, status, setCookie);
 
-  if (request.method === 'GET') return out({ automations: list });
+  if (request.method === 'GET') {
+    // ?status=active (switched on) or ?status=paused (switched off, by hand or after failed runs).
+    const status = url.searchParams.get('status');
+    if (status === null) return out({ automations: list });
+    if (!STATUS_FILTERS.includes(status)) return out({ error: 'status must be active or paused' }, 400);
+    return out({ automations: list.filter((x) => (status === 'active' ? x?.enabled : !x?.enabled)) });
+  }
 
   // An Agent Studio agent set to run hourly, daily or weekly: one automation per agent, kept in step
   // with the agent (schedule 'none' removes it).

@@ -215,3 +215,15 @@ Checks: `npm test` 255/255, `npm run check` OK (61 files), `npm run build` OK.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 11 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations list can be filtered by state: `GET /api/automations?status=active` (switched on) or `?status=paused` (switched off, by hand or after failed runs). No filter returns the same list as before; any other value is refused with 400 | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 256/256, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels. The Automations screen does not use the filter yet
+(a UI change for William to approve).

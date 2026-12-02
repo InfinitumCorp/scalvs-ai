@@ -62,6 +62,20 @@ test('run now records a result, then cools down; pause and delete work', async (
   assert.equal(JSON.parse(env._m.get('auto:index')).length, 1, 'owners stay indexed (runDue skips empty lists)');
 });
 
+test('the list can be filtered by status: active (on) or paused (off), and an unknown status is refused', async () => {
+  const env = makeEnv();
+  const on = await call(env, '/api/automations', { method: 'POST', cookie: sid('F'), body: { task: 'Keep on', every: 'day' } });
+  const off = await call(env, '/api/automations', { method: 'POST', cookie: sid('F'), body: { task: 'Keep off', every: 'day' } });
+  await call(env, `/api/automations/${off.data.automation.id}`, { method: 'POST', cookie: sid('F'), body: { enabled: false } });
+  const all = await call(env, '/api/automations', { cookie: sid('F') });
+  assert.equal(all.data.automations.length, 2, 'no filter returns everything, as before');
+  const active = await call(env, '/api/automations?status=active', { cookie: sid('F') });
+  assert.deepEqual(active.data.automations.map((a) => a.id), [on.data.automation.id]);
+  const paused = await call(env, '/api/automations?status=paused', { cookie: sid('F') });
+  assert.deepEqual(paused.data.automations.map((a) => a.id), [off.data.automation.id]);
+  assert.equal((await call(env, '/api/automations?status=running', { cookie: sid('F') })).res.status, 400);
+});
+
 test('the cron runs only due, enabled automations, PER_TICK at most, and rotates owners fairly', async () => {
   const env = makeEnv();
   const owners = ['o1', 'o2', 'o3'];
