@@ -3,48 +3,81 @@
 // lives; Google's run.app hosts stay reachable. See ../README.md.
 import http from 'node:http';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 
 const ORIGIN = 'https://scalvs.app';
-const PORT = Number(process.env.PORT || 8080);
-// Hop-by-hop headers, plus Origin/Referer: the API rejects a cross-site Origin.
+// Hop-by-hop headers, plus Origin/Referer: the API rejects a cross-site Origin. The mirror's own
+// client-IP headers are dropped too, so a visitor can't set them.
 const DROP_REQ = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade',
-  'proxy-connection', 'te', 'trailer', 'origin', 'referer', 'x-forwarded-host', 'forwarded']);
+  'proxy-connection', 'te', 'trailer', 'origin', 'referer', 'x-forwarded-host', 'forwarded',
+  'x-scalvs-mirror-key', 'x-scalvs-client-ip']);
 const DROP_RES = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-encoding',
   'content-length', 'alt-svc', 'strict-transport-security']);
 
-http.createServer(async (req, res) => {
-  try {
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
-    const headers = {};
-    for (const [k, v] of Object.entries(req.headers)) {
-      if (!DROP_REQ.has(k)) headers[k] = Array.isArray(v) ? v.join(', ') : v;
+/** The visitor's IP as Cloud Run saw it: Google appends it as the last X-Forwarded-For entry (earlier
+ * entries come from the client and can be forged), else the socket address. */
+export function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+  return xff || req.socket?.remoteAddress || '';
+}
+
+/**
+ * The request handler. With MIRROR_KEY set (the same value as the Worker's MIRROR_KEY secret) the
+ * mirror tells scalvs.app who the visitor is, so its per-IP rate limit counts each visitor instead
+ * of the mirror as one. When the visitor goes away (Stop, closed tab) the upstream request is
+ * cancelled, so a streamed model answer stops too.
+ */
+export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_KEY || '', fetchImpl = globalThis.fetch, log = console.error } = {}) {
+  return async function handle(req, res) {
+    const abort = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+    try {
+      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      const headers = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (!DROP_REQ.has(k)) headers[k] = Array.isArray(v) ? v.join(', ') : v;
+      }
+      if (mirrorKey) {
+        const ip = clientIp(req);
+        if (ip) { headers['x-scalvs-mirror-key'] = mirrorKey; headers['x-scalvs-client-ip'] = ip; }
+      }
+      // fetch() unpacks gzip and brotli but not zstd, which phones ask for; the
+      // reply goes out unpacked (content-encoding is dropped below).
+      headers['accept-encoding'] = 'gzip, br';
+      const hasBody = !['GET', 'HEAD'].includes(req.method);
+      const upstream = await fetchImpl(origin + req.url, {
+        method: req.method,
+        headers,
+        body: hasBody ? Readable.toWeb(req) : undefined,
+        duplex: hasBody ? 'half' : undefined,
+        redirect: 'manual',
+        signal: abort.signal,
+      });
+      const out = {};
+      upstream.headers.forEach((v, k) => {
+        if (DROP_RES.has(k) || k === 'set-cookie') return;
+        out[k] = k === 'location' ? v.replace(/^https:\/\/(www\.)?scalvs\.app(?=\/|$)/i, 'https://' + host) : v;
+      });
+      const cookies = upstream.headers.getSetCookie?.() || [];
+      if (cookies.length) out['set-cookie'] = cookies.map((c) => c.replace(/;\s*domain=[^;]*/i, ''));
+      res.writeHead(upstream.status, out);
+      if (!upstream.body || req.method === 'HEAD') return res.end();
+      // Stream (SSE replies arrive piece by piece).
+      for await (const chunk of upstream.body) {
+        if (abort.signal.aborted) break;
+        res.write(chunk);
+      }
+      res.end();
+    } catch (error) {
+      if (abort.signal.aborted) return; // the visitor left; nothing to answer
+      if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
+      res.end('Mirror could not reach SCALVS.ai.');
+      log(error);
     }
-    // fetch() unpacks gzip and brotli but not zstd, which phones ask for; the
-    // reply goes out unpacked (content-encoding is dropped below).
-    headers['accept-encoding'] = 'gzip, br';
-    const hasBody = !['GET', 'HEAD'].includes(req.method);
-    const upstream = await fetch(ORIGIN + req.url, {
-      method: req.method,
-      headers,
-      body: hasBody ? Readable.toWeb(req) : undefined,
-      duplex: hasBody ? 'half' : undefined,
-      redirect: 'manual',
-    });
-    const out = {};
-    upstream.headers.forEach((v, k) => {
-      if (DROP_RES.has(k) || k === 'set-cookie') return;
-      out[k] = k === 'location' ? v.replace(/^https:\/\/(www\.)?scalvs\.app/i, 'https://' + host) : v;
-    });
-    const cookies = upstream.headers.getSetCookie?.() || [];
-    if (cookies.length) out['set-cookie'] = cookies.map((c) => c.replace(/;\s*domain=[^;]*/i, ''));
-    res.writeHead(upstream.status, out);
-    if (!upstream.body || req.method === 'HEAD') return res.end();
-    // Stream (SSE replies arrive piece by piece).
-    for await (const chunk of upstream.body) res.write(chunk);
-    res.end();
-  } catch (error) {
-    if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-    res.end('Mirror could not reach SCALVS.ai.');
-    console.error(error);
-  }
-}).listen(PORT, () => console.log(`mirror on :${PORT} → ${ORIGIN}`));
+  };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const PORT = Number(process.env.PORT || 8080);
+  http.createServer(createHandler()).listen(PORT, () => console.log(`mirror on :${PORT} → ${ORIGIN}`));
+}

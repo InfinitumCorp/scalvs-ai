@@ -27,6 +27,15 @@ Deploy (needs public access, because the mirror is a public website):
 gcloud run deploy scalvs-mirror --source mirror/cloudrun --project=scalvs-mirror --region=europe-north1 --allow-unauthenticated --min-instances=0 --max-instances=2 --timeout=300 --memory=256Mi
 ```
 
+- **Stop:** when the visitor goes away mid-answer (Stop, closed tab), the upstream request is
+  cancelled, so the model run behind it stops too.
+- **Rate limit per visitor (optional):** scalvs.app limits POSTs per client IP, and without help
+  every mirror visitor shares the mirror's IP. Set the same random value as `MIRROR_KEY` on both
+  sides (`wrangler secret put MIRROR_KEY`, and `--set-secrets` or `--set-env-vars MIRROR_KEY=...`
+  on the Cloud Run service); the mirror then sends `x-scalvs-mirror-key` and the visitor's IP
+  (the hop Google appends to `X-Forwarded-For`), and the Worker counts each visitor separately.
+  Unset on either side, nothing changes. Visitors can't set those headers: the mirror drops them.
+
 Known limit: connector sign-ins (OAuth) send you back to scalvs.app, because the
 site builds its sign-in return address from the host it is served on, and the
 mirror reaches it as scalvs.app. On a blocked network, connectors that need a

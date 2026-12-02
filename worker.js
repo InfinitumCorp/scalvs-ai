@@ -26,6 +26,29 @@ const withBudget = (env, ctx) => {
 };
 
 const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search };
+// Constant-time string comparison (the mirror key is a secret).
+function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Who a POST is rate-limited as. Requests through the Russia mirror (mirror/cloudrun) all come from
+ * the mirror's address; when the mirror proves itself with the MIRROR_KEY secret, its
+ * x-scalvs-client-ip header names the real visitor instead. Without MIRROR_KEY set nothing changes.
+ */
+export function rateLimitKey(request, env) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const claimed = request.headers.get('x-scalvs-client-ip');
+  if (claimed && sameSecret(request.headers.get('x-scalvs-mirror-key'), env?.MIRROR_KEY)) {
+    const visitor = claimed.trim().slice(0, 64);
+    if (/^[0-9a-fA-F:.]+$/.test(visitor)) return `mirror:${visitor}`;
+  }
+  return ip;
+}
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -45,8 +68,7 @@ export default {
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
     // Model calls cost money and the API is public: cap POSTs per client IP.
     if (request.method === 'POST' && env.API_LIMIT) {
-      const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-      const { success } = await env.API_LIMIT.limit({ key: ip });
+      const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });
       if (!success) {
         return new Response(JSON.stringify({ error: 'Too many requests. Wait a minute and retry.' }), {
           status: 429, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json', 'retry-after': '60' },
