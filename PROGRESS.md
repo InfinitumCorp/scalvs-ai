@@ -238,3 +238,14 @@ Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels. No UI change made.
+
+### Overnight build round 13 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Audit trail can be limited to calls from a time onward: `GET /api/connectors/audit?since=<epoch ms>` keeps entries with `at >= since`. Combines with the other filters. A missing, zero or non-numeric value is ignored, as `limit` is; no filter returns the same list as before | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing audit test) |
+
+Checks: `npm test` 257/257, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels. No UI change made.
