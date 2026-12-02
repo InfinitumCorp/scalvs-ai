@@ -432,3 +432,16 @@ Checks: `npm test` 269/269, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 30 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Each automation run records how long it took (`ms`), shown in the run history routes when recorded. `at` is now the run's start time, as the run-history routes already described it (before, it was the time the run finished). The cooldown and last-run time use the start | `api/automations.js` (`execute`, `recentRuns`) | `tests/automations.test.js` (run-now test asserts `ms` and `at`; helper case for `ms`) |
+
+Checks: `npm test` 269/269, `npm run check` OK (61 files), `npm run build` OK.
+
+Note: runs recorded before this change keep their old `at` (the finish time), so for those `at` can be a few seconds later than the true start. No stored run data is rewritten.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

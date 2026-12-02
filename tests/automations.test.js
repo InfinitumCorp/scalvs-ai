@@ -53,6 +53,9 @@ test('run now records a result, then cools down; pause and delete work', async (
   assert.equal(ran.res.status, 200);
   assert.equal(ran.data.automation.runs.length, 1);
   assert.equal(typeof ran.data.automation.runs[0].ok, 'boolean');
+  assert.equal(typeof ran.data.automation.runs[0].ms, 'number', 'each run records how long it took');
+  assert.ok(ran.data.automation.runs[0].ms >= 0);
+  assert.ok(ran.data.automation.runs[0].at <= Date.now(), 'at is the start of the run');
   const again = await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('A') });
   assert.equal(again.res.status, 429);
   assert.ok(Number(again.res.headers.get('retry-after')) > 0);
@@ -199,6 +202,8 @@ test('GET /api/automations/runs lists the newest runs across automations, failed
   assert.deepEqual(h.map((r) => r.at), [9, 5]);
   const hs = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }, { at: 9, ok: true, output: 'p' }] }], { since: 6, limit: 10 });
   assert.deepEqual(hs.map((r) => r.at), [9], 'helper: since drops earlier runs');
+  const hm = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o', ms: 1200 }, { at: 9, ok: false, error: 'e' }] }], { limit: 10 });
+  assert.deepEqual(hm.map((r) => r.ms), [undefined, 1200], 'helper: ms is passed through when recorded');
   const ha = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }] }, { id: 'q', name: 'Q', runs: [{ at: 9, ok: true, output: 'q' }] }], { automationId: 'q', limit: 10 });
   assert.deepEqual(ha.map((r) => r.automationName), ['Q'], 'helper: automationId keeps only that automation');
 });

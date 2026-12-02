@@ -105,14 +105,17 @@ async function execute(env, a) {
     body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, ...(a.skill ? { skill: a.skill } : {}), stream: false }),
   }), typeof a.cid === 'string' && a.cid ? `cid:${a.cid}` : null);
   let result;
+  const began = Date.now();
   try {
     const res = await run.POST(req, env);
     const data = await res.json();
-    result = res.ok && data.output ? { at: Date.now(), ok: true, output: String(data.output).slice(0, 20000), shots: (data.shots || []).slice(-2) }
-      : { at: Date.now(), ok: false, error: data.error || `Failed (${res.status})` };
+    result = res.ok && data.output ? { at: began, ok: true, output: String(data.output).slice(0, 20000), shots: (data.shots || []).slice(-2) }
+      : { at: began, ok: false, error: data.error || `Failed (${res.status})` };
   } catch (e) {
-    result = { at: Date.now(), ok: false, error: String(e?.message || e).slice(0, 300) };
+    result = { at: began, ok: false, error: String(e?.message || e).slice(0, 300) };
   }
+  // `at` is the start of the run (as the run-history routes describe it); `ms` is how long it took.
+  result.ms = Math.max(0, Date.now() - began);
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
   a.lastRun = result.at;
   a.next = nextRun(a);
@@ -138,7 +141,7 @@ export function recentRuns(list, { failedOnly = false, limit = 20, since = null,
       if (!r || typeof r !== 'object' || !Number.isFinite(r.at)) continue;
       if (failedOnly && r.ok !== false) continue;
       if (Number.isFinite(since) && r.at < since) continue;
-      rows.push({ automationId: a.id, automationName: a.name, at: r.at, ok: r.ok === true, ...(r.ok === true ? { output: r.output } : { error: r.error }) });
+      rows.push({ automationId: a.id, automationName: a.name, at: r.at, ...(Number.isFinite(r.ms) ? { ms: r.ms } : {}), ok: r.ok === true, ...(r.ok === true ? { output: r.output } : { error: r.error }) });
     }
   }
   return rows.sort((x, y) => y.at - x.at).slice(0, limit);
