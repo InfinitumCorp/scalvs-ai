@@ -53,7 +53,7 @@ test('an allowed number gets an answer in the same chat, once', async () => {
   assert.equal(res.status, 200);
   await Promise.all(waits);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].url, /graph\.facebook\.com\/v\d+\.\d+\/1099\/messages$/);
+  assert.match(sent[0].url, /graph\.facebook\.com\/v\d+\.\d+\/109912345\/messages$/);
   assert.equal(sent[0].auth, 'Bearer tok');
   assert.equal(sent[0].body.to, '15551230001');
   assert.equal(sent[0].body.context.message_id, 'wamid.A');
