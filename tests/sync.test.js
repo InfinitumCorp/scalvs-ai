@@ -394,9 +394,11 @@ test('a failed save is retried with backoff until it goes through', async () => 
   });
   assert.equal(await s.pull(), 'error');
   assert.equal(timers.at(-1).ms, 15000);
-  timers.at(-1).fn(); await s.flush().catch(() => {}); await new Promise((r) => setTimeout(r, 10));
+  // Wait for each pass to finish (flush returns the in-flight pass), not for a fixed delay: a timed
+  // wait made this test fail under load.
+  timers.at(-1).fn(); await s.flush().catch(() => {});
   assert.equal(timers.at(-1).ms, 30000);
-  timers.at(-1).fn(); await new Promise((r) => setTimeout(r, 20));
+  timers.at(-1).fn(); await s.flush();
   assert.equal(s.status(), 'synced');
   const n = timers.length;
   await s.push();

@@ -317,3 +317,14 @@ Checks: `npm test` 261/261, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 20 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Flaky test fixed: "a failed save is retried with backoff" waited a fixed 10 ms and 20 ms of real time for an async save, so it failed under load (the round 18 note). It now awaits each pass through `flush()`, which returns the in-flight pass, so the wait is deterministic. Test-only; sync code unchanged | `tests/sync.test.js` | `tests/sync.test.js` (the same test, now without timed waits) |
+
+Checks: `npm test` 261/261, `npm run check` OK (61 files), `npm run build` OK. `node --test tests/sync.test.js` passed 20/20.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
