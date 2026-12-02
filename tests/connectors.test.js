@@ -382,6 +382,34 @@ test('writes-off switches every write tool off across connected apps, leaving re
   assert.deepEqual(await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
 });
 
+test('writes-off?connector= switches off one app\'s write tools and leaves the other app\'s on', async () => {
+  const scoped = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Scope Off', url: `${base}/open-mcp` } })).json();
+  const keep = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Scope Keep', url: `${base}/open-mcp` } })).json();
+  for (const id of [scoped.custom.id, keep.custom.id]) {
+    await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+    await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  }
+  const labels = async () => (await agentTools(req('/api/run'), {})).tools.map((t) => t.label);
+  assert.ok((await labels()).includes('Scope Off · create_note'));
+  assert.ok((await labels()).includes('Scope Keep · create_note'));
+
+  // Scoped switch: the named app is switched off (name is case-insensitive), the other is not touched.
+  const one = await (await call('/api/connectors/writes-off?connector=SCOPE%20off', { method: 'POST', body: {} })).json();
+  assert.deepEqual(one, { ok: true, switched: 1 });
+  const now = await labels();
+  assert.ok(!now.includes('Scope Off · create_note'));
+  assert.ok(now.includes('Scope Keep · create_note'), 'other app still writes');
+  assert.ok(now.includes('Scope Off · search_notes'), 'reads on the scoped app stay on');
+
+  // Unknown app: nothing switched off, nothing else changes.
+  assert.deepEqual(await (await call('/api/connectors/writes-off?connector=no-such-app', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
+  assert.ok((await labels()).includes('Scope Keep · create_note'));
+
+  // The unscoped switch still turns off the rest.
+  assert.ok((await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json()).switched >= 1);
+  assert.ok(!(await labels()).includes('Scope Keep · create_note'));
+});
+
 test('GET /api/connectors/writes lists the write tools agents may call now, read tools excluded', async () => {
   const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Write List', url: `${base}/open-mcp` } })).json();
   const id = added.custom.id;

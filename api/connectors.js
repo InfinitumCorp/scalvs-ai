@@ -2,7 +2,7 @@
 //
 //   GET    /api/connectors                          catalog, your connections, custom connectors
 //   GET    /api/connectors/writes[?connector=<name>] {count, writes}     the write tools agents may call now: [{connector, tool}]
-//   POST   /api/connectors/writes-off               {ok, switched}         switch off every write tool on every connected app (read tools stay)
+//   POST   /api/connectors/writes-off[?connector=<name>] {ok, switched}    switch off every write tool on every connected app, or one app's (read tools stay)
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
 //   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it (?connector= clears one connector)
@@ -288,10 +288,13 @@ export async function handle(request, env) {
 
     // POST /api/connectors/writes-off: switches off every write tool on every connected app, so agents
     // can't change anything until they are switched on again one by one. Read tools and connections stay.
+    // ?connector=<name> (case-insensitive) switches off only that app's write tools.
     if (parts[0] === 'writes-off' && parts.length === 1) {
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const only = new URL(request.url).searchParams.get('connector')?.trim().toLowerCase();
       let switched = 0;
       for (const conn of Object.values(record.connections)) {
+        if (only && (conn.name || conn.id).toLowerCase() !== only) continue;
         for (const t of conn.tools || []) {
           if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
           conn.perms = { ...(conn.perms || {}), [t.name]: false };

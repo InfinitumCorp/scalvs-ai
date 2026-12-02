@@ -517,3 +517,15 @@ Checks: `npm test` 273/273, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 37 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The writes-off switch can be limited to one app: `POST /api/connectors/writes-off?connector=<name>` (case-insensitive, same key as the write-tools list and audit filter) switches off only that app's write tools and returns `{ ok, switched }`. Without the filter it switches off every app as before; an unknown app switches 0. Read tools and connections are untouched, and in-flight runs refuse the switched-off write as before | `api/connectors.js` | `tests/connectors.test.js` (new test: scoped switch, case-insensitive name, unknown app, unscoped switch still works) |
+
+Checks: `npm test` 274/274, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (a per-app writes-off control on the Connect screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
