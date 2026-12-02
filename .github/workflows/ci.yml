@@ -1,4 +1,4 @@
-# Unit tests, syntax check, asset build and a Worker bundle dry run on every pull request and on
+# Unit tests, syntax check, asset build, a headless browser smoke test and a Worker bundle dry run on every pull request and on
 # main. Auto deploy waits for this check to pass on main's commit before deploying.
 # No provider keys and nothing paid: provider responses in the tests are fixtures.
 name: CI
@@ -30,5 +30,9 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - name: Browser smoke test (every screen, headless Chrome)
+        run: |
+          if command -v google-chrome >/dev/null; then CHROME_PATH="$(command -v google-chrome)" npm run smoke
+          else echo "::notice::No Chrome on this runner; smoke test skipped"; fi
       - name: Worker bundles (no deploy)
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
