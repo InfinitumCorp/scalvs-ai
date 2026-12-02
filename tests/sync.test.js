@@ -404,3 +404,13 @@ test('a failed save is retried with backoff until it goes through', async () => 
   await s.push();
   assert.equal(timers.length, n); // nothing more scheduled once synced
 });
+
+test('automation run history never enters the sync document (clear-history on the server is final)', () => {
+  // Automations and their runs live only in the server record (api/automations.js). The sync document
+  // keeps just its own collections, so a device holding old automation runs cannot bring them back.
+  const doc = sanitizeDoc({
+    automations: [{ id: 'a1', name: 'Digest', task: 'x', runs: [{ id: 'r1', ok: true, text: 'automation-run-output' }] }],
+  });
+  assert.equal('automations' in doc, false, 'no automations collection in the sync document');
+  assert.equal(JSON.stringify(doc).includes('automation-run-output'), false, 'automation run output is not synced');
+});

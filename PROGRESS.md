@@ -406,7 +406,18 @@ shell workspace, CEL-style policy language, Slack/Teams channels.
 
 Checks: `npm test` 267/267, `npm run check` OK (61 files), `npm run build` OK.
 
-No UI change made. Open point (not tested here): run history syncs and merges by id, so a device that still holds old runs may bring some back after a clear on the server; check this in the sync path before relying on clear-history as a privacy wipe.
+No UI change made. Open point (not tested here): run history syncs and merges by id, so a device that still holds old runs may bring some back after a clear on the server; check this in the sync path before relying on clear-history as a privacy wipe. (Resolved in round 28.)
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 28 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Answers the round 27 open point. Automation runs never enter the sync document: they live only in the server record (`api/automations.js`), and the sync document's collections are agents, teams, vault, runs (Command Center runs) and forecasts, with unknown keys dropped. So `DELETE /api/automations/runs` (and the per-automation clear) is final on the server; a device's old automation runs cannot merge back. Command Center run history is a separate store and is not cleared by these routes. Test-only; no code change | `tests/sync.test.js` | `tests/sync.test.js` (new test: `sanitizeDoc` drops an `automations` key and its run output) |
+
+Checks: `npm test` 268/268, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
