@@ -1,0 +1,34 @@
+# Unit tests, syntax check, asset build and a Worker bundle dry run on every pull request and on
+# main. Auto deploy waits for this check to pass on main's commit before deploying.
+# No provider keys and nothing paid: provider responses in the tests are fixtures.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: Worker bundles (no deploy)
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
