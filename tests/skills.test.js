@@ -34,6 +34,16 @@ test('the newer skills (action items, compare, explain, checklist) parse and res
   assert.match(skillsHelp(), /\/actions — /);
 });
 
+test('the risks, decide and standup skills parse, resolve and are listed', () => {
+  for (const id of ['risks', 'decide', 'standup']) {
+    assert.equal(parseSkill(`/${id} the launch plan`).skill.id, id);
+    assert.match(skillBlock(id), new RegExp(`/${id},`));
+    assert.match(skillsHelp(), new RegExp(`/${id} — `));
+  }
+  assert.equal(parseSkill('/standup').task, '');
+  assert.equal(parseSkill('/decide: pick a vendor').task, 'pick a vendor');
+});
+
 test('parseSkill reads a leading /name, lists skills and flags unknown ones', () => {
   assert.deepEqual(parseSkill('/summarize  the Q3 notes'), { skill: skillById('summarize'), task: 'the Q3 notes' });
   assert.equal(parseSkill('/Email: ask for the invoice').skill.id, 'email');

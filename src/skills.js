@@ -33,6 +33,12 @@ export const SKILLS = [
     instructions: 'Explain the topic to someone new to it: a one-sentence summary, then up to three short paragraphs in plain words (one analogy at most), then a glossary of terms a newcomer would not know. Do not simplify the facts themselves.' },
   { id: 'checklist', name: 'Checklist', hint: 'Pre-flight checklist with stop conditions',
     instructions: 'Turn the task into a checklist grouped as Before, During and After. Each item is one action someone can verify with yes or no. Mark the items that block everything after them with "STOP IF:" and the condition.' },
+  { id: 'risks', name: 'Risks', hint: 'Risk register: likelihood, impact, owner, mitigation',
+    instructions: 'Build a risk register as a table with columns: risk, likelihood (low/medium/high), impact (low/medium/high), early warning sign, mitigation, owner (the name given, or "unassigned"). Rank by likelihood times impact. Do not invent risks the material does not support; mark any you infer as inferred.' },
+  { id: 'decide', name: 'Decide', hint: 'Decision record: context, options, decision, reversibility',
+    instructions: 'Write a decision record: the decision question, context in three sentences or fewer, the options considered, the chosen option and why, what would change the decision, whether it is reversible and at what cost, and who must approve. If no decision has been made, say so and state what is needed to make it.' },
+  { id: 'standup', name: 'Standup', hint: 'Yesterday, today, blockers',
+    instructions: 'Write a standup update in three parts: Done (since last update), Next (today), Blockers (with who can unblock each). Keep each bullet to one line with a concrete item; say "none" where a part is empty. Do not invent progress that the material does not show.' },
 ];
 
 const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
