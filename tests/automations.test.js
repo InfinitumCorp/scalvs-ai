@@ -115,12 +115,12 @@ test('a delete made while the cron is running stays deleted', async () => {
     { id: 'keep', task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [] },
     { id: 'gone', task: 't', agent: {}, every: 'day', hour: 9, enabled: false, next: past, runs: [] },
   ]));
-  // Read 1 is runDue loading the list; read 2 is storing the result after the model call.
-  // The user deletes 'gone' in between.
+  // Read 1 is runDue loading the list; read 2 is marking 'keep' as running; read 3 is storing the
+  // result after the model call. The user deletes 'gone' in between (before the store).
   const get = env.CONNECT.get;
   let reads = 0;
   env.CONNECT.get = async (k) => {
-    if (k === 'auto:d' && ++reads === 2) env._m.set('auto:d', JSON.stringify(JSON.parse(env._m.get('auto:d')).filter((a) => a.id !== 'gone')));
+    if (k === 'auto:d' && ++reads === 3) env._m.set('auto:d', JSON.stringify(JSON.parse(env._m.get('auto:d')).filter((a) => a.id !== 'gone')));
     return get(k);
   };
   assert.equal(await auto.runDue(env), 1);
@@ -370,4 +370,46 @@ test('an automation that fails 3 runs in a row switches itself off; switching it
   assert.equal(on.data.automation.enabled, true);
   assert.equal('pausedReason' in on.data.automation, false);
   assert.equal(stored().failStreak, 0, 'switching on starts a fresh streak');
+});
+
+test('a run in progress is not started again: the cron skips it, Run now refuses it, a stale mark expires', async () => {
+  const env = makeEnv();
+  const past = Date.now() - 1000;
+  const due = (id, running) => ({ id, task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [], ...(running ? { running } : {}) });
+  env._m.set('auto:index', JSON.stringify(['r']));
+  env._m.set('auto:r', JSON.stringify([due('busy', Date.now() - 60e3), due('stale', Date.now() - auto.RUNNING_STALE - 60e3)]));
+  // 'busy' is mid-run (started a minute ago): the cron leaves it alone. 'stale' is a mark left by a
+  // Worker that died, so it runs.
+  assert.equal(await auto.runDue(env), 1);
+  const list = JSON.parse(env._m.get('auto:r'));
+  assert.equal(list.find((a) => a.id === 'busy').runs.length, 0);
+  assert.equal(list.find((a) => a.id === 'stale').runs.length, 1);
+  assert.equal(list.find((a) => a.id === 'stale').running, undefined, 'the mark is cleared once the result is stored');
+
+  // Run now on an automation that is mid-run (outside the 60 s cooldown): refused, nothing starts.
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Busy', every: 'day' } });
+  const owner = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor' && env._m.get(k).includes(data.automation.id));
+  const mine = JSON.parse(env._m.get(owner));
+  mine[0].running = Date.now() - 5 * 60e3;
+  env._m.set(owner, JSON.stringify(mine));
+  const busy = await call(env, `/api/automations/${data.automation.id}/run`, { method: 'POST', cookie: sid('R') });
+  assert.equal(busy.res.status, 429);
+  assert.match(busy.data.error, /already running/);
+  assert.equal(JSON.parse(env._m.get(owner))[0].runs.length, 0);
+});
+
+test('the cron does not start an automation that was switched off just before it marked it', async () => {
+  const env = makeEnv();
+  const past = Date.now() - 1000;
+  env._m.set('auto:index', JSON.stringify(['x']));
+  env._m.set('auto:x', JSON.stringify([{ id: 'off', task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [] }]));
+  // Read 1 is runDue loading the list; read 2 is the mark. The person switches it off in between.
+  const get = env.CONNECT.get;
+  let reads = 0;
+  env.CONNECT.get = async (k) => {
+    if (k === 'auto:x' && ++reads === 2) env._m.set('auto:x', JSON.stringify(JSON.parse(env._m.get('auto:x')).map((a) => ({ ...a, enabled: false }))));
+    return get(k);
+  };
+  assert.equal(await auto.runDue(env), 0);
+  assert.equal(JSON.parse(env._m.get('auto:x'))[0].runs.length, 0);
 });

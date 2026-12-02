@@ -36,6 +36,9 @@ export const PER_TICK = 10;
 // An automation that fails this many runs in a row switches itself off (so a broken one stops
 // spending model calls every hour). Switching it on again clears the streak.
 export const FAILS_TO_PAUSE = 3;
+// A run marked as in progress blocks the cron and "Run now" from starting it again. The mark expires
+// after this long, so a run lost to a crashed Worker can't block the automation for good.
+export const RUNNING_STALE = 15 * 60e3;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -109,6 +112,20 @@ async function execute(env, a) {
   return a;
 }
 
+const runningNow = (a, at) => Boolean(a?.running) && at - a.running < RUNNING_STALE;
+
+// Marks an automation as running, on a fresh read, only if it is still enabled, due and not already
+// running. Returns the fresh record, or null when it should not run (deleted, switched off, run
+// meanwhile by "Run now", or another tick got there first).
+async function markRunning(env, owner, id, at) {
+  const list = await load(env, owner);
+  const cur = list.find((x) => x?.id === id);
+  if (!cur || !cur.enabled || cur.next > at || runningNow(cur, at)) return null;
+  cur.running = at;
+  await save(env, owner, list);
+  return cur;
+}
+
 // Cron entry: runs due automations, at most PER_TICK per tick to bound cost. Owners are visited
 // round-robin from a saved cursor, so when more are due than fit in one tick the ones left over
 // go first next tick instead of the same owners always winning. One owner's broken record never
@@ -127,11 +144,13 @@ export async function runDue(env, { now = Date.now } = {}) {
     try {
       const list = await load(env, owner);
       for (const a of list) {
-        if (!a?.enabled || a.next > now()) continue;
+        if (!a?.enabled || a.next > now() || runningNow(a, now())) continue;
         if (budget <= 0) { resumeAt = owner; break; }
+        const cur = await markRunning(env, owner, a.id, now());
+        if (!cur) continue;
         budget--;
-        await execute(env, a);
-        await storeResult(env, owner, a);
+        await execute(env, cur);
+        await storeResult(env, owner, cur);
       }
     } catch (e) {
       console.error('automations: owner skipped', e?.message || e);
@@ -314,6 +333,7 @@ export async function handle(request, env) {
   if (request.method === 'POST' && action === 'run') {
     // The cooldown counts from when a run started, recorded before the model call, so parallel
     // "Run now" requests can't all slip through while the first one is still working.
+    if (runningNow(a, Date.now())) return out({ error: 'This automation is already running.' }, 429);
     const started = Math.max(a.lastRun || 0, a.running || 0);
     const wait = started + RUN_NOW_COOLDOWN - Date.now();
     if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });

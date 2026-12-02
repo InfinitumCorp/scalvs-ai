@@ -204,3 +204,14 @@ Checks: `npm test` 253/253, `npm run check` OK (61 files), `npm run build` OK.
 No UI change: the Automations screen shows an automation as off (the reason is in the API response only, for a
 future UI to show). Not started: per-person browser computer with human takeover, shell workspace, CEL-style
 policy language, Slack/Teams channels (each larger than one overnight increment).
+
+### Overnight build round 10 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| An automation run in progress can't be started again. The cron marks it as running (on a fresh read, only if it is still enabled and due) before the model call; "Run now" refuses with 429 "already running" while a run is marked; the cron skips marked ones. A mark expires after 15 min so a run lost to a crashed Worker can't block the automation for good. Before, a cron tick and a "Run now" that came more than 60 s apart could run the same automation twice at once | `api/automations.js` | `tests/automations.test.js` (2 new tests; the delete-during-cron test now counts the extra read) |
+
+Checks: `npm test` 255/255, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
