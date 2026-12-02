@@ -180,6 +180,13 @@ test('agent tool calls land in the audit trail, without arguments or output', as
     assert.equal(rows.length, trail.filter((e) => e.via === via).length);
   }
   assert.deepEqual(await filtered('?via=no-such-origin'), []);
+  // Filter by run: each agent run has its own id; calls from one run are grouped under it.
+  assert.ok(trail.every((e) => typeof e.runId === 'string' && e.runId.length > 0));
+  const runOf = trail[0].runId;
+  const oneRun = await filtered(`?run=${encodeURIComponent(runOf)}`);
+  assert.ok(oneRun.length >= 1 && oneRun.every((e) => e.runId === runOf));
+  assert.equal(oneRun.length, trail.filter((e) => e.runId === runOf).length);
+  assert.deepEqual(await filtered('?run=no-such-run'), []);
   assert.equal((await filtered('?limit=1')).length, 1);
   assert.equal((await filtered('?limit=0')).length, trail.length);
   assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
