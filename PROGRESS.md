@@ -20,6 +20,17 @@ privacy test); `npm run check` and `npm run build` OK.
 | Automations: Run now cooldown (429 + Retry-After for 60 s), round-robin cron across owners, one broken owner can't stop the cron, owners with no automations leave the index | `api/automations.js` | `tests/automations.test.js` (new) |
 | OpenBot-style `/skills` in the composer: `/summarize`, `/brief`, `/email`, `/reply`, `/plan`, `/research`, `/swot`, `/review`, `/translate`, `/post`; `/skills` lists them. Server looks instructions up by id | `src/skills.js`, `api/run.js`, `src/views/command.js` | `tests/skills.test.js` |
 | Tool loop: colliding connector/plug-in tool names get `_2`, `_3`... so the provider accepts the request | `api/run.js` | `tests/api.test.js` |
+| Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
+| iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
+
+Browser smoke test (dev server, demo mode): `/skills`, unknown `/name`, empty `/swot`,
+`/summarize ...` (runs Atlas with the skill), and `@search ...` (fails cleanly with "Search needs a
+model" when none is configured) all behave as intended; no layout change.
+
+Amplitude audit: web (Browser SDK, page views + sessions only, IP off, remote config and
+diagnostics off, skipped inside the native apps), Android (analytics-android 1.37.1, sessions,
+lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amplitude-Swift
+1.20.0) match the standing rule.
 
 ### Branches reviewed
 
@@ -41,6 +52,14 @@ privacy test); `npm run check` and `npm run build` OK.
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
 language and audit trail, Slack/Teams channels.
+
+### Open items (need William or another repo)
+
+- Russia without VPN: the web account bar always uses `id.cumuluscloud.app`. Pointing the
+  Russia mirror at `ru.id.cumuluscloud.app` needs to know which `iss` that mirror's tokens carry
+  (the server verifier accepts one issuer, `CID_ISSUER`); not changed without that.
+- iOS `AmplitudeBoot.swift` has no explicit lat/lng switch; the SDK does not collect location
+  unless the app asks for it, and this app does not.
 
 ### Checks
 
