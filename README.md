@@ -85,6 +85,7 @@ Signed in with Cumulus ID, a person's agents, teams and Context Vault follow the
 
 - `GET /api/sync` and `POST /api/sync {doc, baseRev}` need the Cumulus ID access token (verified like `/api/openclaw`). Records live in the `CONNECT` KV namespace under a hash of the cid, sealed with AES-GCM (`CONNECT_SECRET`); 256 KB cap; only known fields are kept (`src/sync-doc.js`).
 - Each save names the revision it built on. If another device saved first the server answers 409 with its copy, and the device merges by item id against the copy both last agreed on: one-sided edits, adds and deletes all survive; an item edited on both sides takes the server's version. On a device's first sign-in, untouched starter agents and memories are not added a second time.
+- Automations follow the account too: signed in, `/api/automations` keys them to the Cumulus ID instead of the browser cookie, and the first signed-in request moves that browser's automations over.
 - Devices save 1.5 s after a change, when the tab is hidden or closed, and pull on sign-in and when the tab comes back (at most every 30 s).
 
 ## Validation

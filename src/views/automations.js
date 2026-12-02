@@ -11,7 +11,10 @@ let open = null;     // automation id whose results are expanded
 let rerenderRef = () => {};
 
 async function api(path = '', opts = {}) {
-  const res = await fetch(`api/automations${path}`, { headers: { 'content-type': 'application/json' }, ...opts });
+  // Signed in, automations belong to the Cumulus ID (every device); otherwise to this browser.
+  const token = window.CumulusID?.token?.();
+  const headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  const res = await fetch(`api/automations${path}`, { headers, ...opts });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;

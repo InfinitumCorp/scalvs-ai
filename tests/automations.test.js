@@ -138,3 +138,31 @@ test('the cron cursor is an owner id, so it survives index changes', async () =>
   assert.equal(await auto.runDue(env), 1);
   assert.equal(env._m.get('auto:cursor'), 'y', 'a full lap ends where it started');
 });
+
+test('signed in, automations follow the Cumulus ID across browsers; the cookie list moves over once', async () => {
+  const env = makeEnv();
+  auto.useCidVerifier(async (t) => (t === 'good-w' ? 'cid_w' : t === 'good-x' ? 'cid_x' : null));
+  const withToken = (path, token, opts = {}) => auto.handle(new Request(ORIGIN + path, {
+    method: opts.method || 'GET',
+    headers: { authorization: `Bearer ${token}`, ...(opts.cookie ? { cookie: `scalvs_sid=${opts.cookie}` } : {}), ...(opts.body ? { 'content-type': 'application/json' } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  }), env).then(async (res) => ({ res, data: await res.json() }));
+
+  // Made on the laptop before signing in.
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('L'), body: { task: 'Laptop task', every: 'day' } });
+  // Signing in on the laptop moves it to the account...
+  const laptop = await withToken('/api/automations', 'good-w', { cookie: sid('L') });
+  assert.deepEqual(laptop.data.automations.map((a) => a.task), ['Laptop task']);
+  assert.equal((await call(env, '/api/automations', { cookie: sid('L') })).data.automations.length, 0);
+  // ...and the phone (another cookie) sees it and can add to it.
+  const added = await withToken('/api/automations', 'good-w', { method: 'POST', cookie: sid('P'), body: { task: 'Phone task', every: 'hour' } });
+  assert.equal(added.res.status, 201);
+  assert.equal((await withToken('/api/automations', 'good-w', { cookie: sid('L') })).data.automations.length, 2);
+  // Other accounts see nothing; a bad token is refused rather than shown the cookie list.
+  assert.equal((await withToken('/api/automations', 'good-x', { cookie: sid('Q') })).data.automations.length, 0);
+  assert.equal((await withToken('/api/automations', 'expired', { cookie: sid('L') })).res.status, 401);
+  // The account's list is in the cron index.
+  const idx = JSON.parse(env._m.get('auto:index'));
+  assert.ok(idx.length >= 1);
+  auto.useCidVerifier(null);
+});

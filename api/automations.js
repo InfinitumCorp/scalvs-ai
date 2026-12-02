@@ -9,10 +9,15 @@
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   DELETE /api/automations/:id          -> { ok }
+//
+// Owner: with a Cumulus ID access token (Authorization: Bearer), the person's cid, so their
+// automations follow them to every device; the first signed-in request moves this browser's
+// cookie-owned automations over. Without one, the browser's HttpOnly session cookie.
 
 import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
 import { skillById } from '../src/skills.js';
+import { createCidVerifier } from './scalvs-agent.js';
 
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
 const MAX_PER_OWNER = 20;
@@ -136,6 +141,26 @@ function clean(body) {
   };
 }
 
+let verifier = null;
+/** Tests swap the Cumulus ID check; production verifies against the issuer (CID_ISSUER). */
+export function useCidVerifier(fn) { verifier = fn; }
+const cidVerifier = (env) => (verifier ??= createCidVerifier({ issuer: env?.CID_ISSUER || (typeof process !== 'undefined' ? process.env?.CID_ISSUER : undefined) || undefined }));
+
+// The signed-in person's list, with this browser's cookie-owned automations moved in once.
+async function cidOwner(env, cid, cookieOwner) {
+  const owner = await sha256(`auto:cid:${cid}`);
+  const list = await load(env, owner);
+  const legacy = await load(env, cookieOwner);
+  if (legacy.length) {
+    const have = new Set(list.map((a) => a?.id));
+    for (const a of legacy) if (a && !have.has(a.id) && list.length < MAX_PER_OWNER) list.push(a);
+    await save(env, owner, list);
+    await save(env, cookieOwner, []);
+    await addToIndex(env, owner);
+  }
+  return { owner, list };
+}
+
 export async function handle(request, env) {
   const url = new URL(request.url);
   if (request.method !== 'GET') {
@@ -145,8 +170,17 @@ export async function handle(request, env) {
   let sid = readSession(request);
   const setCookie = {};
   if (!sid) { sid = randomId(32); setCookie['set-cookie'] = sessionCookie(sid, request); }
-  const owner = await sha256(`auto:${sid}`);
-  const list = await load(env, owner);
+  const cookieOwner = await sha256(`auto:${sid}`);
+  const auth = request.headers.get('authorization') || '';
+  let owner = cookieOwner;
+  let list;
+  if (/^Bearer\s+\S/i.test(auth)) {
+    const cid = await cidVerifier(env)(auth.replace(/^Bearer\s+/i, '').trim()).catch(() => null);
+    if (!cid) return json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401, setCookie);
+    ({ owner, list } = await cidOwner(env, cid, cookieOwner));
+  } else {
+    list = await load(env, owner);
+  }
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
   const out = (body, status = 200) => json(body, status, setCookie);
 

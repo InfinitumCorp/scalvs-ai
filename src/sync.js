@@ -76,10 +76,13 @@ export function createSync({
   }
 
   async function request(t, method, body) {
+    const text = body ? JSON.stringify(body) : undefined;
     const res = await fetchFn(endpoint, {
       method,
       headers: { authorization: `Bearer ${t}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      body: text,
+      // A save started as the tab closes still reaches the server (browsers allow 64 KB with keepalive).
+      ...(text && text.length < 60_000 ? { keepalive: true } : {}),
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data };
