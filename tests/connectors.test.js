@@ -191,6 +191,13 @@ test('agent tool calls land in the audit trail, without arguments or output', as
   assert.ok(oneRun.length >= 1 && oneRun.every((e) => e.runId === runOf));
   assert.equal(oneRun.length, trail.filter((e) => e.runId === runOf).length);
   assert.deepEqual(await filtered('?run=no-such-run'), []);
+  // Since a time: keeps calls at or after it (epoch ms); a future time matches nothing; junk is ignored.
+  const oldest = trail[trail.length - 1].at;
+  assert.equal((await filtered(`?since=${oldest}`)).length, trail.length);
+  assert.ok((await filtered(`?since=${oldest + 1}`)).every((e) => e.at > oldest));
+  assert.deepEqual(await filtered(`?since=${Date.now() + 60e3}`), []);
+  assert.equal((await filtered('?since=yesterday')).length, trail.length);
+  assert.equal((await filtered('?since=')).length, trail.length);
   assert.equal((await filtered('?limit=1')).length, 1);
   assert.equal((await filtered('?limit=0')).length, trail.length);
   assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
