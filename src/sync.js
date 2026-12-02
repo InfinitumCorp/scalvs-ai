@@ -5,7 +5,7 @@
 // Each device remembers (in localStorage, for the last account) the server version and the copy it last
 // agreed with the server on, so edits made on two devices merge by item (src/sync-doc.js).
 
-import { sanitizeDoc, mergeDocs, fingerprint, COLLECTIONS, isSyncedRun } from './sync-doc.js';
+import { sanitizeDoc, mergeDocs, fingerprint, COLLECTIONS, SYNCED } from './sync-doc.js';
 
 const META_KEY = 'scalvs.sync.v1';
 const PUSH_DELAY_MS = 1500;
@@ -79,19 +79,24 @@ export function createSync({
     applying = true;
     try {
       update((st) => {
-        for (const k of COLLECTIONS) if (k !== 'runs') st[k] = clean[k];
-        // Runs: keep this device's running and private ones, and its own copy of a synced run when
-        // nothing changed (it may hold detail that isn't synced, like thinking or screenshots).
-        const local = Array.isArray(st.runs) ? st.runs : [];
-        const byId = new Map(local.map((r) => [r?.id, r]));
-        const synced = clean.runs.map((r) => {
-          const mine = byId.get(r.id);
-          return mine && fingerprint(sanitizeDoc({ runs: [mine] }).runs[0]) === fingerprint(r) ? mine : r;
-        });
-        // Older finished runs past the sync budget were never synced, so they stay too.
-        const inBudget = new Set(sanitizeDoc({ runs: local }).runs.map((r) => r.id));
-        const onlyHere = local.filter((r) => r && (!isSyncedRun(r) || !inBudget.has(r.id)) && !synced.some((x) => x.id === r.id));
-        st.runs = [...onlyHere, ...synced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        for (const k of COLLECTIONS) {
+          if (!SYNCED[k]) { st[k] = clean[k]; continue; }
+          // History (runs, forecasts): keep this device's running and private items, and its own copy
+          // of a synced item when nothing changed (it may hold detail that isn't synced, like screenshots).
+          const isSynced = SYNCED[k];
+          const local = Array.isArray(st[k]) ? st[k] : [];
+          const byId = new Map(local.map((r) => [r?.id, r]));
+          const one = (r) => sanitizeDoc({ [k]: [r] })[k][0];
+          const synced = clean[k].map((r) => {
+            const mine = byId.get(r.id);
+            return mine && fingerprint(one(mine)) === fingerprint(r) ? mine : r;
+          });
+          // Older finished items past the sync budget were never synced, so they stay too.
+          const inBudget = new Set(sanitizeDoc({ [k]: local })[k].map((r) => r.id));
+          const ids = new Set(synced.map((r) => r.id));
+          const onlyHere = local.filter((r) => r && (!isSynced(r) || !inBudget.has(r.id)) && !ids.has(r.id));
+          st[k] = [...onlyHere, ...synced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
       });
     } finally {
       applying = false;

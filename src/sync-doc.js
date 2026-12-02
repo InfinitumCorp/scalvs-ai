@@ -2,14 +2,18 @@
 // so both sides agree byte for byte on what a synced copy looks like. No DOM, no storage.
 //
 // Synced: agents, teams and the Context Vault, the things people set up, plus recent finished
-// runs (text only, newest first, within RUN_BYTES). Not synced: running or private runs, images
-// and attachments, forecasts, the simulated wallet, plan and billing (the plan comes from the
-// Cumulus ID entitlement).
+// runs (text only) and finished forecasts with their ReportAgent chat, newest first within a
+// byte budget each. Not synced: running or private runs, running forecasts, images and
+// attachments, the simulated wallet, plan and billing (the plan comes from the Cumulus ID
+// entitlement).
 
 export const MAX_BYTES = 256 * 1024;
 export const LIMITS = { agents: 500, teams: 100, vault: 500, runs: 25, steps: 12, output: 8000, text: 4000, short: 200, tools: 40, members: 20, products: 20 };
 export const RUN_BYTES = 96 * 1024;
-export const COLLECTIONS = ['agents', 'teams', 'vault', 'runs'];
+export const FORECAST_BYTES = 80 * 1024;
+const FORECASTS = 10;
+const FORECAST_MAX = 40 * 1024; // one forecast larger than this stays on its device
+export const COLLECTIONS = ['agents', 'teams', 'vault', 'runs', 'forecasts'];
 const FINISHED = new Set(['completed', 'failed', 'stopped', 'rejected']);
 const STEP_STATUS = new Set(['queued', 'running', 'done', 'failed', 'stopped', 'rejected', 'awaiting_approval']);
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -79,17 +83,35 @@ function run(r) {
   return out;
 }
 
-const SHAPE = { agents: agent, teams: team, vault: memory, runs: run };
+/** Finished forecasts only; a running one syncs once it finishes. */
+export const isSyncedForecast = (f) => Boolean(f && typeof f === 'object' && f.job && typeof f.job === 'object' && FINISHED.has(f.job.status));
 
-// Newest runs first, as many as fit in RUN_BYTES (the same cut on every device and the server).
-function budgetRuns(list) {
+// The CONJURE job is passed back to /api/forecast for the ReportAgent, so it is kept whole (as
+// plain JSON) rather than reshaped; oversized forecasts aren't synced.
+function forecast(f) {
+  if (!isSyncedForecast(f) || !ID.test(f.id)) return null;
+  let job;
+  try { job = JSON.parse(JSON.stringify(f.job)); } catch { return null; }
+  if (!job || typeof job !== 'object' || Array.isArray(job)) return null;
+  const chat = (Array.isArray(f.chat) ? f.chat : []).slice(-40)
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+    .map((m) => ({ role: m.role, content: m.content.slice(0, LIMITS.output) }));
+  const out = { id: f.id, createdAt: time(f.createdAt), mode: f.mode === 'live' ? 'live' : 'demo', job, chat };
+  return JSON.stringify(out).length <= FORECAST_MAX ? out : null;
+}
+
+const SHAPE = { agents: agent, teams: team, vault: memory, runs: run, forecasts: forecast };
+const HISTORY = { runs: { max: LIMITS.runs, bytes: RUN_BYTES }, forecasts: { max: FORECASTS, bytes: FORECAST_BYTES } };
+
+// Newest first, as many as fit the collection's budget (the same cut on every device and the server).
+function budget(list, { max, bytes: limit }) {
   const sorted = [...list].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
   const kept = [];
   let bytes = 0;
   for (const r of sorted) {
-    if (kept.length >= LIMITS.runs) break;
+    if (kept.length >= max) break;
     bytes += JSON.stringify(r).length;
-    if (bytes > RUN_BYTES) break;
+    if (bytes > limit) break;
     kept.push(r);
   }
   return kept;
@@ -106,11 +128,14 @@ export function sanitizeDoc(doc) {
   const out = {};
   for (const k of COLLECTIONS) {
     const list = Array.isArray(d[k]) ? d[k] : [];
-    // Runs are filtered (running, private) before the count limit, so active ones don't take slots.
-    out[k] = k === 'runs' ? budgetRuns(uniqueById(list.map(run))) : uniqueById(list.slice(0, LIMITS[k]).map(SHAPE[k]));
+    // History is filtered (running, private) before the count limit, so active items don't take slots.
+    out[k] = HISTORY[k] ? budget(uniqueById(list.map(SHAPE[k])), HISTORY[k]) : uniqueById(list.slice(0, LIMITS[k]).map(SHAPE[k]));
   }
   return out;
 }
+
+/** History collections and what decides whether an item of theirs is synced. */
+export const SYNCED = { runs: isSyncedRun, forecasts: isSyncedForecast };
 
 /** A stable string for comparing two docs (or two items). */
 export const fingerprint = (value) => JSON.stringify(value ?? null);

@@ -81,7 +81,7 @@ Each OAuth app's redirect URI is `https://scalvs.app/api/oauth/callback`. Apps w
 
 ## Sync across devices (`/api/sync`)
 
-Signed in with Cumulus ID, a person's agents, teams, Context Vault and recent run history follow them to every browser, desktop and phone app where they sign in. Run history is the newest finished runs (up to 25, within 96 KB, text only); running and private runs, images, attachments and screenshots stay on the device, as do forecasts, the simulated wallet, plan and billing (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
+Signed in with Cumulus ID, a person's agents, teams, Context Vault, recent run history and finished forecasts follow them to every browser, desktop and phone app where they sign in. Run history is the newest finished runs (up to 25, within 96 KB, text only); finished forecasts sync with their ReportAgent chat (up to 10, within 80 KB). Running and private runs, running forecasts, images, attachments and screenshots stay on the device, as do the simulated wallet, plan and billing (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
 
 - `GET /api/sync` and `POST /api/sync {doc, base}` need the Cumulus ID access token (verified like `/api/openclaw`). Records are keyed by a hash of the cid and sealed with AES-GCM (`CONNECT_SECRET`); a copy that can't be opened after a secret change counts as none and is uploaded again; 256 KB cap; only known fields are kept (`src/sync-doc.js`).
 - Each save names the version it built on (a random id per save; the record also carries an epoch that survives saves). If another device saved first the server answers 409 with its copy, and the device merges by item id against the copy both last agreed on, if it is from the same epoch: one-sided edits, adds and deletes all survive; an item edited on both sides takes the server's version. A lost server copy is uploaded again from the device, never treated as "everything deleted".
@@ -197,7 +197,6 @@ dev-server.mjs        zero-dependency local server
 
 ## Next steps
 
-- Sync forecast history across devices (agents, teams, the vault, run history and automations already follow the Cumulus ID)
 - Files as a live agent tool (Cumulus://Cloud); web search and connected apps are already live tools, with write tools off until allowed
 
 © 2026 Infinitum Corporation

@@ -314,3 +314,24 @@ test('run history keeps the newest runs within its byte budget, the same cut eve
   assert.deepEqual(sanitizeDoc({ runs: [...runs].reverse() }).runs.map((r) => r.id), kept.map((r) => r.id));
   assert.equal(sanitizeDoc({ runs: Array.from({ length: 30 }, (_, i) => runOf(`s${i}`, i + 1)) }).runs.length, 25);
 });
+
+test('forecast history: finished forecasts and their ReportAgent chat follow the account; running ones stay', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const fc = (id, createdAt, status, extra = {}) => ({ id, createdAt, mode: 'live', job: { v: 1, status, question: `Q ${id}`, report: `Report ${id}`, ids: { sim: 's1' }, engine: 'conjure-local' }, chat: [], ...extra });
+  const laptop = device(handler, env, 'cid_w', []);
+  laptop.edit((st) => {
+    st.forecasts = [
+      fc('f_run', 30, 'running'),
+      fc('f2', 20, 'completed', { chat: [{ role: 'user', content: 'Why?' }, { role: 'assistant', content: 'Because.' }], asking: false }),
+      fc('f_big', 15, 'completed', { job: { status: 'completed', report: 'x'.repeat(50 * 1024) } }),
+    ];
+  });
+  await laptop.s.pull();
+  const phone = device(handler, env, 'cid_w', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.forecasts.map((f) => f.id), ['f2']);
+  assert.deepEqual(phone.state.forecasts[0].job.ids, { sim: 's1' }); // job kept whole for the ReportAgent
+  assert.equal(phone.state.forecasts[0].chat[1].content, 'Because.');
+  assert.deepEqual(laptop.state.forecasts.map((f) => f.id), ['f_run', 'f2', 'f_big']);
+});
