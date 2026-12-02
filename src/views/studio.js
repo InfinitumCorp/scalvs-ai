@@ -1,6 +1,7 @@
 import { getState, update, uid, plan } from '../store.js';
 import { TEMPLATES, ALL_TOOLS } from '../data.js';
 import { esc, toast } from '../ui.js';
+import { syncAgentSchedule } from '../agent-schedule.js';
 
 let draft = null;       // agent being created/edited
 let teamDraft = null;   // { name, agentIds: [] }
@@ -156,6 +157,7 @@ export function bind(root, rerender) {
       if (a && confirm(`Delete ${a.name}? Teams using it will skip it.`)) {
         update((st) => { st.agents = st.agents.filter((x) => x.id !== id); });
         toast(`${a.name} deleted`);
+        syncAgentSchedule(a, null).catch((err) => toast(err.message));
       }
     } else if (action === 'team-new') {
       teamDraft = { name: '', agentIds: [] }; rerender();
@@ -187,12 +189,21 @@ export function bind(root, rerender) {
         schedule: fd.get('schedule'),
       };
       const isNew = !data.id;
+      // Recheck the plan limit on save: the draft may predate a plan change or another tab's agent.
+      if (isNew) {
+        const p = plan();
+        if (getState().agents.length >= p.agents) { toast(`The ${p.label} plan allows ${p.agents} agents. Change plan to add more.`); return; }
+      }
       draft = null;
+      const before = isNew ? null : getState().agents.find((a) => a.id === data.id) || null;
+      const saved = isNew ? { ...data, id: uid('agt'), createdAt: Date.now() } : data;
       update((st) => {
-        if (isNew) st.agents.push({ ...data, id: uid('agt'), createdAt: Date.now() });
+        if (isNew) st.agents.push(saved);
         else st.agents = st.agents.map((a) => (a.id === data.id ? data : a));
       });
       toast(isNew ? `${data.name} is ready` : 'Changes saved');
+      // Hourly, daily and weekly agents run on the server's automations cron.
+      syncAgentSchedule(before, saved).catch((err) => toast(err.message));
     } else if (form.id === 'team-form') {
       if (teamDraft.agentIds.length < 2) { toast('Pick at least two agents'); return; }
       const name = fd.get('name').trim();

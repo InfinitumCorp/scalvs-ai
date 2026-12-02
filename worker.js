@@ -10,6 +10,10 @@ import * as automations from './api/automations.js';
 import { imagine, share } from './api/grok.js';
 import * as scalvsAgent from './api/scalvs-agent.js';
 import * as search from './api/search.js';
+import * as sync from './api/sync.js';
+
+// Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
+export { SyncRecord } from './api/_sync-store.js';
 import { budgetedAI, FreeAllowanceUsed } from './api/_ai-budget.js';
 import { langfuseFromEnv, tracedAI } from './api/_ai-langfuse.mjs';
 import { withX402 } from './api/_x402.js';
@@ -25,7 +29,30 @@ const withBudget = (env, ctx) => {
   return tracer ? { ...out, AI: tracedAI(out.AI, tracer, { waitUntil: ctx?.waitUntil?.bind(ctx) }) } : out;
 };
 
-const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search };
+const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync };
+// Constant-time string comparison (the mirror key is a secret).
+function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Who a POST is rate-limited as. Requests through the Russia mirror (mirror/cloudrun) all come from
+ * the mirror's address; when the mirror proves itself with the MIRROR_KEY secret, its
+ * x-scalvs-client-ip header names the real visitor instead. Without MIRROR_KEY set nothing changes.
+ */
+export function rateLimitKey(request, env) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const claimed = request.headers.get('x-scalvs-client-ip');
+  if (claimed && sameSecret(request.headers.get('x-scalvs-mirror-key'), env?.MIRROR_KEY)) {
+    const visitor = claimed.trim().slice(0, 64);
+    if (/^[0-9a-fA-F:.]+$/.test(visitor)) return `mirror:${visitor}`;
+  }
+  return ip;
+}
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -37,6 +64,7 @@ export default {
     const { pathname } = new URL(request.url);
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
     const isAutomations = pathname.startsWith('/api/automations');
+    const isSync = pathname.replace(/\/$/, '') === '/api/sync';
     const api = isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
@@ -45,8 +73,7 @@ export default {
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
     // Model calls cost money and the API is public: cap POSTs per client IP.
     if (request.method === 'POST' && env.API_LIMIT) {
-      const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-      const { success } = await env.API_LIMIT.limit({ key: ip });
+      const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });
       if (!success) {
         return new Response(JSON.stringify({ error: 'Too many requests. Wait a minute and retry.' }), {
           status: 429, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json', 'retry-after': '60' },
@@ -65,8 +92,8 @@ export default {
     };
     // x402: AI agents and scripts pay per request (default $0.001 USDC on Base); people on
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
-    // OAuth and automations are cookie-bound site features and are never gated.
-    const response = isConnectors || isAutomations ? await call() : await withX402(request, env, call);
+    // OAuth, automations and sync are signed-in site features and are never gated.
+    const response = isConnectors || isAutomations || isSync ? await call() : await withX402(request, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
     // redirects (OAuth) keep their Location; Response.redirect headers are immutable, so copy

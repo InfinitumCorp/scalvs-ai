@@ -166,9 +166,10 @@ export async function createAutomation(run) {
   if (!['hour', 'day', 'week'].includes(when)) { toast('Type hour, day or week'); return; }
   const agent = getState().agents.find((a) => a.id === run.steps[0]?.agentId) || {};
   try {
+    const token = window.CumulusID?.token?.();
     const res = await fetch('api/automations', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: run.task.slice(0, 80), task: run.task, every: when, hour: new Date().getUTCHours(), mode: run.kind === 'imagine' ? 'auto' : run.kind || 'auto', agent: { name: agent.name, role: agent.role, instructions: agent.instructions } }),
+      method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ name: run.task.slice(0, 80), task: run.task, every: when, hour: new Date().getUTCHours(), mode: run.kind === 'imagine' ? 'auto' : run.kind || 'auto', ...(run.skill ? { skill: run.skill } : {}), agent: { name: agent.name, role: agent.role, instructions: agent.instructions } }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not create the automation');

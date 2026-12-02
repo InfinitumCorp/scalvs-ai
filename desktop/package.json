@@ -23,7 +23,7 @@
     "productName": "SCALVS.ai",
     "copyright": "© Infinitum Corporation",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "offline.html", "build/icon.png"],
+    "files": ["main.js", "hosts.js", "preload.js", "offline.html", "build/icon.png"],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png", "signAndEditExecutable": false, "artifactName": "SCALVS.ai-Setup-${version}.${ext}" },
     "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "SCALVS.ai" },
     "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "icon": "build/icon.png", "category": "public.app-category.productivity", "artifactName": "SCALVS.ai-${version}-mac.${ext}" },

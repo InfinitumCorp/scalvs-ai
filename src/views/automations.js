@@ -11,7 +11,10 @@ let open = null;     // automation id whose results are expanded
 let rerenderRef = () => {};
 
 async function api(path = '', opts = {}) {
-  const res = await fetch(`api/automations${path}`, { headers: { 'content-type': 'application/json' }, ...opts });
+  // Signed in, automations belong to the Cumulus ID (every device); otherwise to this browser.
+  const token = window.CumulusID?.token?.();
+  const headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  const res = await fetch(`api/automations${path}`, { headers, ...opts });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
@@ -47,7 +50,7 @@ function card(a) {
       <div class="auto-run ${r.ok ? '' : 'failed'}">
         <p class="small muted">${when(r.at)}${r.ok ? '' : ' · failed'}</p>
         ${r.ok ? `<div class="prose">${md(r.output)}</div>` : `<p class="error small">${esc(r.error)}</p>`}
-        ${(r.shots || []).map((s) => `<img class="shot" src="${s.image}" alt="Browser: ${esc(s.title || s.url)}" loading="lazy">`).join('')}
+        ${(r.shots || []).map((s) => `<img class="shot" src="${esc(s.image)}" alt="Browser: ${esc(s.title || s.url)}" loading="lazy">`).join('')}
       </div>`).join('') || '<p class="small muted">No results yet. Use Run now to try it.</p>'}</div>` : ''}
   </article>`;
 }

@@ -150,6 +150,42 @@ test('agent runs call connected tools (Workers AI function calling)', async () =
   assert.match(body.output, /The Q3 plan note exists/);
 });
 
+test('agent tool calls land in the audit trail, without arguments or output', async () => {
+  const { audit: trail } = await (await call('/api/connectors/audit')).json();
+  const last = trail[0];
+  assert.equal(last.tool, 'search_notes');
+  assert.equal(last.connector, 'Mock Notes');
+  assert.equal(last.write, false);
+  assert.equal(last.ok, true);
+  assert.equal(last.via, 'run');
+  assert.ok(Number.isFinite(last.at));
+  assert.doesNotMatch(JSON.stringify(trail), /Q3 plan/);
+  const { audit } = await import('../api/connectors.js');
+  const rec = {};
+  for (let i = 0; i < 250; i++) audit(rec, { tool: `t${i}` });
+  assert.equal(rec.audit.length, 200);
+  assert.equal(rec.audit[0].tool, 't249');
+  assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
+  assert.deepEqual((await (await call('/api/connectors/audit')).json()).audit, []);
+});
+
+test('a run saves only its own changes: permission changes and a cleared audit made meanwhile stay', async () => {
+  const { connections } = await (await call('/api/connectors')).json();
+  const id = Object.keys(connections).find((k) => connections[k].tools?.some((t) => t.name === 'search_notes'));
+  assert.ok(id);
+  const started = await agentTools(req('/api/run'), {});
+  const tool = started.tools.find((t) => t.label.endsWith('search_notes'));
+  await tool.run({ q: 'during' });
+  // While the run is still going, the person turns the tool off and clears the audit trail.
+  await call(`/api/connectors/${id}/tools/search_notes`, { method: 'POST', body: { enabled: false } });
+  await tool.run({ q: 'again' });
+  await started.save();
+  assert.equal((await agentTools(req('/api/run'), {})).tools.some((t) => t.label.endsWith('search_notes')), false);
+  const { audit: trail } = await (await call('/api/connectors/audit')).json();
+  assert.equal(trail.filter((e) => e.tool === 'search_notes').length >= 2, true);
+  await call(`/api/connectors/${id}/tools/search_notes`, { method: 'POST', body: { enabled: true } });
+});
+
 test('open servers connect without sign-in; others fall back to a token', async () => {
   const open = (await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Open', url: `${base}/open-mcp` } })).json()).custom;
   const r = await (await call(`/api/connectors/${open.id}/connect`, { method: 'POST', body: {} })).json();
@@ -198,4 +234,44 @@ test('connector URLs must be public https', () => {
   }
   assert.equal(checkUrl('https://mcp.notion.com/mcp', {}).hostname, 'mcp.notion.com');
   process.env.SCALVS_ALLOW_LOCAL = '1';
+});
+
+test("signed in, connected apps belong to the Cumulus ID; a browser's signed-out connections are never moved in", async () => {
+  const { useCidVerifier } = await import('../api/_owner.js');
+  useCidVerifier(async (t) => (t === 'tok-w' ? 'cid_w' : null));
+  const bearer = (token, extra = {}) => ({ headers: { authorization: `Bearer ${token}`, ...extra } });
+  const browser = Object.keys((await (await call('/api/connectors')).json()).connections);
+  assert.ok(browser.length > 0);
+
+  // Signing in on this browser shows the account's (empty) record; the browser's tokens stay put.
+  assert.deepEqual((await (await call('/api/connectors', bearer('tok-w'))).json()).connections, {});
+  assert.deepEqual(Object.keys((await (await call('/api/connectors')).json()).connections), browser);
+
+  // Connected while signed in: there on another device, and in runs there.
+  const { custom } = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Acct Notes', url: `${base}/open-mcp` }, ...bearer('tok-w', { origin: APP, 'content-type': 'application/json' }) })).json();
+  const done = await call(`/api/connectors/${custom.id}/connect`, { method: 'POST', body: {}, ...bearer('tok-w', { origin: APP, 'content-type': 'application/json' }) });
+  assert.equal(done.status, 200);
+  const other = await (await handle(new Request(`${APP}/api/connectors`, bearer('tok-w')), {})).json();
+  assert.deepEqual(Object.keys(other.connections), [custom.id]);
+  const { tools } = await agentTools(new Request(`${APP}/api/run`, bearer('tok-w')), {});
+  assert.ok(tools.length > 0 && tools.every((t) => t.label.startsWith('Acct Notes')));
+
+  // An expired token is refused instead of being shown the browser's record.
+  assert.equal((await call('/api/connectors', bearer('expired'))).status, 401);
+  assert.equal((await agentTools(new Request(`${APP}/api/run`, bearer('expired')), {})).tools.length, 0);
+  useCidVerifier(null);
+});
+
+test('connector calls from a scheduled automation are audited as "automation"', async () => {
+  const { actFor } = await import('../api/_internal.js');
+  const { useCidVerifier } = await import('../api/_owner.js');
+  useCidVerifier(async (t) => (t === 'tok-w' ? 'cid_w' : null));
+  const internal = actFor(new Request(`${APP}/api/run`, { method: 'POST' }), 'cid:cid_w');
+  const { tools, save } = await agentTools(internal, {});
+  assert.ok(tools.length > 0);
+  await tools[0].run({ query: 'x' }).catch(() => {});
+  await save();
+  const audit = await (await handle(new Request(`${APP}/api/connectors/audit`, { headers: { authorization: 'Bearer tok-w' } }), {})).json();
+  assert.equal(audit.audit[0].via, 'automation');
+  useCidVerifier(null);
 });

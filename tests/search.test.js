@@ -184,3 +184,25 @@ test('/api/search: empty question is 400, no model is 503, GET reports the engin
   process.env.BRAVE_SEARCH_API_KEY = 'k';
   assert.equal((await (await GET(new Request('https://s.test/api/search'), {})).json()).engine, 'brave');
 });
+
+test('/api/search: a reader that goes away before writing means no model call', async () => {
+  process.env.OPEN_WEIGHTS_URL = 'http://model.test/v1';
+  let modelCalls = 0;
+  fakeWeb({ model: () => { modelCalls++; return new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }); } });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('wikipedia.org/w/api.php')) return Response.json({ query: { search: [] } });
+    if (url.includes('hn.algolia.com')) return Response.json({ hits: [{ title: 'Webb', url: 'https://a.test/webb' }] });
+    return real(input, init);
+  };
+  const ac = new AbortController();
+  const res = await POST(new Request('https://scalvs.test/api/search', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, signal: ac.signal,
+    body: JSON.stringify({ q: 'What galaxy did the James Webb telescope discover?' }),
+  }), {});
+  ac.abort();
+  await res.body.cancel();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(modelCalls, 0);
+});

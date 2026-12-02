@@ -9,13 +9,29 @@
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   DELETE /api/automations/:id          -> { ok }
+//   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
+//
+// Owner: with a Cumulus ID access token (Authorization: Bearer), the person's cid, so their
+// automations follow them to every device; the first signed-in request moves this browser's
+// cookie-owned automations over. Without one, the browser's HttpOnly session cookie.
 
 import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
+import { actFor } from './_internal.js';
+import { skillById } from '../src/skills.js';
+import { createCidVerifier } from './scalvs-agent.js';
 
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
+// Agent Studio schedules -> automation cadence, and the standing task a scheduled agent runs.
+const AGENT_EVERY = { hourly: 'hour', daily: 'day', weekly: 'week' };
+export const AGENT_TASK = 'Scheduled run. Carry out your standing instructions and report what is new or changed since your last run, briefly.';
 const MAX_PER_OWNER = 20;
 const INDEX = 'auto:index';
+const CURSOR = 'auto:cursor';
+// "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
+export const RUN_NOW_COOLDOWN = 60e3;
+// Due automations started per cron tick, across all owners (bounds cost per tick).
+export const PER_TICK = 10;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -45,12 +61,29 @@ async function addToIndex(env, owner) {
   if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
 }
 
+// Owners stay in the index after deleting everything (runDue skips empty lists): removing them
+// is a read-modify-write on a KV key whose reads can be stale for a minute, which could leave a
+// new automation out of the index for good.
+
+// Write a run's result into the owner's current list, re-read just now, so a delete or a pause
+// made while the model was working is kept (and a deleted automation does not come back).
+async function storeResult(env, owner, a) {
+  const list = await load(env, owner);
+  const cur = list.find((x) => x.id === a.id);
+  if (!cur) return null;
+  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next });
+  delete cur.running;
+  await save(env, owner, list);
+  return cur;
+}
+
 async function execute(env, a) {
-  const req = new Request('https://scalvs.internal/api/run', {
+  // An account's automation runs with that account's connected apps (and their permissions).
+  const req = actFor(new Request('https://scalvs.internal/api/run', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, stream: false }),
-  });
+    body: JSON.stringify({ agent: a.agent, task: a.task, mode: a.mode, personality: a.personality, ...(a.skill ? { skill: a.skill } : {}), stream: false }),
+  }), typeof a.cid === 'string' && a.cid ? `cid:${a.cid}` : null);
   let result;
   try {
     const res = await run.POST(req, env);
@@ -66,23 +99,36 @@ async function execute(env, a) {
   return a;
 }
 
-// Cron entry: runs every due automation (at most 10 per tick to bound cost).
-export async function runDue(env) {
+// Cron entry: runs due automations, at most PER_TICK per tick to bound cost. Owners are visited
+// round-robin from a saved cursor, so when more are due than fit in one tick the ones left over
+// go first next tick instead of the same owners always winning. One owner's broken record never
+// stops the others. Returns how many automations ran.
+export async function runDue(env, { now = Date.now } = {}) {
   const idx = (await getJson(env, INDEX)) || [];
-  let budget = 10;
-  for (const owner of idx) {
-    if (budget <= 0) break;
-    const list = await load(env, owner);
-    let changed = false;
-    for (const a of list) {
-      if (budget <= 0) break;
-      if (!a.enabled || a.next > Date.now()) continue;
-      budget--;
-      await execute(env, a);
-      changed = true;
+  if (!idx.length) return 0;
+  // The cursor is the owner to start with (an id, not a position, so it survives index changes).
+  const start = Math.max(0, idx.indexOf(await kv(env).get(CURSOR)));
+  let budget = PER_TICK;
+  let resumeAt = idx[start];
+  for (let i = 0; i < idx.length && budget > 0; i++) {
+    const at = (start + i) % idx.length;
+    const owner = idx[at];
+    resumeAt = idx[(at + 1) % idx.length];
+    try {
+      const list = await load(env, owner);
+      for (const a of list) {
+        if (!a?.enabled || a.next > now()) continue;
+        if (budget <= 0) { resumeAt = owner; break; }
+        budget--;
+        await execute(env, a);
+        await storeResult(env, owner, a);
+      }
+    } catch (e) {
+      console.error('automations: owner skipped', e?.message || e);
     }
-    if (changed) await save(env, owner, list);
   }
+  await kv(env).put(CURSOR, String(resumeAt));
+  return PER_TICK - budget;
 }
 
 function clean(body) {
@@ -94,9 +140,46 @@ function clean(body) {
     task: String(body?.task || '').trim().slice(0, 6000),
     mode: ['think', 'deepsearch', 'browse', 'auto'].includes(body?.mode) ? body.mode : 'auto',
     personality: typeof body?.personality === 'string' ? body.personality.slice(0, 20) : '',
-    agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: [] },
+    // A /skill from the run it was made from; only known skill ids are kept.
+    ...(skillById(body?.skill) ? { skill: skillById(body.skill).id } : {}),
+    agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: Array.isArray(agent.tools) && agent.tools.includes('Web search') ? ['Web search'] : [] },
     every, hour,
   };
+}
+
+let verifier = null;
+/** Tests swap the Cumulus ID check; production verifies against the issuer (CID_ISSUER). */
+export function useCidVerifier(fn) { verifier = fn; }
+const cidVerifier = (env) => (verifier ??= createCidVerifier({ issuer: env?.CID_ISSUER || (typeof process !== 'undefined' ? process.env?.CID_ISSUER : undefined) || undefined }));
+
+// The signed-in person's list, with this browser's cookie-owned automations moved in once.
+async function cidOwner(env, cid, cookieOwner) {
+  const owner = await sha256(`auto:cid:${cid}`);
+  const list = await load(env, owner);
+  const legacy = await load(env, cookieOwner);
+  // Once per browser: after the first move, later signed-out automations stay with the browser (on a
+  // shared computer they may be someone else's, and must not land in whoever signs in next).
+  const movedKey = `auto-moved:${cookieOwner}`;
+  if (legacy.length && !(await kv(env).get(movedKey))) {
+    await kv(env).put(movedKey, '1');
+    // Move what fits; anything over the account's limit stays with this browser, never dropped.
+    // A scheduled agent already in the account keeps the account's automation (no duplicates).
+    const have = new Set(list.map((a) => a?.id));
+    const agents = new Set(list.map((a) => a?.agentId).filter(Boolean));
+    const left = [];
+    for (const a of legacy) {
+      if (!a || have.has(a.id) || (a.agentId && agents.has(a.agentId))) continue;
+      // Moved in from a signed-out browser: may be someone else's on a shared computer, so it runs
+      // without the account's connected apps until the person switches it on again themselves.
+      if (list.length < MAX_PER_OWNER) { delete a.cid; a.fromBrowser = true; list.push(a); if (a.agentId) agents.add(a.agentId); } else left.push(a);
+    }
+    if (left.length < legacy.length) {
+      await save(env, owner, list);
+      await save(env, cookieOwner, left);
+      await addToIndex(env, owner);
+    }
+  }
+  return { owner, list };
 }
 
 export async function handle(request, env) {
@@ -108,12 +191,66 @@ export async function handle(request, env) {
   let sid = readSession(request);
   const setCookie = {};
   if (!sid) { sid = randomId(32); setCookie['set-cookie'] = sessionCookie(sid, request); }
-  const owner = await sha256(`auto:${sid}`);
-  const list = await load(env, owner);
+  const cookieOwner = await sha256(`auto:${sid}`);
+  const auth = request.headers.get('authorization') || '';
+  let owner = cookieOwner;
+  let list;
+  let cid = null;
+  if (/^Bearer\s+\S/i.test(auth)) {
+    cid = await cidVerifier(env)(auth.replace(/^Bearer\s+/i, '').trim()).catch(() => null);
+    if (!cid) return json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401, setCookie);
+    ({ owner, list } = await cidOwner(env, cid, cookieOwner));
+  } else {
+    list = await load(env, owner);
+  }
+  // Signed in: the account's automations remember its cid, so their scheduled runs can use the
+  // account's connected apps (never set from the request body; clean() drops unknown fields).
+  const tag = (l) => { if (cid) for (const x of l) if (x && !x.fromBrowser) x.cid = cid; return l; };
+  if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
-  const out = (body, status = 200) => json(body, status, setCookie);
+  // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
+  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, ...rest } = a; return rest; };
+  const out = (body, status = 200) => json({
+    ...body,
+    ...(Array.isArray(body.automations) ? { automations: body.automations.map(view) } : {}),
+    ...(body.automation ? { automation: view(body.automation) } : {}),
+  }, status, setCookie);
 
   if (request.method === 'GET') return out({ automations: list });
+
+  // An Agent Studio agent set to run hourly, daily or weekly: one automation per agent, kept in step
+  // with the agent (schedule 'none' removes it).
+  if (id === 'agent' && action) {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(action)) return out({ error: 'Unknown agent' }, 400);
+    const body = (await request.json().catch(() => null)) || {};
+    const every = AGENT_EVERY[body.schedule];
+    const at = list.findIndex((x) => x.agentId === action);
+    // Any older duplicates for this agent go; the first one is kept and updated.
+    const dupes = list.filter((x, i) => x.agentId === action && i !== at);
+    if (dupes.length) for (const d of dupes) list.splice(list.indexOf(d), 1);
+    if (!every) {
+      if (at >= 0) { list.splice(list.findIndex((x) => x.agentId === action), 1); }
+      if (at >= 0 || dupes.length) await save(env, owner, tag(list));
+      return out({ ok: true, automation: null });
+    }
+    const a = clean({ ...body, every, task: AGENT_TASK, name: `${String(body.agent?.name || 'Agent').slice(0, 60)} (scheduled)` });
+    const i = list.findIndex((x) => x.agentId === action);
+    if (i >= 0) {
+      const prev = list[i];
+      // Editing the agent keeps its run time; only a new cadence picks a new one.
+      const changed = prev.every !== a.every;
+      const hour = changed ? a.hour : prev.hour;
+      list[i] = { ...prev, ...a, hour, agentId: action, next: changed ? nextRun({ ...a, hour }) : prev.next };
+      if (cid) delete list[i].fromBrowser; // the person's own Studio agent
+    } else {
+      if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations. Remove one to schedule this agent.` }, 400);
+      list.unshift({ id: randomId(9), ...a, agentId: action, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] });
+    }
+    await save(env, owner, tag(list));
+    await addToIndex(env, owner);
+    return out({ automation: list.find((x) => x.agentId === action) });
+  }
 
   if (request.method === 'POST' && !id) {
     const body = await request.json().catch(() => null);
@@ -122,7 +259,7 @@ export async function handle(request, env) {
     if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
     const auto = { id: randomId(9), ...a, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] };
     list.unshift(auto);
-    await save(env, owner, list);
+    await save(env, owner, tag(list));
     await addToIndex(env, owner);
     return out({ automation: auto }, 201);
   }
@@ -131,18 +268,30 @@ export async function handle(request, env) {
   if (!a) return out({ error: 'Automation not found' }, 404);
 
   if (request.method === 'DELETE') {
-    await save(env, owner, list.filter((x) => x.id !== id));
+    await save(env, owner, tag(list.filter((x) => x.id !== id)));
     return out({ ok: true });
   }
   if (request.method === 'POST' && action === 'run') {
+    // The cooldown counts from when a run started, recorded before the model call, so parallel
+    // "Run now" requests can't all slip through while the first one is still working.
+    const started = Math.max(a.lastRun || 0, a.running || 0);
+    const wait = started + RUN_NOW_COOLDOWN - Date.now();
+    if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
+    a.running = Date.now();
+    await save(env, owner, tag(list));
     await execute(env, a);
-    await save(env, owner, list);
-    return out({ automation: a });
+    const stored = await storeResult(env, owner, a);
+    if (!stored) return out({ error: 'Automation not found' }, 404);
+    return out({ automation: stored });
   }
   if (request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    if (typeof body.enabled === 'boolean') { a.enabled = body.enabled; if (a.enabled) a.next = nextRun(a); }
-    await save(env, owner, list);
+    if (typeof body.enabled === 'boolean') {
+      a.enabled = body.enabled;
+      if (a.enabled) a.next = nextRun(a);
+      if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
+    }
+    await save(env, owner, tag(list));
     return out({ automation: a });
   }
   return out({ error: 'Method Not Allowed' }, 405);

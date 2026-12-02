@@ -36,7 +36,7 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) return;
         WebView web = getBridge().getWebView();
         if (web == null) return;
-        String banner = BuildConfig.ADMOB_BANNER_ID.replace("\\", "\\\\").replace("'", "\'");
+        String banner = BuildConfig.ADMOB_BANNER_ID.replace("\\", "\\\\").replace("'", "\\'");
         String js = "window.SCALVS_ADS_DEBUG=" + (BuildConfig.DEBUG ? "true" : "false")
             + ";window.SCALVS_ADS_ENABLED=" + (BuildConfig.ADS_ENABLED ? "true" : "false")
             + ";window.SCALVS_ADMOB_BANNER_ID='" + banner + "';"

@@ -40,7 +40,7 @@ export async function verifyCidAccessToken(token, { issuer, audience, getKeys, n
     return null;
   }
   if (header?.alg !== 'ES256' || String(header.typ || '').toLowerCase() !== 'at+jwt') return null;
-  const keys = await getKeys().catch(() => []);
+  const keys = await getKeys(typeof header.kid === 'string' ? header.kid : undefined).catch(() => []);
   const jwk = keys.find((k) => k && k.kty === 'EC' && k.crv === 'P-256' && (!header.kid || k.kid === header.kid) && (!k.use || k.use === 'sig'));
   if (!jwk) return null;
   let ok = false;
@@ -68,19 +68,45 @@ export async function verifyCidAccessToken(token, { issuer, audience, getKeys, n
  * session stops working at once, not at expiry) and names the same subject. The verified `sub`
  * is the person; answers are cached for a minute. Server to server, so Russia's blocks don't apply.
  */
-export function createCidVerifier({ issuer = DEFAULT_ISSUER, audience = CID_CLIENT_ID, fetch: fetchImpl, now = () => Date.now() } = {}) {
+export function createCidVerifier({ issuer = DEFAULT_ISSUER, ...opts } = {}) {
+  // CID_ISSUER may list several issuers (comma or space separated), e.g. the main realm and the
+  // Russian realm at ru-id.cumuluscloud.app. Each issuer keeps its own accounts, so ids from every
+  // issuer after the first are namespaced by its host ("ru-id.cumuluscloud.app:<sub>"): the same
+  // `sub` on two realms is never the same person here. The first issuer's ids are unchanged.
+  const issuers = [...new Set(String(issuer || DEFAULT_ISSUER).split(/[\s,]+/).filter(Boolean).map((i) => i.replace(/\/+$/, '')))];
+  if (issuers.length === 1) return createSingleIssuerVerifier({ issuer: issuers[0], ...opts });
+  const byIssuer = new Map(issuers.map((i, n) => {
+    const one = createSingleIssuerVerifier({ issuer: i, ...opts });
+    if (n === 0) return [i, one];
+    const host = new URL(i).host;
+    return [i, async (t) => { const sub = await one(t); return sub ? `${host}:${sub}` : null; }];
+  }));
+  return async function verify(token) {
+    let iss;
+    try { iss = b64urlJson(String(token).split('.')[1] || '').iss; } catch { return null; }
+    // The unverified iss only picks which issuer's keys to check against; that verifier checks iss again.
+    const one = typeof iss === 'string' ? byIssuer.get(iss.replace(/\/+$/, '')) : null;
+    return one ? one(token) : null;
+  };
+}
+
+function createSingleIssuerVerifier({ issuer = DEFAULT_ISSUER, audience = CID_CLIENT_ID, fetch: fetchImpl, now = () => Date.now() } = {}) {
   const base = String(issuer).replace(/\/+$/, '');
   const oidc = `${base}/protocol/openid-connect`;
   const cache = new Map();
   const doFetch = (...args) => (fetchImpl ?? globalThis.fetch)(...args);
   let jwks = null;
-  const getKeys = async () => {
-    if (jwks && jwks.until > now()) return jwks.keys;
+  // A token signed with a key not in the cache (the issuer's key changed, e.g. at the Cumulus://ID cut-over)
+  // refetches the JWKS at once instead of failing until the cache expires; at most every 30 s, so made-up key
+  // ids can't make this hammer the issuer.
+  const getKeys = async (kid) => {
+    const unknownKid = Boolean(kid && jwks && !jwks.keys.some((k) => k && k.kid === kid));
+    if (jwks && jwks.until > now() && !(unknownKid && now() - jwks.fetchedAt >= 30_000)) return jwks.keys;
     const res = await doFetch(`${oidc}/certs`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`JWKS HTTP ${res.status}`);
     const body = await res.json();
     const keys = Array.isArray(body?.keys) ? body.keys : [];
-    jwks = { keys, until: now() + JWKS_MS };
+    jwks = { keys, until: now() + JWKS_MS, fetchedAt: now() };
     return keys;
   };
   return async function verify(token) {

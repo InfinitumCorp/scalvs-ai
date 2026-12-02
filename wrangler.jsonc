@@ -23,7 +23,13 @@
   // or CONJURE_URL is set. WORKERS_AI_MODEL overrides the model.
   "ai": { "binding": "AI" },
   // The account-wide free Workers AI ledger, owned by the conjure-llm Worker.
-  "durable_objects": { "bindings": [{ "name": "AI_BUDGET", "class_name": "Budget", "script_name": "conjure-llm" }] },
+  "durable_objects": { "bindings": [
+    { "name": "AI_BUDGET", "class_name": "Budget", "script_name": "conjure-llm" },
+    // One object per Cumulus ID account: the atomic writer for /api/sync (api/_sync-store.js).
+    { "name": "SYNC_RECORD", "class_name": "SyncRecord" }
+  ] },
+  // SQLite-backed (available on the Workers Free plan).
+  "migrations": [{ "tag": "v1-sync-record", "new_sqlite_classes": ["SyncRecord"] }],
   "vars": {
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     // SCALVS Search asks VEIL Search (Infinitum's own engine, no key) first.

@@ -6,7 +6,7 @@ This is the first working prototype of the four-step flow from the [product page
 
 | Step | Screen | What works |
 |---|---|---|
-| 01 Create | **Agent Studio** | Six templates (Researcher, Writer, Coder, Sales rep, Operator, Support); name, role, instructions, tools, Context Vault, approval and schedule per agent; plan-based agent limits; multi-agent **teams** run in sequence (/CNDCTR/-style), each agent building on the previous output. |
+| 01 Create | **Agent Studio** | Six templates (Researcher, Writer, Coder, Sales rep, Operator, Support); name, role, instructions, tools, Context Vault, approval and schedule per agent (hourly, daily and weekly agents run on the server's automations cron and show up under Automations); plan-based agent limits; multi-agent **teams** run in sequence (/CNDCTR/-style), each agent building on the previous output. |
 | 02 Connect | **Connectors** | Real connectors over the open Model Context Protocol, like Claude's: Gmail, Google Calendar, Google Drive, Slack, GitHub, Microsoft 365 and a directory of remote MCP servers (Notion, Linear, Atlassian, Asana, monday.com, Intercom, Stripe, PayPal, Figma, Canva, Wix, Sentry, PostHog, Cloudflare, Vercel, Supabase, Neon, Hugging Face, DeepWiki, Context7, Cloudflare Docs), plus **custom connectors** by URL. Per-tool agent permissions, a tool tester, Infinitum products, and the **Nexus Context Vault**. |
 | 03 Run | **Command Center** | Chat-style composer to give an agent or team a task; agent output **streams in live**; **Stop** a running task; **human approval** gates; copy any agent's output; AI-credit meter per plan; schedules list. |
 | Predict | **Forecasts** | Swarm forecasts from **CONJURE™**, the Infinitum prediction model: paste seed material, ask a question, and persona agents simulate reactions on Twitter- and Reddit-style platforms before a ReportAgent writes the forecast. A starter question for every Infinitum product (pick it from the Product menu); **Forecast this** on any agent result; live stage progress; Stop; resumes after reload; chat with the ReportAgent. |
@@ -38,6 +38,10 @@ operator's responsibility; configuring an endpoint does not download weights.
 
 Provider failures and empty model responses fail the run with a retryable error; they are not replaced with a simulated successful result. A streamed answer counts only when the stream ends with an explicit completion event; provider stream errors, early disconnects and text-less streams fail the step. Approval applies only to the currently pending draft and cannot advance a team twice. **Stop** aborts the in-flight request, marks the run stopped and releases queued steps' credit reservations (the started step keeps its charge); a stopped run cannot be approved or completed afterwards. Runs left `running` by a page reload are stopped on the next load. The browser UI and its approvals are prototype controls, not a server-enforced authorization boundary for external tools.
 
+## Skills (`/` in the composer)
+
+Start a Command Center task with `/<skill>` to run the chosen agent or team with that skill's instructions, as OpenBot bots take `/skills`: `/summarize`, `/brief`, `/email`, `/reply`, `/plan`, `/research`, `/swot`, `/review`, `/translate`, `/post`. `/skills` (or `/help`) lists them. The browser sends only the skill id; `api/run.js` looks the instructions up in `src/skills.js`, so a request cannot pass arbitrary text off as a skill. Regenerate keeps the skill.
+
 ## Search (`#/search`)
 
 Perplexity-style answers from the live web. Ask a question, SCALVS searches, reads the top pages, and streams an answer that cites them as `[1]`, `[2]`, with source cards and follow-up questions. Threads are kept in the browser.
@@ -45,6 +49,8 @@ Perplexity-style answers from the live web. Ask a question, SCALVS searches, rea
 - **Quick** searches once and reads 6 pages. **Pro** has the model plan up to 3 more searches, reads 9 pages and follows the 3 most relevant links on them.
 - The crawler (`api/_crawl.js`) identifies itself as `SCALVS-Search`, obeys `robots.txt` (user agent `scalvs-search`), fetches public `https://` pages only, caps each page at 450 KB, and caches extracted pages for 6 hours. It picks the passages that best match the question (BM25) and drops pages that don't cover it.
 - Search provider, first one configured wins: Brave Search API, Google Programmable Search, or your own SearXNG. With none, it uses the keyless Wikipedia and Hacker News APIs.
+- In the Command Center composer, `@search <question>` runs the same search as a one-step run in the chat thread: the cited answer streams in, followed by its numbered sources. Stop works; it charges no AI credits and is never marked verified.
+- Agents given the **Web search** tool in Agent Studio (Researcher and Sales rep templates) call the same search as a real `web_search` tool during their runs, on Claude, Workers AI or OpenClaw; other Studio tools stay simulated.
 - `POST /api/search {q, depth, history}` streams `status`, `queries`, `sources`, `text`, `related`, `done` events. It needs a model (any engine above).
 
 ## Connectors
@@ -55,9 +61,12 @@ Perplexity-style answers from the live web. Ask a question, SCALVS searches, rea
 - **Built-in adapters** (`api/_native.js`): Gmail, Google Calendar, Google Drive, Microsoft 365 (Outlook, calendar, OneDrive) and Slack, which have no open MCP sign-in. They need the operator's OAuth app.
 - **Custom connectors:** anyone can add a remote MCP server by URL. Only public `https://` URLs are accepted (no private addresses).
 - **Permissions:** read-only tools are on for agents by default; tools that write (send, post, create) start off and are switched per tool on the Connect page. Agents are told tool output is data, not instructions.
-- **Storage:** tokens are sealed with AES-GCM (`CONNECT_SECRET`) in Workers KV (`CONNECT` binding), keyed by a hash of an HttpOnly session cookie. Tokens never reach the browser. There are no SCALVS.ai accounts yet, so the browser that holds the cookie owns its connections.
+- **Audit trail:** every connector tool call an agent makes is recorded with the visitor's sealed record (time, connector, tool, whether it can write, whether it worked, normal run or browse mode; never the arguments or output), newest 200 kept. `GET /api/connectors/audit` reads it, `DELETE` clears it.
+- **Storage:** tokens are sealed with AES-GCM (`CONNECT_SECRET`) in Workers KV (`CONNECT` binding), keyed by a hash of an HttpOnly session cookie. Tokens never reach the browser. Signed in with Cumulus ID, the record belongs to the account (requests carry its access token), so apps connected while signed in work on every device and in runs there. Signed out, the browser that holds the cookie owns its connections; they are never moved into an account automatically, because on a shared computer they may be someone else's tokens.
 
-Sign-in is Cumulus://ID only. `public/cumulus-bar.js` is a copy of the Cumulus://ID account bar (`https://id.cumuluscloud.app/id/bar.js`, client `scalvs`; it sits at the right of the top bar on every page and provides `window.CumulusID`, PKCE S256, "Create a Cumulus://ID" sends `prompt=create`); there is no local password, passcode or PIN. `/api/openclaw` verifies the button's access token against the issuer's JWKS (`https://id.cumuluscloud.app/realms/cumulus`, ES256, `typ: at+jwt`, `aud: scalvs`, `exp`), confirms the session at the issuer's `userinfo`, and keys the person by the token's `sub`. `CID_ISSUER` names a mirror issuer.
+Sign-in is Cumulus://ID only. `public/cumulus-bar.js` is a copy of the Cumulus://ID account bar (`https://id.cumuluscloud.app/id/bar.js`, client `scalvs`; it sits at the right of the top bar on every page and provides `window.CumulusID`, PKCE S256, "Create a Cumulus://ID" sends `prompt=create`); there is no local password, passcode or PIN. `/api/openclaw` verifies the button's access token against the issuer's JWKS (`https://id.cumuluscloud.app/realms/cumulus`, ES256, `typ: at+jwt`, `aud: scalvs`, `exp`), confirms the session at the issuer's `userinfo`, and keys the person by the token's `sub`. `CID_ISSUER` names the issuer, or several separated by commas (for example the main realm and the separate Russian realm `https://ru-id.cumuluscloud.app/realms/cumulus`): each token is checked against the keys and `userinfo` of the issuer it names, and ids from every issuer after the first are prefixed with its host, because each realm has its own accounts. The `ru.id.cumuluscloud.app` mirror issues main-realm tokens, so it needs no entry.
+
+Agents given **Cumulus://Cloud files** in the Studio can list the signed-in person's Drive and read its text files (Markdown, CSV, JSON, plain text; up to 256 KB, end-to-end encrypted files excluded) through the Drive API with the person's own access token (`api/_drive.js`; read-only). It is off until `CUMULUS_DRIVE_URL` names the Drive API origin, and Drive only accepts tokens issued to the `cumulus-cloud` audience, so the `scalvs` client's tokens need that audience added in Cumulus ID; until then the agent is told files aren't reachable.
 
 Setup before deploying:
 
@@ -72,11 +81,22 @@ Setup before deploying:
 
 Each OAuth app's redirect URI is `https://scalvs.app/api/oauth/callback`. Apps without their secrets show "needs setup". All other directory connectors work with no setup.
 
+## Sync across devices (`/api/sync`)
+
+Signed in with Cumulus ID, a person's agents, teams, Context Vault, recent run history and finished forecasts follow them to every browser, desktop and phone app where they sign in. Run history is the newest finished runs (up to 25, within 96 KB, text only, about 24 KB per run at most; history only takes the room agents, teams and the vault leave under the 256 KB cap); finished forecasts sync with their ReportAgent chat (up to 10, within 80 KB). Running and private runs, running forecasts, images, attachments and screenshots stay on the device, as do the simulated wallet, plan and billing (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
+
+- `GET /api/sync` and `POST /api/sync {doc, base}` need the Cumulus ID access token (verified like `/api/openclaw`). Records are keyed by a hash of the cid and sealed with AES-GCM (`CONNECT_SECRET`); a copy that can't be opened after a secret change counts as none and is uploaded again; 256 KB cap; only known fields are kept (`src/sync-doc.js`).
+- Each save names the version it built on (a random id per save; the record also carries an epoch that survives saves). If another device saved first the server answers 409 with its copy, and the device merges by item id against the copy both last agreed on, if it is from the same epoch: one-sided edits, adds and deletes all survive; an item edited on both sides takes the server's version. A lost server copy is uploaded again from the device, never treated as "everything deleted".
+- On a device's first sign-in, untouched starter agents and memories are not added a second time. When a different account signs in on a browser another account used, it gets its own copy (or the starter items), never a merge with what the previous person left on screen.
+- Storage: one `SYNC_RECORD` Durable Object per account (SQLite-backed, Workers Free plan) checks the version and writes in one step, so two devices saving at once can't both win. Without the binding (local dev) it falls back to KV, whose read-then-write isn't atomic across regions.
+- Automations follow the account too: signed in, `/api/automations` keys them to the Cumulus ID instead of the browser cookie. A browser's signed-out automations move into the first account that signs in there, once. An account's automations run on the cron with that account's connected apps and the permissions set for them (the run is marked in the Worker's memory, never by a header); signed-out ones run without connected apps, and so do ones moved in from a signed-out browser until the signed-in person switches them on again.
+- Devices save 1.5 s after a change, when the tab is hidden or closed, and pull on sign-in and when the tab comes back (at most every 30 s).
+
 ## Validation
 
 Prototype credits reset by UTC calendar month. Queued steps in active teams reserve credits; rejecting or failing a run releases its unused reservation. Plan changes are rechecked before each step. Started steps consume prototype credits even if the provider fails; these credits are not provider-token billing. Limits are browser-local and are not a production billing or authorization boundary. Active and approval-pending runs are retained independently of the 40-item finished-history limit.
 
-Run `npm test` for agent lifecycle, streaming relay, Stop and API regression tests, and `npm run check` for a syntax check. Provider responses are fixtures; the tests do not establish live provider connectivity. Browser verification covers demo completion, visible demo labeling and unchanged reward balances.
+Run `npm test` for agent lifecycle, streaming relay, Stop and API regression tests, and `npm run check` for a syntax check. Provider responses are fixtures; the tests do not establish live provider connectivity. Browser verification covers demo completion, visible demo labeling and unchanged reward balances. The `CI` workflow (`.github/workflows/ci.yml`) runs the check, the tests, the asset build and a Worker bundle dry run on every pull request and on `main`; auto deploy waits for it.
 
 ## Predictive forecasts (CONJURE™)
 
@@ -179,10 +199,7 @@ dev-server.mjs        zero-dependency local server
 
 ## Next steps
 
-- Accounts (Cumulus://ID) and a database so agents, runs and the vault sync across devices
-- Real connectors (email, Slack, GitHub) behind OAuth, with approvals enforced server-side
-- Server-side scheduler for scheduled agents
-- Tool use in the agent runtime (web search, files) with per-tool approval
+- Cumulus://Cloud files for agents: set `CUMULUS_DRIVE_URL` and give the `scalvs` client's tokens the `cumulus-cloud` audience (Cumulus ID audience mapper) to turn the read-only tool on; saving files from agents is not built
 
 © 2026 Infinitum Corporation
 

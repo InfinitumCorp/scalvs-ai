@@ -6,6 +6,8 @@ import {
 } from '../forecaster.js';
 import { esc, md, ago, fmt, toast } from '../ui.js';
 
+const pct = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+
 const form = { product: 'SCALVS.ai', question: FORECAST_PRESETS[0].question, seed: '', rounds: '20', platform: 'parallel', vault: true };
 const chatDrafts = {};
 const toggled = new Set();
@@ -39,7 +41,7 @@ function card(f, index) {
     ${open ? `
     <div class="run-body">
       <p class="run-task">${esc(j.question)}</p>
-      <div class="meter" role="progressbar" aria-label="Forecast progress" aria-valuenow="${j.progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${j.progress}%"></span></div>
+      <div class="meter" role="progressbar" aria-label="Forecast progress" aria-valuenow="${pct(j.progress)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct(j.progress)}%"></span></div>
       ${stages(j)}
       <p class="small muted" ${j.status === 'running' ? 'role="status"' : ''}>${esc(j.message || '')}${j.stats?.actions != null ? ` · ${fmt(j.stats.actions)} agent actions simulated` : ''}</p>
       ${j.error ? `<p class="error small">${esc(j.error)}</p>` : ''}

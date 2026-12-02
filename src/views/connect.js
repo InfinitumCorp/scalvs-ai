@@ -14,10 +14,13 @@ let loadError = null;
 let rerender = () => {};
 const ui = { q: '', open: null, busy: null, tokenFor: null, tokenHelp: '', test: { id: null, tool: '', args: '{}', out: '', busy: false } };
 
+const authHeader = () => { const t = window.CumulusID?.token?.(); return t ? { authorization: `Bearer ${t}` } : {}; };
+
 async function api(path, method = 'GET', body) {
   const res = await fetch(`${API}${path}`, {
     method, credentials: 'same-origin',
-    headers: body ? { 'content-type': 'application/json' } : {},
+    // Signed in, connected apps belong to the Cumulus ID (every device); otherwise to this browser.
+    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...authHeader() },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));

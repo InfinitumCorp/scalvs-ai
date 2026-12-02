@@ -16,8 +16,9 @@ import { imagine, share } from './api/grok.js';
 import { applyGeoArgs, GEO_HELP } from './api/geo-settings.js';
 import * as scalvsAgentApi from './api/scalvs-agent.js';
 import * as searchApi from './api/search.js';
+import * as syncApi from './api/sync.js';
 
-const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi };
+const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi };
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);

@@ -15,9 +15,11 @@
     "build": "node scripts/build-assets.mjs",
     "dev:worker": "npm run build && wrangler dev",
     "deploy:preview": "npm run build && wrangler versions upload",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.2",
     "wrangler": "^4.158.0"
   },
   "dependencies": {

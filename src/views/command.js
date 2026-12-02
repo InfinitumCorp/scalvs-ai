@@ -1,7 +1,8 @@
 import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
-import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID } from '../runner.js';
-import { mentionIn, conjureQuestion } from '../mentions.js';
+import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID } from '../runner.js';
+import { mentionIn, conjureQuestion, searchQuestion } from '../mentions.js';
+import { parseSkill, skillsHelp } from '../skills.js';
 import { update, uid } from '../store.js';
 import { MODES, PERSONALITIES, composerExtras, bindExtras, takeAttachments, attachState, shareRun, speak, createAutomation } from '../grok.js';
 import { esc, md, statusLabel, toast } from '../ui.js';
@@ -68,8 +69,8 @@ function message(r, st, i) {
 
 function media(r, i, st) {
   const m = mediaFor(r.id, i);
-  const img = m.image ? `<figure class="gen-image"><img src="${m.image}" alt="Generated image"><figcaption><a class="tool" href="${m.image}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
-  const shots = (m.shots || []).length ? `<div class="shots" aria-label="Browser screenshots">${m.shots.map((x, k) => `<figure><img src="${x.image}" alt="Browser step ${k + 1}: ${esc(x.title || x.url)}" loading="lazy"><figcaption class="small muted">${k + 1}. ${esc(x.title || x.url)}</figcaption></figure>`).join('')}</div>` : (st.shotCount ? `<p class="small muted">${st.shotCount} browser screenshots (not kept after reload).</p>` : '');
+  const img = m.image ? `<figure class="gen-image"><img src="${esc(m.image)}" alt="Generated image"><figcaption><a class="tool" href="${esc(m.image)}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
+  const shots = (m.shots || []).length ? `<div class="shots" aria-label="Browser screenshots">${m.shots.map((x, k) => `<figure><img src="${esc(x.image)}" alt="Browser step ${k + 1}: ${esc(x.title || x.url)}" loading="lazy"><figcaption class="small muted">${k + 1}. ${esc(x.title || x.url)}</figcaption></figure>`).join('')}</div>` : (st.shotCount ? `<p class="small muted">${st.shotCount} browser screenshots (not kept after reload).</p>` : '');
   return img + shots;
 }
 
@@ -178,13 +179,28 @@ export function bind(root, rerender) {
       location.hash = `#/command?run=${res.run.id}`;
       return;
     }
+    // "@search <question>": SCALVS Search reads the live web and answers with numbered sources.
+    if (mention === 'search') {
+      const res = startSearchRun({ task: searchQuestion(task), opts: followUp });
+      if (res.error) { toast(res.error); return; }
+      taskDraft = '';
+      location.hash = `#/command?run=${res.run.id}`;
+      return;
+    }
+    // "/skill <task>": run the chosen agent or team with that skill's instructions ("/skills" lists them).
+    // An unknown "/word" (a path, a subreddit...) is just text: it goes out as a normal task.
+    const parsed = parseSkill(task);
+    const slash = parsed?.skill || parsed?.list ? parsed : null;
+    if (slash?.list) { toast(`Skills: ${skillsHelp().replace(/\n/g, ' · ')}`); return; }
+    if (slash && !slash.task) { toast(`Write the task after /${slash.skill.id}.`); return; }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');
     const agentIds = kind === 'team' ? (s.teams.find((t) => t.id === id)?.agentIds || []) : [id];
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
+    if (slash) opts.skill = slash.skill.id;
     if (followUp.parentId) { opts.parentId = followUp.parentId; if (followUp.private) opts.private = true; }
-    const res = startRun({ task, agentIds, title, opts });
+    const res = startRun({ task: slash ? slash.task : task, agentIds, title, opts });
     if (res.error) { toast(res.error); return; }
     taskDraft = '';
     location.hash = `#/command?run=${res.run.id}`;
@@ -205,13 +221,19 @@ export function bind(root, rerender) {
     else if (action === 'regenerate') {
       const run = getState().runs.find((x) => x.id === id);
       if (!run) return;
+      if (run.steps[0]?.agentId === SEARCH_AGENT_ID) {
+        const again = startSearchRun({ task: run.task, opts: { parentId: run.parentId, private: run.private } });
+        if (again.error) { toast(again.error); return; }
+        location.hash = `#/command?run=${again.run.id}`;
+        return;
+      }
       if (run.steps[0]?.agentId === SCALVS_AGENT_ID) {
         const again = startScalvsAgentRun({ task: run.task, opts: { parentId: run.parentId, private: run.private }, token: window.CumulusID?.token?.() || '' });
         if (again.error) { toast(again.error); return; }
         location.hash = `#/command?run=${again.run.id}`;
         return;
       }
-      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', parentId: run.parentId, private: run.private } });
+      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', skill: run.skill, parentId: run.parentId, private: run.private } });
       if (res.error) { toast(res.error); return; }
       location.hash = `#/command?run=${res.run.id}`;
     }

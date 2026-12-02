@@ -137,9 +137,18 @@ export async function POST(request, env, ctx) {
 
   const started = Date.now();
   const encoder = new TextEncoder();
+  // The reader going away (Stop, a closed tab, the mirror cancelling) cancels the stream: stop
+  // crawling and don't start, or keep paying for, the model call.
+  const gone = new AbortController();
+  if (request.signal) {
+    if (request.signal.aborted) gone.abort();
+    else request.signal.addEventListener('abort', () => gone.abort(), { once: true });
+  }
   const stream = new ReadableStream({
+    cancel() { gone.abort(); },
     async start(controller) {
-      const send = (obj) => { try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { /* client left */ } };
+      const send = (obj) => { if (gone.signal.aborted) return; try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { gone.abort(); } };
+      const close = () => { try { controller.close(); } catch { /* already cancelled */ } };
       try {
         let queries = [q];
         if (depth === 'pro' || history.length) {
@@ -160,17 +169,18 @@ export async function POST(request, env, ctx) {
         if (!sources.length) {
           send({ type: 'text', text: 'I couldn\'t find web results for that. Try rewording the question or adding a key name or date.' });
           send({ type: 'done', model: null, ms: Date.now() - started });
-          controller.close();
+          close();
           return;
         }
+        if (gone.signal.aborted) { close(); return; }
 
         send({ type: 'status', stage: 'writing', count: sources.length });
         const { system, user } = answerPrompt(q, sources, history);
-        const res = await streamCompletion({ env, system, user, signal: request.signal, maxTokens: depth === 'pro' ? 2000 : 1500 });
+        const res = await streamCompletion({ env, system, user, signal: gone.signal, maxTokens: depth === 'pro' ? 2000 : 1500 });
         if (!res.ok || !(res.headers.get('content-type') || '').includes('event-stream')) {
           const err = await res.json().catch(() => ({}));
           send({ type: 'error', message: err.error || 'The model request could not complete. Please retry.' });
-          controller.close();
+          close();
           return;
         }
         let model = null;
@@ -193,7 +203,7 @@ export async function POST(request, env, ctx) {
       } catch {
         send({ type: 'error', message: 'Search failed. Please retry.' });
       }
-      controller.close();
+      close();
     },
   });
   return new Response(stream, {
