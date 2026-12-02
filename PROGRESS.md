@@ -23,6 +23,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
 | Cross-device sync for Cumulus ID accounts: agents, teams and the Context Vault saved to `/api/sync` (sealed in KV per cid, revisioned, 409 on conflict) and merged by item on every device (3-way against the last agreed copy; starter items not duplicated on first sign-in). Background only, no UI change | `api/sync.js`, `src/sync-doc.js`, `src/sync.js`, `src/app.js`, `src/store.js`, `worker.js` | `tests/sync.test.js` (new) |
+| Run history follows the account: the newest finished runs (≤25, ≤96 KB, text only; same cut on every device and the server) sync and merge by id; running and private runs, older runs past the budget, and local-only detail (thinking, screenshots) stay on the device | `src/sync-doc.js`, `src/sync.js` | `tests/sync.test.js` |
 | Second review fixes: scheduled-agent automations deduplicated by agent (on sign-in and in the agent route), editing an agent keeps its run hour, a browser hands its automations to an account only once. Agent automations show (and can be removed) under Automations, which covers deleting a scheduled agent while signed out | `api/automations.js`, `api/connectors.js` | `tests/automations.test.js`, `tests/connectors.test.js` |
 | `CID_ISSUER` accepts several issuers (main realm + Russia mirror realm); each token is verified against the issuer it names, unlisted issuers refused | `api/scalvs-agent.js` | `tests/scalvs-agent.test.js` |
 | Connected apps follow the Cumulus ID: connector requests and agent runs that carry the access token use the account's record (OAuth sign-ins started while signed in land there too); after review, a browser's signed-out connections are never moved into an account (on a shared computer they could be another person's tokens); an expired token gets 401 / no tools rather than the browser's record | `api/_owner.js` (new), `api/connectors.js`, `src/views/connect.js`, `src/runner.js` | `tests/connectors.test.js` |
@@ -84,7 +85,7 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Checks
 
-`npm test` (233), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (235), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):

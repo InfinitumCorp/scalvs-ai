@@ -5,7 +5,7 @@
 // Each device remembers (in localStorage, for the last account) the server version and the copy it last
 // agreed with the server on, so edits made on two devices merge by item (src/sync-doc.js).
 
-import { sanitizeDoc, mergeDocs, fingerprint, COLLECTIONS } from './sync-doc.js';
+import { sanitizeDoc, mergeDocs, fingerprint, COLLECTIONS, isSyncedRun } from './sync-doc.js';
 
 const META_KEY = 'scalvs.sync.v1';
 const PUSH_DELAY_MS = 1500;
@@ -78,7 +78,21 @@ export function createSync({
     if (fingerprint(pick(getState())) === fingerprint(clean)) return;
     applying = true;
     try {
-      update((st) => { for (const k of COLLECTIONS) st[k] = clean[k]; });
+      update((st) => {
+        for (const k of COLLECTIONS) if (k !== 'runs') st[k] = clean[k];
+        // Runs: keep this device's running and private ones, and its own copy of a synced run when
+        // nothing changed (it may hold detail that isn't synced, like thinking or screenshots).
+        const local = Array.isArray(st.runs) ? st.runs : [];
+        const byId = new Map(local.map((r) => [r?.id, r]));
+        const synced = clean.runs.map((r) => {
+          const mine = byId.get(r.id);
+          return mine && fingerprint(sanitizeDoc({ runs: [mine] }).runs[0]) === fingerprint(r) ? mine : r;
+        });
+        // Older finished runs past the sync budget were never synced, so they stay too.
+        const inBudget = new Set(sanitizeDoc({ runs: local }).runs.map((r) => r.id));
+        const onlyHere = local.filter((r) => r && (!isSyncedRun(r) || !inBudget.has(r.id)) && !synced.some((x) => x.id === r.id));
+        st.runs = [...onlyHere, ...synced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      });
     } finally {
       applying = false;
     }

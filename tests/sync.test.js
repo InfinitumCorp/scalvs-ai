@@ -269,3 +269,48 @@ test('a record that can no longer be opened (secret changed) is replaced by the 
   await phone.s.pull();
   assert.deepEqual(phone.state.agents.map((x) => x.name), ['Kept', 'New']);
 });
+
+const runOf = (id, createdAt, extra = {}) => ({ id, title: 'Atlas', task: `Task ${id}`, status: 'completed', createdAt, finishedAt: createdAt + 5, current: 1, steps: [{ agentId: 'a1', name: 'Atlas', status: 'done', output: `Answer ${id}`, mode: 'live', thinking: 'not synced' }], attached: [], ...extra });
+
+test('run history: finished runs follow the account; running, private and older-than-budget runs stay on the device', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_w', [agent('a1', 'Atlas')]);
+  laptop.edit((st) => {
+    st.runs = [
+      runOf('r_live', 50, { status: 'running' }),
+      runOf('r_priv', 40, { private: true }),
+      runOf('r2', 20),
+      runOf('r1', 10),
+    ];
+  });
+  assert.equal(await laptop.s.pull(), 'synced');
+  assert.deepEqual(laptop.state.runs.map((r) => r.id), ['r_live', 'r_priv', 'r2', 'r1']);
+  assert.equal(laptop.state.runs.find((r) => r.id === 'r2').steps[0].thinking, 'not synced'); // its own copy kept
+
+  const phone = device(handler, env, 'cid_w', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.runs.map((r) => r.id), ['r2', 'r1']);
+  assert.equal(phone.state.runs[0].steps[0].output, 'Answer r2');
+  assert.equal(phone.state.runs[0].steps[0].thinking, undefined);
+
+  // The live run finishes on the laptop; the phone clears its history. Both changes merge.
+  laptop.edit((st) => { st.runs[0].status = 'completed'; });
+  phone.edit((st) => { st.runs = []; });
+  await phone.s.flush();
+  await laptop.s.flush();
+  assert.deepEqual(laptop.state.runs.map((r) => r.id), ['r_live', 'r_priv']);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.runs.map((r) => r.id), ['r_live']);
+});
+
+test('run history keeps the newest runs within its byte budget, the same cut everywhere', () => {
+  const big = 'x'.repeat(7000);
+  const runs = Array.from({ length: 40 }, (_, i) => runOf(`r${i}`, i + 1, { steps: [{ agentId: 'a', name: 'A', status: 'done', output: big }] }));
+  const kept = sanitizeDoc({ runs }).runs;
+  assert.ok(kept.length > 0 && kept.length < 25);
+  assert.equal(kept[0].id, 'r39');
+  assert.ok(JSON.stringify(kept).length <= 96 * 1024);
+  assert.deepEqual(sanitizeDoc({ runs: [...runs].reverse() }).runs.map((r) => r.id), kept.map((r) => r.id));
+  assert.equal(sanitizeDoc({ runs: Array.from({ length: 30 }, (_, i) => runOf(`s${i}`, i + 1)) }).runs.length, 25);
+});
