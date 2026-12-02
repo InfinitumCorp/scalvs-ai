@@ -125,3 +125,14 @@ Checks: `npm test` 249/249, `npm run check` OK, `npm run build` OK.
 
 Next candidates (not started): per-person browser computer with human takeover, shell workspace, CEL-style
 policy language, Slack/Teams channels (all larger than one overnight increment).
+
+### Overnight build round 3 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Three more `/skills` for the Command Center: `/risks` (risk register with likelihood, impact, owner and mitigation; inferred risks marked), `/decide` (decision record with options, reversibility and approver; says so when no decision was made), `/standup` (done, next, blockers; no invented progress). Data-only, like round 2: no UI or layout change | `src/skills.js` | `tests/skills.test.js` (new test for the three ids) |
+
+Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
