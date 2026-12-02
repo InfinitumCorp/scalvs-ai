@@ -235,3 +235,29 @@ test('connector URLs must be public https', () => {
   assert.equal(checkUrl('https://mcp.notion.com/mcp', {}).hostname, 'mcp.notion.com');
   process.env.SCALVS_ALLOW_LOCAL = '1';
 });
+
+test('signed in, connected apps follow the Cumulus ID: the browser record moves in once, other browsers see it', async () => {
+  const { useCidVerifier } = await import('../api/_owner.js');
+  useCidVerifier(async (t) => (t === 'tok-w' ? 'cid_w' : null));
+  const bearer = (token, extra = {}) => ({ headers: { authorization: `Bearer ${token}`, ...extra } });
+  const before = await (await call('/api/connectors')).json();
+  const mine = Object.keys(before.connections);
+  assert.ok(mine.length > 0);
+
+  // First signed-in request from this browser: its connections move into the account.
+  const signedIn = await (await call('/api/connectors', bearer('tok-w'))).json();
+  assert.deepEqual(Object.keys(signedIn.connections).sort(), mine.sort());
+  assert.equal(Object.keys((await (await call('/api/connectors')).json()).connections).length, 0);
+
+  // Another browser (no cookie) signed in to the same account sees them, and runs there get the tools.
+  const other = await handle(new Request(`${APP}/api/connectors`, bearer('tok-w')), {});
+  assert.deepEqual(Object.keys((await other.json()).connections).sort(), mine.sort());
+  const { tools } = await agentTools(new Request(`${APP}/api/run`, bearer('tok-w')), {});
+  assert.ok(tools.some((t) => t.label.endsWith('search_notes')));
+  assert.equal((await agentTools(new Request(`${APP}/api/run`), {})).tools.length, 0);
+
+  // An expired token is refused instead of being shown the browser's record.
+  assert.equal((await call('/api/connectors', bearer('expired'))).status, 401);
+  assert.equal((await agentTools(new Request(`${APP}/api/run`, bearer('expired')), {})).tools.length, 0);
+  useCidVerifier(null);
+});

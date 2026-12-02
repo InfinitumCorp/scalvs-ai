@@ -62,7 +62,7 @@ Perplexity-style answers from the live web. Ask a question, SCALVS searches, rea
 - **Custom connectors:** anyone can add a remote MCP server by URL. Only public `https://` URLs are accepted (no private addresses).
 - **Permissions:** read-only tools are on for agents by default; tools that write (send, post, create) start off and are switched per tool on the Connect page. Agents are told tool output is data, not instructions.
 - **Audit trail:** every connector tool call an agent makes is recorded with the visitor's sealed record (time, connector, tool, whether it can write, whether it worked, normal run or browse mode; never the arguments or output), newest 200 kept. `GET /api/connectors/audit` reads it, `DELETE` clears it.
-- **Storage:** tokens are sealed with AES-GCM (`CONNECT_SECRET`) in Workers KV (`CONNECT` binding), keyed by a hash of an HttpOnly session cookie. Tokens never reach the browser. There are no SCALVS.ai accounts yet, so the browser that holds the cookie owns its connections.
+- **Storage:** tokens are sealed with AES-GCM (`CONNECT_SECRET`) in Workers KV (`CONNECT` binding), keyed by a hash of an HttpOnly session cookie. Tokens never reach the browser. Signed in with Cumulus ID, the record belongs to the account (requests carry its access token), so connected apps work on every device and in runs there; the first signed-in request moves that browser's cookie-owned connections in. Signed out, the browser that holds the cookie owns its connections.
 
 Sign-in is Cumulus://ID only. `public/cumulus-bar.js` is a copy of the Cumulus://ID account bar (`https://id.cumuluscloud.app/id/bar.js`, client `scalvs`; it sits at the right of the top bar on every page and provides `window.CumulusID`, PKCE S256, "Create a Cumulus://ID" sends `prompt=create`); there is no local password, passcode or PIN. `/api/openclaw` verifies the button's access token against the issuer's JWKS (`https://id.cumuluscloud.app/realms/cumulus`, ES256, `typ: at+jwt`, `aud: scalvs`, `exp`), confirms the session at the issuer's `userinfo`, and keys the person by the token's `sub`. `CID_ISSUER` names a mirror issuer.
 
@@ -199,7 +199,6 @@ dev-server.mjs        zero-dependency local server
 
 - Sync runs and forecast history across devices (agents, teams, the vault and automations already follow the Cumulus ID)
 - Files as a live agent tool (Cumulus://Cloud); web search and connected apps are already live tools, with write tools off until allowed
-- Connector sign-in per Cumulus ID instead of per browser cookie
 
 © 2026 Infinitum Corporation
 

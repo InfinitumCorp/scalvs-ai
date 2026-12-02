@@ -15,6 +15,7 @@
 import { CATALOG, findConnector, isReadOnlyTool } from '../src/connectors.js';
 import { cfg, checkUrl, loadRecord, putPending, randomId, readSession, saveRecord, sessionCookie, takePending } from './_vault.js';
 import { AuthRequired, callTool, listTools } from './_mcp.js';
+import { ownerOf } from './_owner.js';
 import { authorizeUrl, discover, exchangeCode, expiresSoon, pkce, refreshTokens, register, tokenSet } from './_oauth.js';
 import { APPS, PROVIDER_APP, nativeTools, runNativeTool } from './_native.js';
 
@@ -82,18 +83,18 @@ async function saveConnection(env, sid, record, entry, conn) {
 }
 
 // ---------- connect ----------
-async function startOAuth(env, request, sid, entry, { endpoint, tokenEndpoint, client, scope, resource, app, extra, scopeParam }) {
+async function startOAuth(env, request, who, entry, { endpoint, tokenEndpoint, client, scope, resource, app, extra, scopeParam }) {
   const state = randomId(24);
   const { verifier, challenge } = await pkce();
   const redirectUri = redirectUriFor(request);
-  await putPending(env, state, { sid, id: entry.id, verifier, redirectUri, client: app ? null : client, app, tokenEndpoint, resource });
+  await putPending(env, state, { sid: who.sid, owner: who.owner, id: entry.id, verifier, redirectUri, client: app ? null : client, app, tokenEndpoint, resource });
   const scopeKey = scopeParam || 'scope';
   const url = authorizeUrl({ endpoint, clientId: client.client_id, redirectUri, state, challenge, resource,
     scope: scopeKey === 'scope' ? scope : undefined, extra: { ...extra, ...(scopeKey !== 'scope' && scope ? { [scopeKey]: scope } : {}) } });
   return { redirect: url };
 }
 
-async function connect(env, request, sid, record, entry, body) {
+async function connect(env, request, who, record, entry, body) {
   if (entry.kind === 'builtin') return json({ error: 'Built-in products are switched on in the app.' }, 400);
   const app = appFor(entry);
 
@@ -101,7 +102,7 @@ async function connect(env, request, sid, record, entry, body) {
     const client = appClient(env, app);
     if (!client) return json({ error: `${entry.name} sign-in is not set up yet. Add ${app}_CLIENT_ID and ${app}_CLIENT_SECRET to the Worker (${APPS[app].console}).`, setup: true }, 400);
     const a = APPS[app];
-    return json(await startOAuth(env, request, sid, entry, { endpoint: a.authorize, tokenEndpoint: a.token, client, app, scope: a.scopes[entry.service], extra: a.extra, scopeParam: a.scopeParam }));
+    return json(await startOAuth(env, request, who, entry, { endpoint: a.authorize, tokenEndpoint: a.token, client, app, scope: a.scopes[entry.service], extra: a.extra, scopeParam: a.scopeParam }));
   }
 
   // Remote MCP server
@@ -110,7 +111,7 @@ async function connect(env, request, sid, record, entry, body) {
   if (token) {
     if (token.length > 4000) return json({ error: 'That token is too long.' }, 400);
     try {
-      return json({ connection: await saveConnection(env, sid, record, entry, { id: entry.id, name: entry.name, auth: 'token', tokens: { access_token: token } }) });
+      return json({ connection: await saveConnection(env, who.owner, record, entry, { id: entry.id, name: entry.name, auth: 'token', tokens: { access_token: token } }) });
     } catch (e) {
       return json({ error: e instanceof AuthRequired ? 'The server rejected that token.' : errText(e) }, 400);
     }
@@ -119,7 +120,7 @@ async function connect(env, request, sid, record, entry, body) {
   let challenge;
   try {
     // Open servers need no sign-in at all.
-    return json({ connection: await saveConnection(env, sid, record, entry, { id: entry.id, name: entry.name, auth: 'none' }) });
+    return json({ connection: await saveConnection(env, who.owner, record, entry, { id: entry.id, name: entry.name, auth: 'none' }) });
   } catch (e) {
     if (!(e instanceof AuthRequired)) return json({ error: `Could not reach ${entry.name}: ${errText(e)}` }, 502);
     challenge = e.wwwAuthenticate;
@@ -128,7 +129,7 @@ async function connect(env, request, sid, record, entry, body) {
   const client = app ? appClient(env, app) : null;
   if (client) {
     const a = APPS[app];
-    return json(await startOAuth(env, request, sid, entry, { endpoint: a.authorize, tokenEndpoint: a.token, client, app, scope: a.scopes[entry.id] || undefined, extra: a.extra }));
+    return json(await startOAuth(env, request, who, entry, { endpoint: a.authorize, tokenEndpoint: a.token, client, app, scope: a.scopes[entry.id] || undefined, extra: a.extra }));
   }
 
   const meta = await discover(entry.url, challenge, env).catch(() => null);
@@ -139,7 +140,7 @@ async function connect(env, request, sid, record, entry, body) {
       return json({ error: errText(e) }, 502);
     }
     const scope = scopeFromChallenge(challenge) || (meta.scopes.length ? meta.scopes.join(' ') : undefined);
-    return json(await startOAuth(env, request, sid, entry, { endpoint: meta.authorization_endpoint, tokenEndpoint: meta.token_endpoint, client: registered, scope, resource: meta.resource }));
+    return json(await startOAuth(env, request, who, entry, { endpoint: meta.authorization_endpoint, tokenEndpoint: meta.token_endpoint, client: registered, scope, resource: meta.resource }));
   }
   if (entry.token || entry.group === 'Custom') {
     return json({ needsToken: true, help: entry.tokenHelp || 'This server does not offer automatic sign-in. Paste an access token or API key for it.' });
@@ -156,7 +157,8 @@ async function callback(env, request) {
   if (!pending) return back({ connect_error: 'That sign-in link expired. Try again.' });
   const sid = readSession(request);
   if (!sid || sid !== pending.sid) return back({ connect_error: 'Sign-in was started in another browser. Try again here.' });
-  const record = await loadRecord(env, sid);
+  const owner = pending.owner || sid; // the Cumulus ID it was started under, or this browser
+  const record = await loadRecord(env, owner);
   const entry = entryFor(record, pending.id);
   if (!entry) return back({ connect_error: 'That connector no longer exists.' });
   if (url.searchParams.get('error')) return back({ connect_error: `${entry.name}: ${url.searchParams.get('error_description') || url.searchParams.get('error')}` });
@@ -166,7 +168,7 @@ async function callback(env, request) {
     let data = await exchangeCode({ endpoint: pending.tokenEndpoint, client, code: url.searchParams.get('code'), verifier: pending.verifier, redirectUri: pending.redirectUri, resource: pending.resource }, env);
     if (pending.app && APPS[pending.app].readToken) data = APPS[pending.app].readToken(data);
     if (!data.access_token) throw new Error('No access token was returned');
-    await saveConnection(env, sid, record, entry, {
+    await saveConnection(env, owner, record, entry, {
       id: entry.id, name: entry.name, auth: 'oauth', app: pending.app || null, client: pending.app ? null : pending.client,
       oauth: { token_endpoint: pending.tokenEndpoint, resource: pending.resource || null }, tokens: tokenSet(data),
     });
@@ -174,6 +176,28 @@ async function callback(env, request) {
   } catch (e) {
     return back({ connect_error: `${entry.name}: ${errText(e)}` });
   }
+}
+
+// The first signed-in request from a browser moves its cookie-owned connections, custom
+// connectors and audit trail into the account's record (the account's own entries win).
+async function moveBrowserRecord(env, sid, owner) {
+  const mine = await loadRecord(env, sid);
+  const conns = Object.keys(mine.connections || {});
+  if (!conns.length && !mine.custom?.length && !mine.audit?.length) return;
+  const account = await loadRecord(env, owner);
+  for (const id of conns) if (!account.connections[id]) account.connections[id] = mine.connections[id];
+  const have = new Set(account.custom.map((c) => c.id));
+  const leftover = [];
+  for (const c of mine.custom || []) {
+    if (have.has(c.id)) continue;
+    if (account.custom.length < MAX_CUSTOM) account.custom.push(c);
+    else { leftover.push(c); delete account.connections[c.id]; }
+  }
+  if (mine.audit?.length) account.audit = [...(account.audit || []), ...mine.audit].sort((x, y) => y.at - x.at).slice(0, AUDIT_MAX);
+  await saveRecord(env, owner, account);
+  // Custom connectors that didn't fit stay with this browser, with their connections.
+  const keep = { connections: Object.fromEntries(leftover.filter((c) => mine.connections[c.id]).map((c) => [c.id, mine.connections[c.id]])), custom: leftover };
+  await saveRecord(env, sid, keep);
 }
 
 // ---------- router ----------
@@ -192,12 +216,18 @@ export async function handle(request, env) {
   const setCookie = {};
   if (!sid) { sid = randomId(32); setCookie['set-cookie'] = sessionCookie(sid, request); }
   const withCookie = (res) => { if (setCookie['set-cookie']) res.headers.append('set-cookie', setCookie['set-cookie']); return res; };
+  // Signed in with Cumulus ID: the record belongs to the account (every device), and this browser's
+  // connections move into it once. An expired or revoked token is refused, not given the cookie's record.
+  const who = await ownerOf(request, env, sid);
+  if (!who.owner) return withCookie(json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401));
+  if (who.cid) await moveBrowserRecord(env, sid, who.owner);
+  const owner = who.owner;
 
   const parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); // after /api/connectors
   const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
   try {
-    const record = await loadRecord(env, sid);
+    const record = await loadRecord(env, owner);
 
     if (!parts.length && request.method === 'GET') {
       return withCookie(json({
@@ -210,7 +240,7 @@ export async function handle(request, env) {
     // GET /api/connectors/audit: this visitor's tool-call audit trail. DELETE clears it.
     if (parts[0] === 'audit' && parts.length === 1) {
       if (request.method === 'GET') return withCookie(json({ audit: Array.isArray(record.audit) ? record.audit : [] }));
-      if (request.method === 'DELETE') { record.audit = []; await saveRecord(env, sid, record); return withCookie(json({ ok: true })); }
+      if (request.method === 'DELETE') { record.audit = []; await saveRecord(env, owner, record); return withCookie(json({ ok: true })); }
       return json({ error: 'Method not allowed' }, 405);
     }
 
@@ -222,13 +252,13 @@ export async function handle(request, env) {
         if (record.custom.length >= MAX_CUSTOM) return json({ error: `Up to ${MAX_CUSTOM} custom connectors.` }, 400);
         const custom = { id: `c_${randomId(6)}`, name, url: target.toString() };
         record.custom.push(custom);
-        await saveRecord(env, sid, record);
+        await saveRecord(env, owner, record);
         return withCookie(json({ custom }, 201));
       }
       if (request.method === 'DELETE' && parts[1]) {
         record.custom = record.custom.filter((c) => c.id !== parts[1]);
         delete record.connections[parts[1]];
-        await saveRecord(env, sid, record);
+        await saveRecord(env, owner, record);
         return json({ ok: true });
       }
     }
@@ -238,12 +268,12 @@ export async function handle(request, env) {
     const action = parts[1];
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-    if (action === 'connect') return withCookie(await connect(env, request, sid, record, entry, body));
+    if (action === 'connect') return withCookie(await connect(env, request, who, record, entry, body));
 
     const conn = record.connections[entry.id];
     if (action === 'disconnect') {
       delete record.connections[entry.id];
-      await saveRecord(env, sid, record);
+      await saveRecord(env, owner, record);
       return json({ ok: true });
     }
     if (!conn) return json({ error: `${entry.name} is not connected.` }, 409);
@@ -252,13 +282,13 @@ export async function handle(request, env) {
       try {
         conn.tools = await withToken(env, entry, conn, (c) => fetchTools(entry, c));
         conn.error = null;
-      } finally { await saveRecord(env, sid, record); }
+      } finally { await saveRecord(env, owner, record); }
       return json({ connection: publicConnection(conn) });
     }
     if (action === 'tools' && parts[2]) {
       if (!conn.tools.some((t) => t.name === parts[2])) return json({ error: 'No such tool' }, 404);
       conn.perms = { ...(conn.perms || {}), [parts[2]]: Boolean(body.enabled) };
-      await saveRecord(env, sid, record);
+      await saveRecord(env, owner, record);
       return json({ connection: publicConnection(conn) });
     }
     if (action === 'call') {
@@ -268,7 +298,7 @@ export async function handle(request, env) {
       try {
         const out = await withToken(env, entry, conn, (c) => runTool(entry, c, tool.name, args));
         return json({ ...out, text: out.text.slice(0, 20000) });
-      } finally { await saveRecord(env, sid, record); }
+      } finally { await saveRecord(env, owner, record); }
     }
     return json({ error: 'Unknown action' }, 404);
   } catch (e) {
@@ -293,9 +323,9 @@ export function audit(record, entry, now = Date.now()) {
 // The tools this visitor allowed for agents, ready to hand to a model.
 // Returns { tools: [{name, description, inputSchema, label, run(args)}], save() }.
 export async function agentTools(request, env, limit = 40, { source = 'run' } = {}) {
-  const sid = readSession(request);
-  if (!sid) return { tools: [], save: async () => {} };
-  const record = await loadRecord(env, sid);
+  const { owner } = await ownerOf(request, env);
+  if (!owner) return { tools: [], save: async () => {} };
+  const record = await loadRecord(env, owner);
   let dirty = false;
   const tools = [];
   const added = []; // audit entries from this run, newest first
@@ -330,7 +360,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
   // run was working are kept, not overwritten with the copy loaded when it started.
   const save = async () => {
     if (!dirty) return;
-    const fresh = await loadRecord(env, sid);
+    const fresh = await loadRecord(env, owner);
     for (const [id, was] of startedWith) {
       const mine = record.connections[id];
       const now = fresh.connections[id];
@@ -339,7 +369,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
       if (mine.error !== was.error) now.error = mine.error;
     }
     if (added.length) fresh.audit = [...added, ...(Array.isArray(fresh.audit) ? fresh.audit : [])].slice(0, AUDIT_MAX);
-    await saveRecord(env, sid, fresh);
+    await saveRecord(env, owner, fresh);
   };
   return { tools, save };
 }

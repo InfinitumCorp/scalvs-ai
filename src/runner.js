@@ -127,10 +127,12 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
     return { output: `Image for: *${task.slice(0, 200)}*`, mode: 'live', extra };
   }
   if (liveStatus !== false) {
+    // The Cumulus ID token lets the run use the account's connected apps (api/connectors.js).
+    const token = typeof window !== 'undefined' ? window.CumulusID?.token?.() : null;
     const res = await fetch(API_URL, {
       method: 'POST',
       signal,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(agentPayload(agent, task, previous, getState().geoRouting === true, opts)),
     });
     if (res.status === 503) {
