@@ -31,16 +31,27 @@ function createWindow() {
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
     if (isMain && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { url: url || HOME } });
   });
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (opensInApp(url)) return { action: 'allow' };
+  guard(win.webContents);
+}
+
+// Same rules for the main window and any scalvs.app popup it opens: popups only for scalvs.app;
+// same-window navigation may also go to the Cumulus ID sign-in pages (the account bar signs in
+// with location.assign, and the issuer redirects back to scalvs.app signed in). Everything else,
+// including connector OAuth, opens in the system browser.
+function guard(contents) {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isAllowed(url)) return { action: 'allow' };
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e, url) => {
-    if (isAllowed(url) || url.startsWith('file:')) return;
+  const keepInApp = (e, url) => {
+    if (opensInApp(url) || url.startsWith('file:')) return;
     e.preventDefault();
-    if (/^https?:/.test(url)) shell.openExternal(url); // OAuth sign-ins and links go to the real browser
-  });
+    if (/^https?:/.test(url)) shell.openExternal(url);
+  };
+  contents.on('will-navigate', keepInApp);
+  contents.on('will-redirect', (e, url, _inPlace, isMainFrame) => { if (isMainFrame) keepInApp(e, url); });
+  contents.on('did-create-window', (child) => guard(child.webContents));
 }
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
