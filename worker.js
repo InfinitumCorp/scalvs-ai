@@ -15,6 +15,7 @@ import * as telegram from './api/telegram.js';
 import * as slackBot from './api/slack-bot.js';
 import * as discordBot from './api/discord-bot.js';
 import * as teamsBot from './api/teams-bot.js';
+import * as whatsapp from './api/whatsapp.js';
 
 // Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
 export { SyncRecord } from './api/_sync-store.js';
@@ -33,7 +34,7 @@ const withBudget = (env, ctx) => {
   return tracer ? { ...out, AI: tracedAI(out.AI, tracer, { waitUntil: ctx?.waitUntil?.bind(ctx) }) } : out;
 };
 
-const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/telegram': telegram, '/api/slack/events': slackBot, '/api/discord/interactions': discordBot, '/api/teams/messages': teamsBot };
+const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/telegram': telegram, '/api/slack/events': slackBot, '/api/discord/interactions': discordBot, '/api/teams/messages': teamsBot, '/api/whatsapp': whatsapp };
 // Constant-time string comparison (the mirror key is a secret).
 function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
@@ -69,8 +70,8 @@ export default {
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
     const isAutomations = pathname.startsWith('/api/automations');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
-    // Chat channel webhooks (Telegram, Slack, Discord, Teams) can't pay per request; each checks its own secret.
-    const isChannel = ['/api/telegram', '/api/slack/events', '/api/discord/interactions', '/api/teams/messages'].includes(pathname.replace(/\/$/, ''));
+    // Chat channel webhooks (Telegram, Slack, Discord, Teams, WhatsApp) can't pay per request; each checks its own secret.
+    const isChannel = ['/api/telegram', '/api/slack/events', '/api/discord/interactions', '/api/teams/messages', '/api/whatsapp'].includes(pathname.replace(/\/$/, ''));
     const api = isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];

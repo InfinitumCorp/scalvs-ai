@@ -22,8 +22,9 @@ import * as telegramApi from './api/telegram.js';
 import * as slackBotApi from './api/slack-bot.js';
 import * as discordBotApi from './api/discord-bot.js';
 import * as teamsBotApi from './api/teams-bot.js';
+import * as whatsappApi from './api/whatsapp.js';
 
-const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi, '/api/telegram': telegramApi, '/api/slack/events': slackBotApi, '/api/discord/interactions': discordBotApi, '/api/teams/messages': teamsBotApi };
+const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi, '/api/telegram': telegramApi, '/api/slack/events': slackBotApi, '/api/discord/interactions': discordBotApi, '/api/teams/messages': teamsBotApi, '/api/whatsapp': whatsappApi };
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);

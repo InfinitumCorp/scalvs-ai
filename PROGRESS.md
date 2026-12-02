@@ -4,6 +4,10 @@ Times are Europe/Moscow.
 
 ## 3 December 2026, third session (branch `feat/scalvs-12h-claude-build`)
 
+| Change | Where | Tests |
+|---|---|---|
+| WhatsApp channel (OpenBot-style): approved numbers message the SCALVS.ai WhatsApp Business number and an agent answers (Cloud API). `GET` verification handshake, `X-Hub-Signature-256` checked, allowed numbers only (strangers get no reply), each message id once, acknowledged at once with the run in `waitUntil`; off until `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_ALLOWED_NUMBERS` are set. README has setup | `api/whatsapp.js` (new), `worker.js`, `dev-server.mjs` | `tests/whatsapp.test.js` (new) |
+
 Android test gate (before push): `npm test` 304/304, `npm run check`, `npm run build`; `cap sync android`;
 `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (lint: no new issues). Debug APK
 installed on the connected device (adb), launched, still running after 12 s, no `FATAL EXCEPTION` in
@@ -123,7 +127,7 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 | Routines started by an event (webhook) | **Added** (second session): automation webhooks |
-| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram, Slack and Discord chat channels (second session). Microsoft Teams too (second session) |
+| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram, Slack and Discord chat channels (second session). Microsoft Teams too (second session); WhatsApp (third session) |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
 language. (Audit trail, event triggers and delivery: API only.)

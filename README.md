@@ -117,6 +117,15 @@ Type `/ask question:...` in an allowed Discord server and a SCALVS.ai agent answ
 
 Every request's Ed25519 signature is checked; the reply is deferred at once and filled in within 25 s; answers never ping anyone; other servers and DMs get a private "not available here".
 
+## WhatsApp channel (`/api/whatsapp`)
+
+People on an approved list message the SCALVS.ai WhatsApp Business number and a SCALVS.ai agent answers in the chat (web search, no connected apps).
+
+1. In Meta for Developers, create a Business app with the WhatsApp product and a Cloud API phone number; create a permanent system-user token.
+2. Set `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (any long random string) and `WHATSAPP_ALLOWED_NUMBERS` (comma-separated, digits with country code), deploy, then set the webhook callback URL to `https://scalvs.app/api/whatsapp` with that verify token and subscribe to `messages`.
+
+Every call's `X-Hub-Signature-256` is checked; numbers not on the list get no reply; each message is answered once.
+
 ## Microsoft Teams channel (`/api/teams/messages`)
 
 Mention the bot in a Teams channel or group chat, or message it directly, and a SCALVS.ai agent answers in that conversation (web search, no connected apps).
@@ -229,6 +238,7 @@ Set secrets with `npx wrangler secret put <NAME>`, or put them in a git-ignored 
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_ALLOWED_CHATS` | secret / secret / var | Optional Telegram channel (see below). Off until all are set. |
 | `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `SLACK_ALLOWED_TEAMS` | secret / secret / var | Optional Slack channel (see below). Off until all are set. |
 | `DISCORD_PUBLIC_KEY` / `DISCORD_ALLOWED_GUILDS` | var / var | Optional Discord channel (see below). Off until both are set. |
+| `WHATSAPP_TOKEN` / `WHATSAPP_APP_SECRET` / `WHATSAPP_VERIFY_TOKEN` / `WHATSAPP_ALLOWED_NUMBERS` | secret / secret / secret / var | Optional WhatsApp channel (see below); `WHATSAPP_PHONE_ID` limits it to one business number. Off until the first three are set. |
 | `TEAMS_APP_ID` / `TEAMS_APP_PASSWORD` / `TEAMS_ALLOWED_TENANTS` / `TEAMS_APP_TENANT` | var / secret / var / var | Optional Microsoft Teams channel (see below). Off until the id and secret are set; `TEAMS_APP_TENANT` only for a single-tenant bot. |
 | `HRVST_USAGE_URL` / `HRVST` | build var / build var | HRVST usage collection (see below): the HRVST server's `https://…/v1/usage`. Read by `npm run build`; off until set, `HRVST=off` turns it off. |
 
