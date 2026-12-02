@@ -2,6 +2,13 @@
 
 Times are Europe/Moscow.
 
+## 3 December 2026, third session (branch `feat/scalvs-12h-claude-build`)
+
+Android test gate (before push): `npm test` 304/304, `npm run check`, `npm run build`; `cap sync android`;
+`gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (lint: no new issues). Debug APK
+installed on the connected device (adb), launched, still running after 12 s, no `FATAL EXCEPTION` in
+logcat; the Ads SDK read the manifest app id (AdMob wiring live).
+
 ## 2 December 2026, second session (branch `feat/scalvs-12h-claude-build`)
 
 Start: `npm test` 247/247 (one sync test flaky), check, build, smoke and `wrangler deploy --dry-run` OK.
