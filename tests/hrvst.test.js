@@ -205,3 +205,11 @@ test('screen views go out as screen.view with ids removed; UTM tags as one campa
   assert.deepEqual(touch.props, { utm_source: 'telegram', utm_campaign: 'launch', touch: 'first' });
   assert.ok(sent.every((e) => /^[A-Za-z0-9_-]{10,20}$/.test(e.eid)), 'each event has a dedup id');
 });
+
+test('feature use is reported by name only for search mentions and forecasts', async () => {
+  const { readFileSync } = await import('node:fs');
+  const runner = readFileSync(new URL('../src/runner.js', import.meta.url), 'utf8');
+  const forecaster = readFileSync(new URL('../src/forecaster.js', import.meta.url), 'utf8');
+  assert.match(runner, /feature\('search\.mention'\)/);
+  assert.match(forecaster, /feature\('forecast\.start'\)/);
+});

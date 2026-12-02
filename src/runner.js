@@ -5,7 +5,7 @@
 import { getState, update, uid, plan } from './store.js';
 import { REWARD_RULES, TEMPLATES } from './data.js';
 import { enabledPlugins } from './grok.js';
-import { track } from './usage.js';
+import { track, feature } from './usage.js';
 
 let liveStatus = null; // null = unknown, true = live model, false = demo
 const API_URL = 'api/run'; // relative, so the app also works from a subfolder
@@ -426,6 +426,7 @@ export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
     attached: [],
   };
   update((st) => { st.runs.unshift(run); });
+  feature('search.mention');
   const ctrl = new AbortController();
   controllers.set(run.id, ctrl);
   (async () => {

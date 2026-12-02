@@ -5,6 +5,7 @@
 import { getState, update, uid, plan } from './store.js';
 import { REWARD_RULES } from './data.js';
 import { creditUsage } from './runner.js';
+import { feature } from './usage.js';
 
 const API_URL = 'api/forecast';
 export const POLL_MS = 4000;
@@ -61,6 +62,7 @@ export async function startForecast(input) {
   if (cost > creditUsage().available) {
     return { error: `A forecast uses ${cost} AI credits and you have ${creditUsage().available} left this month on the ${plan().label} plan.` };
   }
+  feature('forecast.start');
   if (liveStatus === null) await checkForecastLive();
 
   let job;

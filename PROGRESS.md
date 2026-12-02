@@ -24,10 +24,11 @@ already in this branch (patch-equivalent) or was reviewed below.
 | HRVST collector re-vendored at HRVST `aad23b7`, then `704df99` (adds `assign()` for experiments; SCALVS does not call it yet) (event ids for server dedup, typed helpers, automatic error hashes and web vitals); SCALVS now sends `screen.view` through `screen()` and one `campaign.touch`; search queries deliberately not sent. Collector test compares with line endings normalised | `public/hrvst-usage.js`, `src/usage.js`, `src/app.js`, `scripts/hrvst-boot.mjs` | `tests/hrvst.test.js` |
 | Microsoft Teams channel: mention or message the bot and a SCALVS.ai agent answers (see commit 3f1a163); off until configured | `api/teams-bot.js`, `worker.js`, `dev-server.mjs` | `tests/teams-bot.test.js` |
 | HRVST collector re-vendored again (device queue kept per Cumulus ID account; `owner` passed from `src/usage.js`/`hrvst-boot`); matches HRVST's current `src/collector/hrvst-usage.js` byte for byte apart from the header line | `public/hrvst-usage.js` | `tests/hrvst.test.js` |
+| HRVST `feature()` events (name only, no text): `search.mention` and `forecast.start` | `src/runner.js`, `src/forecaster.js` | `tests/hrvst.test.js` |
 | Sync retry test waited a fixed 20 ms on real sealing work and flaked under load; it now waits on the outcome | `tests/sync.test.js` | 5/5 runs |
 | Smoke test ignores the vendored Amplitude SDK's "Failed to fetch" when its host is unreachable | `scripts/smoke.mjs` | `npm run smoke` |
 
-Checks: `npm test` 303/303, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
+Checks: `npm test` 304/304, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
 Android debug APK built locally; Phone apps workflow on this branch (run 46840685425): Android and
 iOS builds succeeded with the AdMob changes.
 
