@@ -1,0 +1,148 @@
+// HRVST usage collection: the official collector (vendored verbatim), its boot as app "scalvs",
+// and the src/usage.js hook the app calls.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import vm from 'node:vm';
+import { hrvstBoot, hrvstEndpoint } from '../scripts/hrvst-boot.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const read = (p) => readFileSync(join(root, p), 'utf8');
+const URL_OK = 'https://hrvst.test/v1/usage';
+
+test('endpoint: only https (http on localhost) ending in /v1/usage', () => {
+  assert.equal(hrvstEndpoint(URL_OK), URL_OK);
+  assert.equal(hrvstEndpoint('https://hrvst.test/v1/usage/'), URL_OK);
+  assert.equal(hrvstEndpoint('http://localhost:8787/v1/usage'), 'http://localhost:8787/v1/usage');
+  for (const bad of ['', undefined, 'http://hrvst.test/v1/usage', 'https://hrvst.test/', 'https://hrvst.test/v1/usage?x=1',
+    'https://u:p@hrvst.test/v1/usage', 'javascript:alert(1)//v1/usage', 'https://hrvst.test/v1/usage";alert(1);"']) {
+    assert.equal(hrvstEndpoint(bad), '', String(bad));
+  }
+});
+
+test('boot is off without a URL or with HRVST=off', () => {
+  assert.match(hrvstBoot({}), /HRVST is off/);
+  assert.match(hrvstBoot({ HRVST_USAGE_URL: URL_OK, HRVST: 'off' }), /HRVST is off/);
+  assert.match(hrvstBoot({ HRVST_USAGE_URL: 'http://evil.test/v1/usage' }), /HRVST is off/);
+  const on = hrvstBoot({ HRVST_USAGE_URL: URL_OK });
+  assert.match(on, /app: "scalvs"/);
+  assert.match(on, /"https:\/\/hrvst\.test\/v1\/usage"/);
+  // The committed stub stays off, so no host is baked into git.
+  assert.match(read('public/hrvst-boot.js'), /HRVST is off/);
+});
+
+test('public/hrvst-usage.js is the official collector, unchanged', (t) => {
+  const vendored = read('public/hrvst-usage.js').replace(/^\/\*[^\n]*\*\/\n/, '');
+  assert.match(vendored, /window\.HRVSTUsage = \{ init \}/);
+  const source = join(root, '..', '_wt-hrvst-claude-8h', 'src', 'collector', 'hrvst-usage.js');
+  if (!existsSync(source)) return t.skip('HRVST worktree not on this machine');
+  assert.equal(vendored, readFileSync(source, 'utf8'));
+});
+
+test('index.html loads the collector, then its boot', () => {
+  const html = read('index.html');
+  const a = html.indexOf('/public/hrvst-usage.js');
+  const b = html.indexOf('/public/hrvst-boot.js');
+  assert.ok(a > 0 && b > a);
+  assert.ok(html.indexOf('/public/cumulus-bar.js') < a, 'Cumulus ID loads first');
+});
+
+/** Runs the collector and boot in a fake browser; returns the requests it made. */
+function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537.36' } = {}) {
+  const requests = [];
+  const listeners = {};
+  const ctx = {
+    navigator: { userAgent: ua },
+    document: { visibilityState: 'visible', addEventListener() {} },
+    CumulusID: { token: () => (signedIn ? 'tok-123' : null) },
+    setTimeout: (fn) => { ctx.pending.push(fn); return ctx.pending.length; },
+    clearTimeout() {},
+    pending: [],
+    Event: class { constructor(type) { this.type = type; } },
+    addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+    dispatchEvent: (e) => { (listeners[e.type] || []).forEach((fn) => fn(e)); return true; },
+    fetch: async (url, init) => {
+      requests.push({ url, init, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+    Date, JSON, Promise, Error, Object, String, Number,
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read('public/hrvst-usage.js'), ctx);
+  vm.runInContext(hrvstBoot({ HRVST_USAGE_URL: URL_OK }), ctx);
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setImmediate(r));
+      const fns = ctx.pending.splice(0);
+      fns.forEach((fn) => fn());
+    }
+  };
+  return { ctx, requests, flush };
+}
+
+test('signed in: creates the collection record and sends app.open as app "scalvs" with the Cumulus ID token', async () => {
+  const { ctx, requests, flush } = browser();
+  ctx.SCALVS_USAGE.track('run.finish', { status: 'completed', email: 'a@b.c', user_name: 'x', task: 'x'.repeat(200) });
+  await flush();
+  const consent = requests.find((r) => r.url === `${URL_OK}/consents`);
+  assert.ok(consent);
+  assert.deepEqual(consent.body, { app: 'scalvs' });
+  assert.equal(consent.init.headers.authorization, 'Bearer tok-123');
+  assert.equal(consent.init.credentials, 'omit');
+  const sent = requests.filter((r) => r.url === `${URL_OK}/events`).flatMap((r) => r.body.events);
+  assert.ok(requests.filter((r) => r.url === `${URL_OK}/events`).every((r) => r.body.app === 'scalvs'));
+  const open = sent.find((e) => e.name === 'app.open');
+  assert.deepEqual(open.props, { platform: 'web' });
+  const finish = sent.find((e) => e.name === 'run.finish');
+  assert.deepEqual(finish.props, { status: 'completed' }, 'identity keys and long text dropped');
+});
+
+test('signed out: nothing is sent', async () => {
+  const { ctx, requests, flush } = browser({ signedIn: false });
+  ctx.SCALVS_USAGE.track('view.command');
+  await flush();
+  assert.equal(requests.length, 0);
+});
+
+test('platform is a coarse word, never the browser string', async () => {
+  const cases = [
+    ['Mozilla/5.0 (Linux; Android 15; KM4 Build/X; wv) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36', 'android'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', 'ios'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', 'web'],
+    ['Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 SCALVS/0.1.0 Chrome/140 Electron/38.0.0 Safari/537.36', 'desktop'],
+  ];
+  for (const [ua, want] of cases) {
+    const { requests, flush } = browser({ ua });
+    await flush();
+    const open = requests.flatMap((r) => r.body.events || []).find((e) => e.name === 'app.open');
+    assert.equal(open.props.platform, want, ua);
+  }
+});
+
+test('src/usage.js holds actions until the collector starts, then hands them over', async () => {
+  const seen = [];
+  const listeners = {};
+  globalThis.window = {
+    addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+  };
+  try {
+    const { track, resetUsage } = await import(`../src/usage.js?t=${Date.now()}`);
+    resetUsage();
+    track('view.Command Center');
+    track('run.start', { steps: 2 });
+    assert.equal(seen.length, 0);
+    window.SCALVS_USAGE = { track: (name, props) => seen.push([name, props]) };
+    listeners['scalvs-usage'].forEach((fn) => fn());
+    assert.deepEqual(seen, [['view.command_center', undefined], ['run.start', { steps: 2 }]]);
+    track('run.finish', { status: 'completed' });
+    assert.deepEqual(seen.at(-1), ['run.finish', { status: 'completed' }]);
+    window.SCALVS_USAGE = { track: () => { throw new Error('boom'); } };
+    track('view.command'); // never throws into the app
+    for (let i = 0; i < 50; i++) track(`view.x${i}`);
+  } finally {
+    delete globalThis.window;
+  }
+});

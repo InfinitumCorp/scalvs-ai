@@ -8,6 +8,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserConfig } from './scripts/browser-config.mjs';
 import { mixpanelBoot } from './scripts/mixpanel-boot.mjs';
+import { hrvstBoot } from './scripts/hrvst-boot.mjs';
 import * as runApi from './api/run.js';
 import * as forecastApi from './api/forecast.js';
 import * as connectorsApi from './api/connectors.js';
@@ -77,6 +78,10 @@ createServer(async (req, res) => {
     if (path === '/' || path === '\\') path = '/index.html';
     if (url.pathname === '/public/mixpanel-boot.js') {
       res.writeHead(200, { 'content-type': TYPES['.js'] }).end(mixpanelBoot());
+      return;
+    }
+    if (url.pathname === '/public/hrvst-boot.js') {
+      res.writeHead(200, { 'content-type': TYPES['.js'] }).end(hrvstBoot());
       return;
     }
     if (url.pathname === '/src/config.js') {

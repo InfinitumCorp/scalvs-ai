@@ -106,6 +106,12 @@ events with request URL `https://scalvs.app/api/slack/events`, and set `SLACK_BO
 `SLACK_SIGNING_SECRET` and `SLACK_ALLOWED_TEAMS` (workspace ids). Every request's signature is
 checked; bots, edits and other workspaces are ignored; runs use no connected apps.
 
+## HRVST usage (`public/hrvst-usage.js`)
+
+SCALVS.ai sends usage to the signed-in person's Infinitum user file through the official HRVST collector, vendored verbatim from Infinitum HRVST `src/collector/hrvst-usage.js`, as app `scalvs`. It starts only when a Cumulus ID token is present, and only once `npm run build` ran with `HRVST_USAGE_URL` set (the HRVST server must list `https://scalvs.app` and the mirror in its `HRVST_USAGE_ORIGINS`).
+
+What is sent: `app.open` with `platform` (`web`, `desktop`, `android` or `ios`, never the browser string), `view.<screen>`, and `run.start` / `run.finish` with step count, mode, skill id and status. Never task text, agent names, ids or answers. The collector and the HRVST server both drop identity and location keys. The phone apps load scalvs.app, so they are covered by the same hook. To refresh the collector, copy the file again (`tests/hrvst.test.js` checks it is unchanged).
+
 ## Sync across devices (`/api/sync`)
 
 Signed in with Cumulus ID, a person's agents, teams, Context Vault, recent run history and finished forecasts follow them to every browser, desktop and phone app where they sign in. Run history is the newest finished runs (up to 25, within 96 KB, text only, about 24 KB per run at most; history only takes the room agents, teams and the vault leave under the 256 KB cap); finished forecasts sync with their ReportAgent chat (up to 10, within 80 KB). Running and private runs, running forecasts, images, attachments and screenshots stay on the device, as do the simulated wallet, plan and billing (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
@@ -201,6 +207,7 @@ Set secrets with `npx wrangler secret put <NAME>`, or put them in a git-ignored 
 | `CONJURE_TOKEN` | secret | Token for that proxy. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_ALLOWED_CHATS` | secret / secret / var | Optional Telegram channel (see below). Off until all are set. |
 | `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `SLACK_ALLOWED_TEAMS` | secret / secret / var | Optional Slack channel (see below). Off until all are set. |
+| `HRVST_USAGE_URL` / `HRVST` | build var / build var | HRVST usage collection (see below): the HRVST server's `https://…/v1/usage`. Read by `npm run build`; off until set, `HRVST=off` turns it off. |
 
 There's no database: all state stays in the browser (`localStorage`), so this app has no Supabase schema.
 

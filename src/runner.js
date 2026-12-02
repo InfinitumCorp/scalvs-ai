@@ -5,6 +5,7 @@
 import { getState, update, uid, plan } from './store.js';
 import { REWARD_RULES, TEMPLATES } from './data.js';
 import { enabledPlugins } from './grok.js';
+import { track } from './usage.js';
 
 let liveStatus = null; // null = unknown, true = live model, false = demo
 const API_URL = 'api/run'; // relative, so the app also works from a subfolder
@@ -229,6 +230,7 @@ export function startRun({ task, agentIds, title, opts = {} }) {
     let finished = 0;
     st.runs = st.runs.filter(r => isActive(r) || finished++ < 40);
   });
+  track('run.start', { steps: steps.length, ...(run.kind ? { mode: run.kind } : {}), ...(run.skill ? { skill: run.skill } : {}) });
   advance(run.id);
   return { run };
 }
@@ -311,6 +313,7 @@ async function advance(runId) {
       r.status = 'failed';
       r.error = err?.message || 'The agent step failed. Please retry.';
     });
+    track('run.finish', { status: 'failed' });
   } finally {
     if (controllers.get(runId) === controller) controllers.delete(runId);
   }
@@ -331,6 +334,7 @@ export function stopRun(runId, reason) {
     r.finishedAt = Date.now();
     if (reason) r.error = reason;
   });
+  track('run.finish', { status: 'stopped' });
 }
 
 // Runs persisted as "running" with no live controller were cut off by a page
@@ -350,6 +354,7 @@ export function approve(runId) {
     r.current += 1;
     r.status = 'running';
   });
+  track('run.approve');
   advance(runId);
 }
 
@@ -360,6 +365,7 @@ export function reject(runId) {
     r.steps[r.current].status = 'rejected';
     r.status = 'rejected';
   });
+  track('run.finish', { status: 'rejected' });
 }
 
 function complete(runId) {
@@ -369,6 +375,7 @@ function complete(runId) {
     r.verified = false;
     r.finishedAt = Date.now();
   });
+  track('run.finish', { status: 'completed' });
 }
 
 export function clearFinished() {

@@ -4,6 +4,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { browserConfig } from './browser-config.mjs';
 import { mixpanelBoot } from './mixpanel-boot.mjs';
+import { hrvstBoot } from './hrvst-boot.mjs';
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
@@ -17,5 +18,7 @@ cpSync('public', 'dist/public', { recursive: true });
 writeFileSync('dist/src/config.js', browserConfig());
 // Mixpanel boot from MIXPANEL_PROJECT_TOKEN / MIXPANEL_REGION / MIXPANEL (off until a token is set).
 writeFileSync('dist/public/mixpanel-boot.js', mixpanelBoot());
+// HRVST usage collector boot from HRVST_USAGE_URL / HRVST (off until the URL is set).
+writeFileSync('dist/public/hrvst-boot.js', hrvstBoot());
 writeFileSync('dist/_headers', '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/sw.js\n  Cache-Control: no-cache\n/manifest.webmanifest\n  Content-Type: application/manifest+json\n');
 console.log('dist/ ready');
