@@ -32,6 +32,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 ///   With no banner the insets are 0 and the layout is exactly as before.
 class ScalvsBridgeViewController: CAPBridgeViewController {
     private var adInset: CGFloat = 0
+    /// hideBanner/resumeBanner only flip isHidden, which starts no layout pass: watch it.
+    private var bannerHidden: NSKeyValueObservation?
+    private weak var watchedBanner: UIView?
 
     /// AdMob banner on. Set `adsEnabled` to false to turn it off.
     /// Debug builds serve Google's TEST banner unit; release builds the SCALVS.ai unit
@@ -59,7 +62,14 @@ class ScalvsBridgeViewController: CAPBridgeViewController {
         super.viewDidLayoutSubviews()
         guard let webView = webView else { return }
         var inset: CGFloat = 0
-        if let banner = webView.subviews.first(where: Self.isBanner),
+        let found = webView.subviews.first(where: Self.isBanner)
+        if let found = found, found !== watchedBanner {
+            watchedBanner = found
+            bannerHidden = found.observe(\.isHidden, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.view.setNeedsLayout() }
+            }
+        }
+        if let banner = found,
            !banner.isHidden, banner.alpha > 0, banner.frame.height > 0,
            banner.frame.minY > webView.bounds.midY {
             inset = max(0, webView.bounds.maxY - banner.frame.minY)
