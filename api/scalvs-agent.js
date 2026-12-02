@@ -68,7 +68,22 @@ export async function verifyCidAccessToken(token, { issuer, audience, getKeys, n
  * session stops working at once, not at expiry) and names the same subject. The verified `sub`
  * is the person; answers are cached for a minute. Server to server, so Russia's blocks don't apply.
  */
-export function createCidVerifier({ issuer = DEFAULT_ISSUER, audience = CID_CLIENT_ID, fetch: fetchImpl, now = () => Date.now() } = {}) {
+export function createCidVerifier({ issuer = DEFAULT_ISSUER, ...opts } = {}) {
+  // CID_ISSUER may list several issuers (comma or space separated), e.g. the main realm and the
+  // Russia mirror's realm. They must serve the same accounts: a token's `sub` is the person either way.
+  const issuers = [...new Set(String(issuer || DEFAULT_ISSUER).split(/[\s,]+/).filter(Boolean).map((i) => i.replace(/\/+$/, '')))];
+  if (issuers.length === 1) return createSingleIssuerVerifier({ issuer: issuers[0], ...opts });
+  const byIssuer = new Map(issuers.map((i) => [i, createSingleIssuerVerifier({ issuer: i, ...opts })]));
+  return async function verify(token) {
+    let iss;
+    try { iss = b64urlJson(String(token).split('.')[1] || '').iss; } catch { return null; }
+    // The unverified iss only picks which issuer's keys to check against; that verifier checks iss again.
+    const one = typeof iss === 'string' ? byIssuer.get(iss.replace(/\/+$/, '')) : null;
+    return one ? one(token) : null;
+  };
+}
+
+function createSingleIssuerVerifier({ issuer = DEFAULT_ISSUER, audience = CID_CLIENT_ID, fetch: fetchImpl, now = () => Date.now() } = {}) {
   const base = String(issuer).replace(/\/+$/, '');
   const oidc = `${base}/protocol/openid-connect`;
   const cache = new Map();

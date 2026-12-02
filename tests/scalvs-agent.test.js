@@ -152,3 +152,26 @@ test('a new issuer key is accepted at once (the cut-over); made-up key ids canno
   assert.equal(await v(await forged.sign({ sid: 's3' })), null);
   assert.equal(certs, 2, 'no second fetch inside 30 s');
 });
+
+test('CID_ISSUER can list several issuers (main realm and the Russia mirror): each token checks against its own', async () => {
+  const MIRROR = 'https://ru.id.cumuluscloud.app/realms/cumulus';
+  const main = await issuer('main');
+  const mirror = await issuer('ru');
+  const calls = [];
+  const v = createCidVerifier({
+    issuer: `${ISSUER}, ${MIRROR}/`,
+    fetch: async (url) => {
+      calls.push(url);
+      if (url === `${ISSUER}/protocol/openid-connect/certs`) return new Response(JSON.stringify({ keys: [main.jwk] }));
+      if (url === `${MIRROR}/protocol/openid-connect/certs`) return new Response(JSON.stringify({ keys: [mirror.jwk] }));
+      return new Response(JSON.stringify({ sub: 'cid_7c1e' }));
+    },
+  });
+  assert.equal(await v(await main.sign()), 'cid_7c1e');
+  assert.equal(await v(await mirror.sign({ iss: MIRROR })), 'cid_7c1e');
+  assert.ok(calls.includes(`${MIRROR}/protocol/openid-connect/userinfo`));
+  // A mirror-claimed token signed with the main realm's key, or an unlisted issuer, is refused.
+  assert.equal(await v(await main.sign({ iss: MIRROR })), null);
+  assert.equal(await v(await main.sign({ iss: 'https://evil.example/realms/cumulus' })), null);
+  assert.equal(await v('not.a.token'), null);
+});

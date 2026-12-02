@@ -23,6 +23,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
 | Cross-device sync for Cumulus ID accounts: agents, teams and the Context Vault saved to `/api/sync` (sealed in KV per cid, revisioned, 409 on conflict) and merged by item on every device (3-way against the last agreed copy; starter items not duplicated on first sign-in). Background only, no UI change | `api/sync.js`, `src/sync-doc.js`, `src/sync.js`, `src/app.js`, `src/store.js`, `worker.js` | `tests/sync.test.js` (new) |
+| `CID_ISSUER` accepts several issuers (main realm + Russia mirror realm); each token is verified against the issuer it names, unlisted issuers refused | `api/scalvs-agent.js` | `tests/scalvs-agent.test.js` |
 | Connected apps follow the Cumulus ID: connector requests and agent runs that carry the access token use the account's record (OAuth sign-ins started while signed in land there too); the browser's cookie-owned connections, custom connectors and audit trail move in once; an expired token gets 401 / no tools rather than the browser's record | `api/_owner.js` (new), `api/connectors.js`, `src/views/connect.js`, `src/runner.js` | `tests/connectors.test.js` |
 | Agent Studio schedules run: an agent set to hourly/daily/weekly gets one server automation (standing task: carry out its instructions and report what changed), kept in step on save, removed on "On demand" or delete; automations keep the live Web search tool | `api/automations.js`, `src/agent-schedule.js` (new), `src/views/studio.js` | `tests/automations.test.js`; browser check on the dev server |
 | OpenClaw e2e workflow: the first SCALVS call prefills OpenClaw's ~13.5k-token prompt cold on the CPU runner (204 s when it passed, over 300 s when it failed); per-call limit raised to 540 s | `.github/workflows/openclaw-e2e.yml` | CI |
@@ -74,15 +75,15 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Open items (need William or another repo)
 
-- Russia without VPN: the web account bar always uses `id.cumuluscloud.app`. Pointing the
-  Russia mirror at `ru.id.cumuluscloud.app` needs to know which `iss` that mirror's tokens carry
-  (the server verifier accepts one issuer, `CID_ISSUER`); not changed without that.
+- Russia without VPN: the web account bar always uses `id.cumuluscloud.app`. The server side is
+  ready: `CID_ISSUER` now takes a comma-separated list, so adding the mirror realm's `iss` there and
+  pointing the Russia mirror's bar at it is all that's left; that needs the mirror's real `iss` value.
 - iOS `AmplitudeBoot.swift` has no explicit lat/lng switch; the SDK does not collect location
   unless the app asks for it, and this app does not.
 
 ### Checks
 
-`npm test` (231), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (232), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):
