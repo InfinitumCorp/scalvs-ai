@@ -197,10 +197,10 @@ dev-server.mjs        zero-dependency local server
 
 ## Next steps
 
-- Sync runs and forecast history across devices (agents, teams and the vault already sync)
-- Real connectors (email, Slack, GitHub) behind OAuth, with approvals enforced server-side
-- Server-side scheduler for scheduled agents
-- Tool use in the agent runtime (web search, files) with per-tool approval
+- Sync runs and forecast history across devices (agents, teams, the vault and automations already follow the Cumulus ID)
+- Agent Studio's per-agent schedule: run scheduled agents through the automations cron (automations already run server-side)
+- Files as a live agent tool (Cumulus://Cloud); web search and connected apps are already live tools, with write tools off until allowed
+- Connector sign-in per Cumulus ID instead of per browser cookie
 
 © 2026 Infinitum Corporation
 
