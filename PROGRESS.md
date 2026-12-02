@@ -14,8 +14,18 @@ already in this branch (patch-equivalent) or was reviewed below.
 | AdMob flags reached the shell too late (Android injected them in `onCreate` before the page existed, iOS 0.4 s later), so `boot()` never saw them: now set at document start (Android `addDocumentStartJavaScript` for `https://localhost`, `evaluateJavascript` kept as fallback; iOS `WKUserScript` in `ScalvsBridgeViewController`) | `MainActivity.java`, `SceneDelegate.swift` | `tests/admob.test.js` |
 | The plugin lays the banner over the bottom of the web view, which would hide the sticky composer: Android gives the WebView a bottom margin equal to the visible banner (`AdInset`), iOS matching content and viewport insets. No banner, no layout change | `AdInset.java` (new), `SceneDelegate.swift` | Android debug APK built locally |
 | Automations: OpenBot-style event triggers. `POST /api/automations/:id/webhook` makes a secret URL (hash only stored; a new one replaces the old; `DELETE` or deleting the automation turns it off). `POST /api/automations/hook/:token` (≤ 8 KB) runs it with the body fenced off as data, without the account's connected apps, sharing Run now's cooldown, schedule unchanged, run marked `via: "event"`. API only | `api/automations.js` | `tests/automations.test.js` |
+| Automations deliver each run's result (OpenBot-style channels): `{ deliver: url }` on create/update (null removes); Slack and Discord incoming webhooks get their own format, any other public https URL gets JSON. IP literals, localhost/internal names, credentials and ports refused; no redirects; 5 s timeout; the URL is never sent back (only kind and host); runs record `delivered` | `api/automations.js` | `tests/automations.test.js` |
+| Code review fixes (medium, whole branch): event runs complete inside the request (waitUntil is cut off ~30 s after the response) and answer 200/502 with the result; webhooks survive the sign-in move into the account; Studio schedule removal drops the webhook ref; payload angle brackets escaped so the data fence can't be closed; the cron skips running automations and results are prepended to the current history (overlapping runs all kept); chunked bodies read as a stream and capped; iOS re-lays out when the banner is hidden or shown | `api/automations.js`, `SceneDelegate.swift` | `tests/automations.test.js` |
 | Sync retry test waited a fixed 20 ms on real sealing work and flaked under load; it now waits on the outcome | `tests/sync.test.js` | 5/5 runs |
 | Smoke test ignores the vendored Amplitude SDK's "Failed to fetch" when its host is unreachable | `scripts/smoke.mjs` | `npm run smoke` |
+
+Checks: `npm test` 264/264, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
+Android debug APK built locally; Phone apps workflow on this branch (run 46840685425): Android and
+iOS builds succeeded with the AdMob changes.
+
+Play Console / App Store notes for William: with ads on, the Play Data safety form must declare the
+advertising ID (Google Mobile Ads adds `AD_ID`), and App Store privacy must list ads data. AdMob's
+consent form (UMP) is shown where required before any ad request.
 
 ## 2 December 2026 build session (Claude Code, branch `feat/scalvs-8h-claude-build`, merged as PR #38)
 
@@ -97,6 +107,7 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 | Routines started by an event (webhook) | **Added** (second session): automation webhooks |
+| Channels (Slack and others) | Results delivered to Slack/Discord/any webhook (second session); inbound chat channels not yet |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
 language, Slack/Teams channels. (Audit trail and event triggers: API only.)
