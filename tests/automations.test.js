@@ -293,3 +293,13 @@ test('automations moved in from a signed-out browser get no connected apps until
   assert.equal(moved.fromBrowser, undefined);
   auto.useCidVerifier(null);
 });
+
+test('responses never include server-side bookkeeping (cid, fromBrowser)', async () => {
+  const env = makeEnv();
+  auto.useCidVerifier(async (t) => (t === 'w' ? 'cid_w5' : null));
+  const r = await auto.handle(new Request(ORIGIN + '/api/automations', { method: 'POST', headers: { authorization: 'Bearer w', 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ task: 'Brief', every: 'day' }) }), env).then((x) => x.json());
+  assert.equal(r.automation.cid, undefined);
+  const list = await auto.handle(new Request(ORIGIN + '/api/automations', { headers: { authorization: 'Bearer w' } }), env).then((x) => x.json());
+  assert.ok(list.automations.length === 1 && !('cid' in list.automations[0]));
+  auto.useCidVerifier(null);
+});

@@ -23,6 +23,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | Automations keep the `/skill` of the run they were made from (known ids only) | `src/grok.js`, `api/automations.js` | `tests/automations.test.js` |
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
 | Cross-device sync for Cumulus ID accounts: agents, teams and the Context Vault saved to `/api/sync` (sealed in KV per cid, revisioned, 409 on conflict) and merged by item on every device (3-way against the last agreed copy; starter items not duplicated on first sign-in). Background only, no UI change | `api/sync.js`, `src/sync-doc.js`, `src/sync.js`, `src/app.js`, `src/store.js`, `worker.js` | `tests/sync.test.js` (new) |
+| Automation API responses leave out server-side bookkeeping (`cid`, `fromBrowser`) | `api/automations.js` | `tests/automations.test.js` |
 | Browser smoke test: `npm run smoke` serves the app, opens every screen in headless Chrome and runs one task, an Agent Studio edit and one forecast end to end in demo mode, failing on page errors, same-origin console errors, failed script loads or an empty screen; runs in CI (`playwright-core` only, no browser download) | `scripts/smoke.mjs` (new), `package.json`, `.github/workflows/ci.yml` | verified it fails on a broken import |
 | Sync retries a failed save (offline, 429, server error) with backoff from 15 s to 5 min instead of waiting for the next edit; signed-out (401) is not retried | `src/sync.js` | `tests/sync.test.js` |
 | Audit trail marks connector calls from scheduled automations as `via: "automation"` | `api/connectors.js` | `tests/connectors.test.js` |
@@ -91,7 +92,7 @@ language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Checks
 
-`npm test` (246), `npm run smoke`, `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (247), `npm run smoke`, `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):

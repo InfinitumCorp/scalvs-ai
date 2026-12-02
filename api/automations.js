@@ -208,7 +208,13 @@ export async function handle(request, env) {
   const tag = (l) => { if (cid) for (const x of l) if (x && !x.fromBrowser) x.cid = cid; return l; };
   if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
-  const out = (body, status = 200) => json(body, status, setCookie);
+  // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
+  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, ...rest } = a; return rest; };
+  const out = (body, status = 200) => json({
+    ...body,
+    ...(Array.isArray(body.automations) ? { automations: body.automations.map(view) } : {}),
+    ...(body.automation ? { automation: view(body.automation) } : {}),
+  }, status, setCookie);
 
   if (request.method === 'GET') return out({ automations: list });
 
