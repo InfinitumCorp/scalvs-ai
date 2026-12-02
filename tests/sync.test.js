@@ -335,3 +335,45 @@ test('forecast history: finished forecasts and their ReportAgent chat follow the
   assert.equal(phone.state.forecasts[0].chat[1].content, 'Because.');
   assert.deepEqual(laptop.state.forecasts.map((f) => f.id), ['f_run', 'f2', 'f_big']);
 });
+
+test('review fixes: budget cut-offs never delete on other devices; one huge run does not empty history; history yields to a large Studio', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const runs = Array.from({ length: 25 }, (_, i) => runOf(`r${i}`, i + 1));
+  const a = device(handler, env, 'cid_w', []);
+  a.edit((st) => { st.runs = runs.map((r) => ({ ...r })); });
+  await a.s.pull();
+  const b = device(handler, env, 'cid_w', []);
+  await b.s.pull();
+  assert.equal(b.state.runs.length, 25);
+  b.edit((st) => { st.runs[24].steps[0].shot = 'local screenshot'; }); // r0, oldest
+  await b.s.flush();
+  // A adds a newer run: the server's copy drops r0, but B keeps it (it only fell out of the budget).
+  a.edit((st) => { st.runs.unshift(runOf('r100', 1000)); });
+  await a.s.flush();
+  await b.s.pull();
+  assert.ok(b.state.runs.some((r) => r.id === 'r0'));
+  assert.ok(b.state.runs.some((r) => r.id === 'r100'));
+  // A real delete inside the budget still reaches B.
+  a.edit((st) => { st.runs = st.runs.filter((r) => r.id !== 'r10'); });
+  await a.s.flush();
+  await b.s.pull();
+  assert.ok(!b.state.runs.some((r) => r.id === 'r10'));
+
+  // A 12-step team run with long outputs is capped, not dropped, and doesn't empty history.
+  const team = runOf('big', 5000, { task: 't'.repeat(4000), steps: Array.from({ length: 12 }, () => ({ agentId: 'a', name: 'A', status: 'done', output: 'o'.repeat(8000) })) });
+  const kept = sanitizeDoc({ runs: [team, runOf('small', 10)] }).runs;
+  assert.deepEqual(kept.map((r) => r.id), ['big', 'small']);
+  assert.ok(Buffer.byteLength(JSON.stringify(kept[0])) < 26 * 1024);
+
+  // Agents and vault near the cap: history takes only what's left, so the save stays under MAX_BYTES.
+  const vault = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, text: 'v'.repeat(3900), products: ['SCALVS.ai'] }));
+  const doc = sanitizeDoc({ vault, runs: Array.from({ length: 25 }, (_, i) => runOf(`h${i}`, i + 1, { steps: [{ agentId: 'a', name: 'A', status: 'done', output: 'x'.repeat(7000) }] })) });
+  assert.ok(Buffer.byteLength(JSON.stringify(doc)) <= 256 * 1024 - 8 * 1024);
+  assert.ok(doc.runs.length > 0);
+});
+
+test('a synced forecast\'s progress is always a number from 0 to 100', () => {
+  const [f] = sanitizeDoc({ forecasts: [{ id: 'f1', createdAt: 1, mode: 'live', job: { status: 'completed', progress: '"><img src=x onerror=alert(1)>' }, chat: [] }] }).forecasts;
+  assert.equal(f.job.progress, 0);
+});

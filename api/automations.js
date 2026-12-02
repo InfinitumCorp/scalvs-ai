@@ -169,7 +169,9 @@ async function cidOwner(env, cid, cookieOwner) {
     const left = [];
     for (const a of legacy) {
       if (!a || have.has(a.id) || (a.agentId && agents.has(a.agentId))) continue;
-      if (list.length < MAX_PER_OWNER) { list.push(a); if (a.agentId) agents.add(a.agentId); } else left.push(a);
+      // Moved in from a signed-out browser: may be someone else's on a shared computer, so it runs
+      // without the account's connected apps until the person switches it on again themselves.
+      if (list.length < MAX_PER_OWNER) { delete a.cid; a.fromBrowser = true; list.push(a); if (a.agentId) agents.add(a.agentId); } else left.push(a);
     }
     if (left.length < legacy.length) {
       await save(env, owner, list);
@@ -203,8 +205,8 @@ export async function handle(request, env) {
   }
   // Signed in: the account's automations remember its cid, so their scheduled runs can use the
   // account's connected apps (never set from the request body; clean() drops unknown fields).
-  const tag = (l) => { if (cid) for (const x of l) if (x) x.cid = cid; return l; };
-  if (cid && list.some((x) => x && x.cid !== cid)) await save(env, owner, tag(list));
+  const tag = (l) => { if (cid) for (const x of l) if (x && !x.fromBrowser) x.cid = cid; return l; };
+  if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
   const out = (body, status = 200) => json(body, status, setCookie);
 
@@ -234,6 +236,7 @@ export async function handle(request, env) {
       const changed = prev.every !== a.every;
       const hour = changed ? a.hour : prev.hour;
       list[i] = { ...prev, ...a, hour, agentId: action, next: changed ? nextRun({ ...a, hour }) : prev.next };
+      if (cid) delete list[i].fromBrowser; // the person's own Studio agent
     } else {
       if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations. Remove one to schedule this agent.` }, 400);
       list.unshift({ id: randomId(9), ...a, agentId: action, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] });
@@ -277,7 +280,11 @@ export async function handle(request, env) {
   }
   if (request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    if (typeof body.enabled === 'boolean') { a.enabled = body.enabled; if (a.enabled) a.next = nextRun(a); }
+    if (typeof body.enabled === 'boolean') {
+      a.enabled = body.enabled;
+      if (a.enabled) a.next = nextRun(a);
+      if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
+    }
     await save(env, owner, tag(list));
     return out({ automation: a });
   }

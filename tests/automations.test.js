@@ -272,3 +272,24 @@ test("an account's scheduled runs act for that account (connected apps); nothing
   assert.equal((await ownerOf(new Request('https://scalvs.internal/api/run', { method: 'POST', headers: { 'x-act-for': 'cid:cid_w3' } }), {})).owner, null);
   auto.useCidVerifier(null);
 });
+
+test('automations moved in from a signed-out browser get no connected apps until the person switches them on', async () => {
+  const env = makeEnv();
+  auto.useCidVerifier(async (t) => (t === 'w' ? 'cid_w4' : null));
+  const stored = () => [...env._m.entries()].filter(([k]) => k.startsWith('auto:') && !k.startsWith('auto-moved')).flatMap(([, v]) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } });
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Planted on a shared computer', every: 'hour' } });
+  const id = data.automation.id;
+  const signed = (path, opts = {}) => auto.handle(new Request(ORIGIN + path, { method: opts.method || 'GET', headers: { authorization: 'Bearer w', cookie: `scalvs_sid=${sid('P')}`, origin: ORIGIN, ...(opts.body ? { 'content-type': 'application/json' } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined }), env).then((r) => r.json());
+  const list = (await signed('/api/automations')).automations;
+  assert.ok(list.some((a) => a.id === id));
+  let moved = stored().find((a) => a.id === id);
+  assert.equal(moved.cid, undefined);
+  assert.equal(moved.fromBrowser, true);
+  await signed(`/api/automations/${id}`, { method: 'POST', body: { enabled: false } });
+  assert.equal(stored().find((a) => a.id === id).cid, undefined); // switching off isn't taking it on
+  await signed(`/api/automations/${id}`, { method: 'POST', body: { enabled: true } });
+  moved = stored().find((a) => a.id === id);
+  assert.equal(moved.cid, 'cid_w4');
+  assert.equal(moved.fromBrowser, undefined);
+  auto.useCidVerifier(null);
+});

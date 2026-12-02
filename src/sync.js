@@ -91,8 +91,10 @@ export function createSync({
             const mine = byId.get(r.id);
             return mine && fingerprint(one(mine)) === fingerprint(r) ? mine : r;
           });
-          // Older finished items past the sync budget were never synced, so they stay too.
-          const inBudget = new Set(sanitizeDoc({ [k]: local })[k].map((r) => r.id));
+          // Items past the sync budget (counted over this device's items and the server's together,
+          // with the same room as a real save) were never part of the synced copy, so they stay.
+          // An item inside that budget but missing from the server was deleted elsewhere.
+          const inBudget = new Set(sanitizeDoc({ ...clean, [k]: [...local, ...clean[k]] })[k].map((r) => r.id));
           const ids = new Set(synced.map((r) => r.id));
           const onlyHere = local.filter((r) => r && (!isSynced(r) || !inBudget.has(r.id)) && !ids.has(r.id));
           st[k] = [...onlyHere, ...synced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));

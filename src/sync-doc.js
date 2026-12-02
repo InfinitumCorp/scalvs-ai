@@ -12,6 +12,7 @@ export const LIMITS = { agents: 500, teams: 100, vault: 500, runs: 25, steps: 12
 export const RUN_BYTES = 96 * 1024;
 export const FORECAST_BYTES = 80 * 1024;
 const FORECASTS = 10;
+const HISTORY_MARGIN = 8 * 1024; // JSON framing, the `base` field and the request wrapper
 const FORECAST_MAX = 40 * 1024; // one forecast larger than this stays on its device
 export const COLLECTIONS = ['agents', 'teams', 'vault', 'runs', 'forecasts'];
 const FINISHED = new Set(['completed', 'failed', 'stopped', 'rejected']);
@@ -58,11 +59,15 @@ export const isSyncedRun = (r) => Boolean(r && typeof r === 'object' && FINISHED
 
 function run(r) {
   if (!isSyncedRun(r) || !ID.test(r.id) || !Array.isArray(r.steps)) return null;
-  const steps = r.steps.slice(0, LIMITS.steps).filter((x) => x && typeof x === 'object').map((x) => ({
+  const list = r.steps.slice(0, LIMITS.steps).filter((x) => x && typeof x === 'object');
+  // Each run stays under ~24 KB of text whatever its step count, so one long team run can't fill
+  // the history budget by itself.
+  const per = Math.min(LIMITS.output, Math.floor(20000 / Math.max(1, list.length)));
+  const steps = list.map((x) => ({
     agentId: str(x.agentId, 64),
     name: str(x.name, LIMITS.short) || 'Agent',
     status: STEP_STATUS.has(x.status) ? x.status : 'done',
-    output: str(x.output, LIMITS.output),
+    output: str(x.output, per),
     mode: typeof x.mode === 'string' ? x.mode.slice(0, 32) : null,
   }));
   if (!steps.length) return null;
@@ -93,6 +98,7 @@ function forecast(f) {
   let job;
   try { job = JSON.parse(JSON.stringify(f.job)); } catch { return null; }
   if (!job || typeof job !== 'object' || Array.isArray(job)) return null;
+  if ('progress' in job) job.progress = Math.max(0, Math.min(100, Number(job.progress) || 0));
   const chat = (Array.isArray(f.chat) ? f.chat : []).slice(-40)
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .map((m) => ({ role: m.role, content: m.content.slice(0, LIMITS.output) }));
@@ -103,15 +109,20 @@ function forecast(f) {
 const SHAPE = { agents: agent, teams: team, vault: memory, runs: run, forecasts: forecast };
 const HISTORY = { runs: { max: LIMITS.runs, bytes: RUN_BYTES }, forecasts: { max: FORECASTS, bytes: FORECAST_BYTES } };
 
-// Newest first, as many as fit the collection's budget (the same cut on every device and the server).
+const enc = new TextEncoder();
+const bytesOf = (v) => enc.encode(JSON.stringify(v)).length;
+
+// Newest first, as many as fit the collection's budget (the same cut on every device and the
+// server). An item too big on its own is skipped, not allowed to stop the ones after it.
 function budget(list, { max, bytes: limit }) {
   const sorted = [...list].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
   const kept = [];
   let bytes = 0;
   for (const r of sorted) {
     if (kept.length >= max) break;
-    bytes += JSON.stringify(r).length;
-    if (bytes > limit) break;
+    const size = bytesOf(r);
+    if (bytes + size > limit) continue;
+    bytes += size;
     kept.push(r);
   }
   return kept;
@@ -127,9 +138,18 @@ export function sanitizeDoc(doc) {
   const d = doc && typeof doc === 'object' ? doc : {};
   const out = {};
   for (const k of COLLECTIONS) {
+    if (HISTORY[k]) continue;
+    out[k] = uniqueById((Array.isArray(d[k]) ? d[k] : []).slice(0, LIMITS[k]).map(SHAPE[k]));
+  }
+  // History gets only the room the things people set up leave under MAX_BYTES (with a margin), so
+  // a large Studio or vault never makes the whole save too big. Runs first, then forecasts.
+  let room = MAX_BYTES - HISTORY_MARGIN - bytesOf(out);
+  for (const k of COLLECTIONS) {
+    if (!HISTORY[k]) continue;
     const list = Array.isArray(d[k]) ? d[k] : [];
-    // History is filtered (running, private) before the count limit, so active items don't take slots.
-    out[k] = HISTORY[k] ? budget(uniqueById(list.map(SHAPE[k])), HISTORY[k]) : uniqueById(list.slice(0, LIMITS[k]).map(SHAPE[k]));
+    // Filtered (running, private) before the count limit, so active items don't take slots.
+    out[k] = budget(uniqueById(list.map(SHAPE[k])), { max: HISTORY[k].max, bytes: Math.max(0, Math.min(HISTORY[k].bytes, room)) });
+    room -= bytesOf(out[k]);
   }
   return out;
 }
