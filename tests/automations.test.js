@@ -158,6 +158,36 @@ test('GET /api/automations/summary counts the list (no tasks or outputs); other 
   assert.deepEqual(h, { total: 2, active: 1, paused: 1, running: 0, failing: 1, runs: 3, failedRuns: 2, nextRun: 5000, lastRun: 900 });
 });
 
+test('GET /api/automations/runs lists the newest runs across automations, failed-only on request, owner only', async () => {
+  const env = makeEnv();
+  const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { name: 'Alpha', task: 'Alpha task', every: 'day' } });
+  const b = await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { name: 'Beta', task: 'Beta task', every: 'day' } });
+  const ownerKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
+  const list = JSON.parse(env._m.get(ownerKey));
+  for (const x of list) {
+    if (x.id === a.data.automation.id) x.runs = [{ at: 3000, ok: true, output: 'fine', shots: ['x'] }, { at: 1000, ok: false, error: 'boom' }];
+    if (x.id === b.data.automation.id) x.runs = [{ at: 2000, ok: false, error: 'late fail' }];
+  }
+  env._m.set(ownerKey, JSON.stringify(list));
+  const all = await call(env, '/api/automations/runs', { cookie: sid('N') });
+  assert.equal(all.res.status, 200);
+  assert.deepEqual(all.data.runs.map((r) => r.at), [3000, 2000, 1000], 'newest first, across both automations');
+  assert.equal(all.data.runs[0].automationName, 'Alpha');
+  assert.equal(all.data.runs[0].output, 'fine');
+  assert.equal(all.data.runs[1].error, 'late fail');
+  assert.equal('shots' in all.data.runs[0], false, 'screenshots are left out');
+  const failed = await call(env, '/api/automations/runs?failed=1', { cookie: sid('N') });
+  assert.deepEqual(failed.data.runs.map((r) => r.at), [2000, 1000], 'failed=1 keeps failed runs only');
+  const capped = await call(env, '/api/automations/runs?limit=1', { cookie: sid('N') });
+  assert.equal(capped.data.runs.length, 1);
+  assert.equal((await call(env, '/api/automations/runs?limit=abc', { cookie: sid('N') })).data.runs.length, 3, 'a bad limit falls back to the default');
+  assert.equal((await call(env, '/api/automations/runs', { cookie: sid('M') })).data.runs.length, 0, 'another visitor sees none');
+  assert.equal((await call(env, '/api/automations/runs', { method: 'POST', cookie: sid('N') })).res.status, 405);
+  // Pure helper: sorting and skipping of bad entries.
+  const h = auto.recentRuns([{ id: 'p', name: 'P', runs: [{ at: 5, ok: true, output: 'o' }, null, { at: 'x' }, { at: 9, ok: false, error: 'e' }] }, null], { failedOnly: false, limit: 10 });
+  assert.deepEqual(h.map((r) => r.at), [9, 5]);
+});
+
 test('DELETE /api/automations/:id/runs clears only that automation history; the automation stays, others are untouched', async () => {
   const env = makeEnv();
   const keep = await call(env, '/api/automations', { method: 'POST', cookie: sid('J'), body: { task: 'Keep me', every: 'day' } });

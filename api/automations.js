@@ -9,6 +9,7 @@
 //           ?status=failing lists those switched on with a failed run in a row;
 //           ?status=running lists those with a run in progress)
 //   GET    /api/automations/summary      -> { summary }   (counts only: total, active, paused, running, failing, runs, failedRuns, nextRun, lastRun)
+//   GET    /api/automations/runs         -> { runs }      (newest runs across all automations; ?failed=1 for failed only; ?limit=1..100, default 20)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   GET    /api/automations/:id          -> { automation }   (one automation, its runs)
 //   POST   /api/automations/:id          { enabled } -> { automation }
@@ -121,6 +122,21 @@ async function execute(env, a) {
 }
 
 const runningNow = (a, at) => Boolean(a?.running) && at - a.running < RUNNING_STALE;
+
+// The newest runs across one person's automations, newest first, each tagged with its automation.
+// Screenshots are left out (they are only kept on an automation's latest run). failedOnly keeps failed runs.
+export function recentRuns(list, { failedOnly = false, limit = 20 } = {}) {
+  const rows = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a || typeof a !== 'object' || !Array.isArray(a.runs)) continue;
+    for (const r of a.runs) {
+      if (!r || typeof r !== 'object' || !Number.isFinite(r.at)) continue;
+      if (failedOnly && r.ok !== false) continue;
+      rows.push({ automationId: a.id, automationName: a.name, at: r.at, ok: r.ok === true, ...(r.ok === true ? { output: r.output } : { error: r.error }) });
+    }
+  }
+  return rows.sort((x, y) => y.at - x.at).slice(0, limit);
+}
 
 // Counts for one person's automations (no tasks, outputs or ids). "failing" counts switched-on
 // automations with a failed run streak; "next" is the earliest due time among switched-on ones.
@@ -308,6 +324,12 @@ export async function handle(request, env) {
   if (request.method === 'GET') {
     // GET /api/automations/summary -> counts only (switched on/off, running, failing, runs, next and last run).
     if (id === 'summary') return out({ summary: summarizeAutomations(list, Date.now()) });
+    // GET /api/automations/runs?failed=1&limit=n -> the newest runs across all of the person's automations.
+    if (id === 'runs' && !action) {
+      const n = Number(url.searchParams.get('limit'));
+      const limit = Number.isInteger(n) && n >= 1 && n <= 100 ? n : 20;
+      return out({ runs: recentRuns(list, { failedOnly: url.searchParams.get('failed') === '1', limit }) });
+    }
     // GET /api/automations/:id -> one automation with its recent runs (its own list only).
     if (id) {
       const one = list.find((x) => x?.id === id);
@@ -364,7 +386,7 @@ export async function handle(request, env) {
     return out({ automation: list.find((x) => x.agentId === action) });
   }
 
-  if (id === 'summary') return out({ error: 'Method Not Allowed' }, 405);
+  if (id === 'summary' || (id === 'runs' && !action)) return out({ error: 'Method Not Allowed' }, 405);
 
   // POST /api/automations/pause -> switches every automation off (one step to stop them all). Runs
   // already in progress finish; nothing is deleted or edited, and nothing is switched on. The ones

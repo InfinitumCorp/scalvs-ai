@@ -364,3 +364,14 @@ Checks: `npm test` 265/265, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (a resume-all button on the Automations screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 24 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Run history across automations: `GET /api/automations/runs` returns `{ runs }`, the newest runs from all of the person's automations, newest first, each tagged with its automation id and name. `?failed=1` keeps failed runs only; `?limit=1..100` (default 20; a bad value falls back to the default). Screenshots are left out. Other methods get 405; owner only | `api/automations.js` (`recentRuns`, route) | `tests/automations.test.js` (new test, incl. a pure-helper case) |
+
+Checks: `npm test` 266/266, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
