@@ -11,6 +11,9 @@ import { imagine, share } from './api/grok.js';
 import * as scalvsAgent from './api/scalvs-agent.js';
 import * as search from './api/search.js';
 import * as sync from './api/sync.js';
+
+// Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
+export { SyncRecord } from './api/_sync-store.js';
 import { budgetedAI, FreeAllowanceUsed } from './api/_ai-budget.js';
 import { langfuseFromEnv, tracedAI } from './api/_ai-langfuse.mjs';
 import { withX402 } from './api/_x402.js';

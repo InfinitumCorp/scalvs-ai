@@ -5,20 +5,21 @@
 //   POST /api/sync { doc, base }          -> { doc, version, updatedAt }   or 409 { doc, version, updatedAt }
 //
 // Both need a Cumulus://ID access token (Authorization: Bearer <token>), verified like
-// /api/openclaw (JWKS + userinfo); the verified `sub` owns the record. Records live in Workers
-// KV (binding CONNECT) under sha256(cid), sealed with AES-GCM (CONNECT_SECRET), so neither the key
-// nor the value exposes the cid or the content. A save must name the version it was based on
+// /api/openclaw (JWKS + userinfo); the verified `sub` owns the record. Records are keyed by
+// sha256(cid) and the copy is sealed with AES-GCM (CONNECT_SECRET), so neither the key nor the
+// value exposes the cid or the content. A save must name the version it was based on
 // (null for none); if another device saved first the server answers 409 with the current copy to merge.
 //
-// Known limit: KV has no compare-and-set, and reads can be up to a minute stale between locations, so
-// two saves landing at nearly the same moment from different regions can both pass the check and the
-// later one wins. A Durable Object per account as the single writer would close that gap.
+// Storage (api/_sync-store.js): one SYNC_RECORD Durable Object per account checks the version and
+// writes in one step. Without that binding it falls back to KV, whose read-then-write isn't atomic
+// across regions (near-simultaneous saves from two regions: the later one wins).
 //
 // Only settings people make are synced. Runs, the simulated wallet, plan and billing are not:
 // the plan comes from the Cumulus ID entitlement, and the prototype wallet stays per browser.
-import { kv, seal, open, sha256, randomId } from './_vault.js';
+import { seal, open, sha256, randomId } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
 import { sanitizeDoc, MAX_BYTES } from '../src/sync-doc.js';
+import { syncStore } from './_sync-store.js';
 
 export { sanitizeDoc, MAX_BYTES };
 
@@ -28,10 +29,12 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
 
 const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
 
-async function readRecord(env, cid) {
-  const raw = await kv(env).get(await recordKey(cid));
-  if (!raw) return null;
-  try { return await open(env, raw); } catch { return null; }
+// The stored entry and its readable copy. A copy that can't be opened (CONNECT_SECRET changed)
+// counts as no copy: devices upload theirs again over it.
+async function readRecord(env, store, key) {
+  const entry = await store.read(key);
+  if (!entry) return { entry: null, doc: null };
+  try { return { entry, doc: sanitizeDoc(await open(env, entry.sealed)) }; } catch { return { entry, doc: null }; }
 }
 
 /** The /api/sync handler. Options are for tests; production reads process.env. */
@@ -47,28 +50,37 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
     const auth = request.headers.get('authorization') || '';
     const cid = /^Bearer\s+/i.test(auth) ? await check(auth.replace(/^Bearer\s+/i, '').trim()).catch(() => null) : null;
     if (!cid) return json({ error: 'Sign in with Cumulus ID to sync.' }, 401);
+    if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
 
-    const current = await readRecord(env, cid);
-    const version = typeof current?.version === 'string' ? current.version : null;
-    const epoch = typeof current?.epoch === 'string' ? current.epoch : null;
-    if (request.method === 'GET') {
-      return json(current ? { doc: current.doc, version, epoch, updatedAt: current.updatedAt } : { doc: null, version: null, epoch: null, updatedAt: null });
+    let body = null;
+    if (request.method === 'POST') {
+      const text = await request.text();
+      if (text.length > MAX_BYTES) return json({ error: 'Too much to sync. Remove some agents or memories.' }, 413);
+      try { body = JSON.parse(text); } catch { return json({ error: 'Send JSON.' }, 400); }
+      if (!body || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
     }
-    if (request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
 
-    const text = await request.text();
-    if (text.length > MAX_BYTES) return json({ error: 'Too much to sync. Remove some agents or memories.' }, 413);
-    let body;
-    try { body = JSON.parse(text); } catch { return json({ error: 'Send JSON.' }, 400); }
-    if (!body || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
-    if (body.base !== version) return json({ error: 'Changed on another device.', doc: current?.doc ?? null, version, epoch, updatedAt: current?.updatedAt ?? null }, 409);
+    const store = syncStore(env);
+    const key = await recordKey(cid);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { entry, doc } = await readRecord(env, store, key);
+      const version = doc ? entry.version : null;
+      const epoch = doc && typeof entry.epoch === 'string' ? entry.epoch : null;
+      const updatedAt = doc ? entry.updatedAt ?? null : null;
+      if (request.method === 'GET') return json({ doc, version, epoch, updatedAt });
+      if (body.base !== version) return json({ error: 'Changed on another device.', doc, version, epoch, updatedAt }, 409);
 
-    // A fresh random version per save, so a record that is lost and started again can never be mistaken
-    // for the copy a device last saw. The epoch names the record itself (kept across saves): a device
-    // only merges against its last copy within the same epoch.
-    const record = { doc: sanitizeDoc(body.doc), version: randomId(12), epoch: epoch || randomId(12), updatedAt: Date.now() };
-    await kv(env).put(await recordKey(cid), await seal(env, record));
-    return json({ version: record.version, epoch: record.epoch, updatedAt: record.updatedAt, doc: record.doc });
+      // A fresh random version per save, so a record that is lost and started again can never be mistaken
+      // for the copy a device last saw. The epoch names the record itself (kept across saves): a device
+      // only merges against its last copy within the same epoch.
+      const clean = sanitizeDoc(body.doc);
+      const next = { version: randomId(12), epoch: epoch || randomId(12), updatedAt: Date.now(), sealed: await seal(env, clean) };
+      // The store saves only if the record is still the one just read (atomic with the Durable Object).
+      const done = await store.write(key, entry?.version ?? null, next);
+      if (done.ok) return json({ doc: clean, version: next.version, epoch: next.epoch, updatedAt: next.updatedAt });
+      // Another save landed in between: answer from the record as it is now.
+    }
+    return json({ error: 'Changed on another device. Try again.' }, 409);
   };
 }
 

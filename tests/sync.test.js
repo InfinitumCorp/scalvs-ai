@@ -219,3 +219,53 @@ test('a restarted server record is never taken for the copy a device already has
   await phone.s.pull();
   assert.deepEqual(phone.state.agents.map((x) => x.name).sort(), ['Laptop', 'Phone']);
 });
+
+// A fake Durable Object namespace that runs the real SyncRecord class, one instance per name.
+async function durableEnv() {
+  const { SyncRecord } = await import('../api/_sync-store.js');
+  const objects = new Map();
+  const ns = {
+    idFromName: (name) => name,
+    get: (id) => {
+      if (!objects.has(id)) {
+        const data = new Map();
+        objects.set(id, new SyncRecord({ storage: { get: async (k) => data.get(k), put: async (k, v) => { data.set(k, structuredClone(v)); } } }));
+      }
+      const obj = objects.get(id);
+      return { fetch: (url, init) => obj.fetch(new Request(url, init)) };
+    },
+  };
+  return { ...makeEnv(), SYNC_RECORD: ns, _objects: objects };
+}
+
+test('with the SYNC_RECORD Durable Object: the version check and write are one step, KV is not used', async () => {
+  const env = await durableEnv();
+  const handler = createSyncHandler({ verify });
+  const a = device(handler, env, 'cid_d', [agent('a1', 'One')]);
+  const b = device(handler, env, 'cid_d', [agent('b1', 'Two')]);
+  await a.s.pull();
+  await b.s.pull();
+  await a.s.pull();
+  assert.deepEqual(a.state.agents.map((x) => x.name), ['One', 'Two']);
+  assert.equal(env._m.size, 0);
+  assert.equal(env._objects.size, 1);
+
+  // Two saves on the same base: exactly one wins, the other gets 409.
+  const post = (doc, base) => handler(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_d')}` }, body: JSON.stringify({ doc, base }) }), env);
+  const cur = await (await handler(new Request(`${ORIGIN}/api/sync`, { headers: { authorization: `Bearer ${tokenFor('cid_d')}` } }), env)).json();
+  const results = await Promise.all([post({ agents: [agent('x', 'X')] }, cur.version), post({ agents: [agent('y', 'Y')] }, cur.version)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+});
+
+test('a record that can no longer be opened (secret changed) is replaced by the next save', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_s', [agent('a1', 'Kept')]);
+  await laptop.s.pull();
+  env.CONNECT_SECRET = 'rotated';
+  laptop.edit((st) => { st.agents.push(agent('a2', 'New')); });
+  assert.equal(await laptop.s.flush(), 'synced');
+  const phone = device(handler, env, 'cid_s', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((x) => x.name), ['Kept', 'New']);
+});
