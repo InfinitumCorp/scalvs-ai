@@ -17,10 +17,11 @@ already in this branch (patch-equivalent) or was reviewed below.
 | Automations deliver each run's result (OpenBot-style channels): `{ deliver: url }` on create/update (null removes); Slack and Discord incoming webhooks get their own format, any other public https URL gets JSON. IP literals, localhost/internal names, credentials and ports refused; no redirects; 5 s timeout; the URL is never sent back (only kind and host); runs record `delivered` | `api/automations.js` | `tests/automations.test.js` |
 | Code review fixes (medium, whole branch): event runs complete inside the request (waitUntil is cut off ~30 s after the response) and answer 200/502 with the result; webhooks survive the sign-in move into the account; Studio schedule removal drops the webhook ref; payload angle brackets escaped so the data fence can't be closed; the cron skips running automations and results are prepended to the current history (overlapping runs all kept); chunked bodies read as a stream and capped; iOS re-lays out when the banner is hidden or shown | `api/automations.js`, `SceneDelegate.swift` | `tests/automations.test.js` |
 | Telegram channel: approved chats message a SCALVS.ai agent (web search, no connected apps) through a bot; off until `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_ALLOWED_CHATS` are set; secret header checked, each update once, not x402-gated. README has setup | `api/telegram.js` (new), `worker.js`, `dev-server.mjs` | `tests/telegram.test.js` (new) |
+| Slack channel: mention the bot or DM it and an agent answers in the thread; Events API signature and timestamp checked, allowed workspaces only, bots/edits ignored, retries and repeated event ids ignored, acknowledged at once (Slack's 3 s limit) with the run in `waitUntil`; shares `api/_channel.js` with Telegram | `api/slack-bot.js` (new), `api/_channel.js` (new) | `tests/slack-bot.test.js` (new) |
 | Sync retry test waited a fixed 20 ms on real sealing work and flaked under load; it now waits on the outcome | `tests/sync.test.js` | 5/5 runs |
 | Smoke test ignores the vendored Amplitude SDK's "Failed to fetch" when its host is unreachable | `scripts/smoke.mjs` | `npm run smoke` |
 
-Checks: `npm test` 270/270, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
+Checks: `npm test` 275/275, `npm run check`, `npm run build`, `npm run smoke`, `wrangler deploy --dry-run`;
 Android debug APK built locally; Phone apps workflow on this branch (run 46840685425): Android and
 iOS builds succeeded with the AdMob changes.
 
@@ -108,10 +109,10 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 | Routines started by an event (webhook) | **Added** (second session): automation webhooks |
-| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram chat channel (second session). Slack/Teams inbound not yet |
+| Channels (Slack, Telegram and others) | Results delivered to Slack/Discord/any webhook; Telegram and Slack chat channels (second session). Teams not yet |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
-language, Slack/Teams inbound channels. (Audit trail, event triggers and delivery: API only.)
+language, a Microsoft Teams channel. (Audit trail, event triggers and delivery: API only.)
 
 ### Open items (need William or another repo)
 

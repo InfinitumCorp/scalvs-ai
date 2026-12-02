@@ -12,18 +12,11 @@
 // (Telegram retries unanswered webhooks), and the run happens inside the request.
 
 import { kv } from './_vault.js';
-import * as run from './run.js';
+import { channelAnswer } from './_channel.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const MAX_IN = 4000;
 export const CHUNK = 4000; // Telegram's message limit is 4096 characters
-
-export const AGENT = {
-  name: 'SCALVS.ai',
-  role: 'Assistant in a Telegram chat',
-  instructions: 'You are answering in a Telegram chat. Be brief and concrete. Use plain text, no Markdown tables.',
-  tools: ['Web search'],
-};
 
 const env_ = (env, k) => env?.[k] ?? (typeof process !== 'undefined' ? process.env?.[k] : undefined);
 
@@ -74,22 +67,6 @@ async function reply(env, chatId, text, replyTo) {
   }
 }
 
-async function answer(env, task) {
-  const req = new Request('https://scalvs.internal/api/run', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ agent: AGENT, task, mode: 'auto', stream: false }),
-  });
-  try {
-    const res = await run.POST(req, env);
-    const data = await res.json();
-    if (res.ok && data.output) return String(data.output);
-    return `Sorry, that didn't work: ${data.error || `error ${res.status}`}`;
-  } catch (e) {
-    return `Sorry, that didn't work: ${String(e?.message || e).slice(0, 200)}`;
-  }
-}
-
 export async function POST(request, env) {
   const token = env_(env, 'TELEGRAM_BOT_TOKEN');
   const secret = env_(env, 'TELEGRAM_WEBHOOK_SECRET');
@@ -117,7 +94,7 @@ export async function POST(request, env) {
     return json({ ok: true });
   }
   await api(env, 'sendChatAction', { chat_id: chatId, action: 'typing' });
-  const out = await answer(env, text.slice(0, MAX_IN));
+  const out = await channelAnswer(env, text.slice(0, MAX_IN), 'Telegram');
   await reply(env, chatId, out, msg.message_id);
   return json({ ok: true });
 }

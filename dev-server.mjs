@@ -18,8 +18,9 @@ import * as scalvsAgentApi from './api/scalvs-agent.js';
 import * as searchApi from './api/search.js';
 import * as syncApi from './api/sync.js';
 import * as telegramApi from './api/telegram.js';
+import * as slackBotApi from './api/slack-bot.js';
 
-const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi, '/api/telegram': telegramApi };
+const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi, '/api/telegram': telegramApi, '/api/slack/events': slackBotApi };
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);

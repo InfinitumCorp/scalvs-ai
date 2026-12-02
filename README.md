@@ -97,6 +97,15 @@ and get the answer in the chat. Create a bot with @BotFather, set `TELEGRAM_BOT_
 chat ids; anyone else is told their chat id), then point the bot at the Worker:
 `https://api.telegram.org/bot<token>/setWebhook?url=https://scalvs.app/api/telegram&secret_token=<secret>`.
 
+## Slack channel (`/api/slack/events`)
+
+Mention the SCALVS.ai bot in a Slack channel, or send it a direct message, and an agent answers in
+the thread. Create a Slack app (separate from the Slack connector's OAuth app) with bot scopes
+`app_mentions:read`, `im:history` and `chat:write`, subscribe to the `app_mention` and `message.im`
+events with request URL `https://scalvs.app/api/slack/events`, and set `SLACK_BOT_TOKEN`,
+`SLACK_SIGNING_SECRET` and `SLACK_ALLOWED_TEAMS` (workspace ids). Every request's signature is
+checked; bots, edits and other workspaces are ignored; runs use no connected apps.
+
 ## Sync across devices (`/api/sync`)
 
 Signed in with Cumulus ID, a person's agents, teams, Context Vault, recent run history and finished forecasts follow them to every browser, desktop and phone app where they sign in. Run history is the newest finished runs (up to 25, within 96 KB, text only, about 24 KB per run at most; history only takes the room agents, teams and the vault leave under the 256 KB cap); finished forecasts sync with their ReportAgent chat (up to 10, within 80 KB). Running and private runs, running forecasts, images, attachments and screenshots stay on the device, as do the simulated wallet, plan and billing (the plan comes from the entitlement). It runs in the background; nothing on screen changes.
@@ -191,6 +200,7 @@ Set secrets with `npx wrangler secret put <NAME>`, or put them in a git-ignored 
 | `CONJURE_URL` | var | CONJURE™ engine base URL. Must be private or behind a token-checking proxy. |
 | `CONJURE_TOKEN` | secret | Token for that proxy. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_ALLOWED_CHATS` | secret / secret / var | Optional Telegram channel (see below). Off until all are set. |
+| `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `SLACK_ALLOWED_TEAMS` | secret / secret / var | Optional Slack channel (see below). Off until all are set. |
 
 There's no database: all state stays in the browser (`localStorage`), so this app has no Supabase schema.
 
