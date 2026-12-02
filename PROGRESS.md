@@ -158,3 +158,14 @@ skills would be data-only and add little.
 Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
 
 Note: the brief file lives outside this repo (`~/10h-qwen-free/BRIEF-scalvs-8h.md`); it was read with the Read tool, not `cat`.
+
+### Overnight build round 6 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Each agent run gets its own id, stamped on its audit entries (`runId`), so the calls of one run can be grouped. New filter `GET /api/connectors/audit?run=<id>` (combines with `connector`, `writes`, `via` and `limit`). No filter returns the same list as before, plus the new field | `api/connectors.js` | `tests/connectors.test.js` (assertions added to the existing audit test) |
+
+Checks: `npm test` 250/250, `npm run check` OK (61 files), `npm run build` OK.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

@@ -3,7 +3,7 @@
 //   GET    /api/connectors                          catalog, your connections, custom connectors
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
-//   GET    /api/connectors/audit[?connector=&writes=1&via=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it
+//   GET    /api/connectors/audit[?connector=&writes=1&via=&run=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it
 //   POST   /api/connectors/:id/connect              {token?}               connect; OAuth answers {redirect}
 //   POST   /api/connectors/:id/disconnect                                 forget tokens
 //   POST   /api/connectors/:id/refresh                                    re-read the tool list
@@ -219,13 +219,15 @@ export async function handle(request, env) {
     // GET /api/connectors/audit: this visitor's tool-call audit trail. DELETE clears it.
     if (parts[0] === 'audit' && parts.length === 1) {
       if (request.method === 'GET') {
-        // Optional filters: ?connector=<name, case-insensitive> &writes=1 &via=<run|browse|automation> &limit=<1-200>
+        // Optional filters: ?connector=<name, case-insensitive> &writes=1 &via=<run|browse|automation> &run=<run id> &limit=<1-200>
         let trail = Array.isArray(record.audit) ? record.audit : [];
         const connector = (url.searchParams.get('connector') || '').trim().toLowerCase();
         if (connector) trail = trail.filter((e) => String(e.connector || '').toLowerCase() === connector);
         if (url.searchParams.get('writes') === '1') trail = trail.filter((e) => e.write === true);
         const via = (url.searchParams.get('via') || '').trim().toLowerCase();
         if (via) trail = trail.filter((e) => String(e.via || '').toLowerCase() === via);
+        const runId = (url.searchParams.get('run') || '').trim();
+        if (runId) trail = trail.filter((e) => e.runId === runId);
         const limit = Number.parseInt(url.searchParams.get('limit') || '', 10);
         if (Number.isFinite(limit) && limit > 0) trail = trail.slice(0, Math.min(limit, AUDIT_MAX));
         return withCookie(json({ audit: trail }));
@@ -320,6 +322,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
   let dirty = false;
   const tools = [];
   const added = []; // audit entries from this run, newest first
+  const runId = crypto.randomUUID(); // one id per agent run, so its calls can be grouped in the audit trail
   const startedWith = new Map(Object.values(record.connections).map((c) => [c.id, { connectedAt: c.connectedAt, tokens: JSON.stringify(c.tokens), error: c.error }]));
   for (const conn of Object.values(record.connections)) {
     const entry = entryFor(record, conn.id);
@@ -340,7 +343,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
             return (out.isError ? `Error: ${out.text}` : out.text).slice(0, 8000) || '(no output)';
           } finally {
             const at = Date.now();
-            added.unshift({ at, connector: entry.name, tool: t.name, write: !isReadOnlyTool(t), ok, via: source });
+            added.unshift({ at, connector: entry.name, tool: t.name, write: !isReadOnlyTool(t), ok, via: source, runId });
           }
         },
       });
