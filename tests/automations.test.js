@@ -181,3 +181,37 @@ test('moving browser automations into a full account keeps the ones that do not 
   assert.equal((await call(env, '/api/automations', { cookie: sid('N') })).data.automations.length, 2);
   auto.useCidVerifier(null);
 });
+
+test('Agent Studio schedules: one automation per agent, updated in step, removed with "none"', async () => {
+  const env = makeEnv();
+  const { syncAgentSchedule } = await import('../src/agent-schedule.js');
+  const fetchFn = (url, init) => auto.handle(new Request(`${ORIGIN}/${url}`, { ...init, headers: { ...init.headers, cookie: `scalvs_sid=${sid('S')}` } }), env);
+  const opts = { fetch: fetchFn, token: () => null, hour: 7 };
+  const list = async () => (await call(env, '/api/automations', { cookie: sid('S') })).data.automations;
+  const atlas = { id: 'agt_1', name: 'Atlas', role: 'Researcher', instructions: 'Watch the news', tools: ['Web search', 'GitHub'], schedule: 'none' };
+
+  assert.equal(await syncAgentSchedule(null, atlas, opts), null); // never scheduled: no request
+  await syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, opts);
+  let [a] = await list();
+  assert.equal(a.agentId, 'agt_1');
+  assert.equal(a.every, 'day');
+  assert.equal(a.hour, 7);
+  assert.equal(a.task, auto.AGENT_TASK);
+  assert.deepEqual(a.agent.tools, ['Web search']); // only the live search tool carries over
+  assert.equal(a.agent.instructions, 'Watch the news');
+
+  // Editing the agent updates the same automation; an unrelated edit sends nothing.
+  await syncAgentSchedule({ ...atlas, schedule: 'daily' }, { ...atlas, schedule: 'weekly', instructions: 'Weekly digest' }, opts);
+  const after = await list();
+  assert.equal(after.length, 1);
+  assert.equal(after[0].every, 'week');
+  assert.equal(after[0].agent.instructions, 'Weekly digest');
+  assert.equal(await syncAgentSchedule({ ...atlas, schedule: 'weekly', instructions: 'Weekly digest' }, { ...atlas, schedule: 'weekly', instructions: 'Weekly digest', memory: false }, opts), null);
+
+  // Back to on demand, or deleting the agent, removes it.
+  await syncAgentSchedule({ ...atlas, schedule: 'weekly' }, { ...atlas, schedule: 'none' }, opts);
+  assert.equal((await list()).length, 0);
+  await syncAgentSchedule(atlas, { ...atlas, schedule: 'hourly' }, opts);
+  await syncAgentSchedule({ ...atlas, schedule: 'hourly' }, null, opts);
+  assert.equal((await list()).length, 0);
+});

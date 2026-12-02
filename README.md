@@ -6,7 +6,7 @@ This is the first working prototype of the four-step flow from the [product page
 
 | Step | Screen | What works |
 |---|---|---|
-| 01 Create | **Agent Studio** | Six templates (Researcher, Writer, Coder, Sales rep, Operator, Support); name, role, instructions, tools, Context Vault, approval and schedule per agent; plan-based agent limits; multi-agent **teams** run in sequence (/CNDCTR/-style), each agent building on the previous output. |
+| 01 Create | **Agent Studio** | Six templates (Researcher, Writer, Coder, Sales rep, Operator, Support); name, role, instructions, tools, Context Vault, approval and schedule per agent (hourly, daily and weekly agents run on the server's automations cron and show up under Automations); plan-based agent limits; multi-agent **teams** run in sequence (/CNDCTR/-style), each agent building on the previous output. |
 | 02 Connect | **Connectors** | Real connectors over the open Model Context Protocol, like Claude's: Gmail, Google Calendar, Google Drive, Slack, GitHub, Microsoft 365 and a directory of remote MCP servers (Notion, Linear, Atlassian, Asana, monday.com, Intercom, Stripe, PayPal, Figma, Canva, Wix, Sentry, PostHog, Cloudflare, Vercel, Supabase, Neon, Hugging Face, DeepWiki, Context7, Cloudflare Docs), plus **custom connectors** by URL. Per-tool agent permissions, a tool tester, Infinitum products, and the **Nexus Context Vault**. |
 | 03 Run | **Command Center** | Chat-style composer to give an agent or team a task; agent output **streams in live**; **Stop** a running task; **human approval** gates; copy any agent's output; AI-credit meter per plan; schedules list. |
 | Predict | **Forecasts** | Swarm forecasts from **CONJURE™**, the Infinitum prediction model: paste seed material, ask a question, and persona agents simulate reactions on Twitter- and Reddit-style platforms before a ReportAgent writes the forecast. A starter question for every Infinitum product (pick it from the Product menu); **Forecast this** on any agent result; live stage progress; Stop; resumes after reload; chat with the ReportAgent. |
@@ -198,7 +198,6 @@ dev-server.mjs        zero-dependency local server
 ## Next steps
 
 - Sync runs and forecast history across devices (agents, teams, the vault and automations already follow the Cumulus ID)
-- Agent Studio's per-agent schedule: run scheduled agents through the automations cron (automations already run server-side)
 - Files as a live agent tool (Cumulus://Cloud); web search and connected apps are already live tools, with write tools off until allowed
 - Connector sign-in per Cumulus ID instead of per browser cookie
 

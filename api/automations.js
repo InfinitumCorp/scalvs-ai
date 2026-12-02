@@ -9,6 +9,7 @@
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //   POST   /api/automations/:id/run      -> { automation }   (runs now)
 //   DELETE /api/automations/:id          -> { ok }
+//   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
 //
 // Owner: with a Cumulus ID access token (Authorization: Bearer), the person's cid, so their
 // automations follow them to every device; the first signed-in request moves this browser's
@@ -20,6 +21,9 @@ import { skillById } from '../src/skills.js';
 import { createCidVerifier } from './scalvs-agent.js';
 
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
+// Agent Studio schedules -> automation cadence, and the standing task a scheduled agent runs.
+const AGENT_EVERY = { hourly: 'hour', daily: 'day', weekly: 'week' };
+export const AGENT_TASK = 'Scheduled run. Carry out your standing instructions and report what is new or changed since your last run, briefly.';
 const MAX_PER_OWNER = 20;
 const INDEX = 'auto:index';
 const CURSOR = 'auto:cursor';
@@ -136,7 +140,7 @@ function clean(body) {
     personality: typeof body?.personality === 'string' ? body.personality.slice(0, 20) : '',
     // A /skill from the run it was made from; only known skill ids are kept.
     ...(skillById(body?.skill) ? { skill: skillById(body.skill).id } : {}),
-    agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: [] },
+    agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: Array.isArray(agent.tools) && agent.tools.includes('Web search') ? ['Web search'] : [] },
     every, hour,
   };
 }
@@ -192,6 +196,32 @@ export async function handle(request, env) {
   const out = (body, status = 200) => json(body, status, setCookie);
 
   if (request.method === 'GET') return out({ automations: list });
+
+  // An Agent Studio agent set to run hourly, daily or weekly: one automation per agent, kept in step
+  // with the agent (schedule 'none' removes it).
+  if (id === 'agent' && action) {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(action)) return out({ error: 'Unknown agent' }, 400);
+    const body = (await request.json().catch(() => null)) || {};
+    const every = AGENT_EVERY[body.schedule];
+    const at = list.findIndex((x) => x.agentId === action);
+    if (!every) {
+      if (at >= 0) { list.splice(at, 1); await save(env, owner, list); }
+      return out({ ok: true, automation: null });
+    }
+    const a = clean({ ...body, every, task: AGENT_TASK, name: `${String(body.agent?.name || 'Agent').slice(0, 60)} (scheduled)` });
+    if (at >= 0) {
+      const prev = list[at];
+      const changed = prev.every !== a.every || prev.hour !== a.hour;
+      list[at] = { ...prev, ...a, agentId: action, next: changed ? nextRun(a) : prev.next };
+    } else {
+      if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations. Remove one to schedule this agent.` }, 400);
+      list.unshift({ id: randomId(9), ...a, agentId: action, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] });
+    }
+    await save(env, owner, list);
+    await addToIndex(env, owner);
+    return out({ automation: list.find((x) => x.agentId === action) });
+  }
 
   if (request.method === 'POST' && !id) {
     const body = await request.json().catch(() => null);
