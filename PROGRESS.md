@@ -96,7 +96,6 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | MCP and app connectors | Connectors (remote MCP + built-in adapters) |
 | Allow/deny policy, approvals for sensitive actions | Per-tool permissions enforced server-side (writes off by default) |
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
-
 | Routines started by an event (webhook) | **Added** (second session): automation webhooks |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
