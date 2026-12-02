@@ -150,6 +150,25 @@ test('agent runs call connected tools (Workers AI function calling)', async () =
   assert.match(body.output, /The Q3 plan note exists/);
 });
 
+test('agent tool calls land in the audit trail, without arguments or output', async () => {
+  const { audit: trail } = await (await call('/api/connectors/audit')).json();
+  const last = trail[0];
+  assert.equal(last.tool, 'search_notes');
+  assert.equal(last.connector, 'Mock Notes');
+  assert.equal(last.write, false);
+  assert.equal(last.ok, true);
+  assert.equal(last.via, 'run');
+  assert.ok(Number.isFinite(last.at));
+  assert.doesNotMatch(JSON.stringify(trail), /Q3 plan/);
+  const { audit } = await import('../api/connectors.js');
+  const rec = {};
+  for (let i = 0; i < 250; i++) audit(rec, { tool: `t${i}` });
+  assert.equal(rec.audit.length, 200);
+  assert.equal(rec.audit[0].tool, 't249');
+  assert.equal((await call('/api/connectors/audit', { method: 'DELETE' })).status, 200);
+  assert.deepEqual((await (await call('/api/connectors/audit')).json()).audit, []);
+});
+
 test('open servers connect without sign-in; others fall back to a token', async () => {
   const open = (await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Open', url: `${base}/open-mcp` } })).json()).custom;
   const r = await (await call(`/api/connectors/${open.id}/connect`, { method: 'POST', body: {} })).json();

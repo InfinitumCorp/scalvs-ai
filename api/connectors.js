@@ -3,6 +3,7 @@
 //   GET    /api/connectors                          catalog, your connections, custom connectors
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
+//   GET    /api/connectors/audit / DELETE                                 agents' tool-call audit trail / clear it
 //   POST   /api/connectors/:id/connect              {token?}               connect; OAuth answers {redirect}
 //   POST   /api/connectors/:id/disconnect                                 forget tokens
 //   POST   /api/connectors/:id/refresh                                    re-read the tool list
@@ -206,6 +207,13 @@ export async function handle(request, env) {
       }));
     }
 
+    // GET /api/connectors/audit: this visitor's tool-call audit trail. DELETE clears it.
+    if (parts[0] === 'audit' && parts.length === 1) {
+      if (request.method === 'GET') return withCookie(json({ audit: Array.isArray(record.audit) ? record.audit : [] }));
+      if (request.method === 'DELETE') { record.audit = []; await saveRecord(env, sid, record); return withCookie(json({ ok: true })); }
+      return json({ error: 'Method not allowed' }, 405);
+    }
+
     if (parts[0] === 'custom') {
       if (request.method === 'POST' && parts.length === 1) {
         const name = String(body.name || '').trim().slice(0, 40);
@@ -274,9 +282,17 @@ function runTool(entry, conn, name, args) {
 }
 
 // ---------- for agent runs (api/run.js) ----------
+// Audit trail (as in OpenBot): every connector tool call an agent makes, newest first, kept with the
+// visitor's sealed record. Which tool, on which connector, whether it can write, whether it worked and
+// what started it; never the arguments or the output, which can hold private data.
+export const AUDIT_MAX = 200;
+export function audit(record, entry, now = Date.now()) {
+  record.audit = [{ at: now, ...entry }, ...(Array.isArray(record.audit) ? record.audit : [])].slice(0, AUDIT_MAX);
+}
+
 // The tools this visitor allowed for agents, ready to hand to a model.
 // Returns { tools: [{name, description, inputSchema, label, run(args)}], save() }.
-export async function agentTools(request, env, limit = 40) {
+export async function agentTools(request, env, limit = 40, { source = 'run' } = {}) {
   const sid = readSession(request);
   if (!sid) return { tools: [], save: async () => {} };
   const record = await loadRecord(env, sid);
@@ -294,8 +310,14 @@ export async function agentTools(request, env, limit = 40) {
         inputSchema: t.inputSchema || { type: 'object', properties: {} },
         async run(args) {
           dirty = true;
-          const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args));
-          return (out.isError ? `Error: ${out.text}` : out.text).slice(0, 8000) || '(no output)';
+          let ok = false;
+          try {
+            const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args));
+            ok = !out.isError;
+            return (out.isError ? `Error: ${out.text}` : out.text).slice(0, 8000) || '(no output)';
+          } finally {
+            audit(record, { connector: entry.name, tool: t.name, write: !isReadOnlyTool(t), ok, via: source });
+          }
         },
       });
     }

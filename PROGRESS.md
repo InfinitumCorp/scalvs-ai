@@ -24,6 +24,7 @@ privacy test); `npm run check` and `npm run build` OK.
 | iOS build: `cap sync ios` regenerates `CapApp-SPM/Package.swift` without Amplitude-Swift 1.20.0, breaking `import AmplitudeSwift`; a `capacitor:sync:after` hook and a CI step put it back (idempotent) | `mobile/scripts/ios-amplitude-spm.mjs`, `mobile/package.json`, `.github/workflows/mobile.yml` | `tests/ios-amplitude-spm.test.js` |
 | Cross-device sync for Cumulus ID accounts: agents, teams and the Context Vault saved to `/api/sync` (sealed in KV per cid, revisioned, 409 on conflict) and merged by item on every device (3-way against the last agreed copy; starter items not duplicated on first sign-in). Background only, no UI change | `api/sync.js`, `src/sync-doc.js`, `src/sync.js`, `src/app.js`, `src/store.js`, `worker.js` | `tests/sync.test.js` (new) |
 | Agents with the Studio's "Web search" tool search the live web (real `web_search` tool in the run loop) instead of a simulated tool; it is no longer listed as simulated in the prompt | `api/run.js` | `tests/api.test.js` |
+| OpenBot-style audit trail: each connector tool call an agent makes (time, connector, tool, write or read, ok, run or browse; no arguments or output) kept with the sealed visitor record, newest 200; `GET`/`DELETE /api/connectors/audit` | `api/connectors.js`, `api/run.js` | `tests/connectors.test.js` |
 | Mobile lockfile: Dependabot glob 14.0.7 and minimatch 11.0.10 brought in | `mobile/package-lock.json` | — |
 
 | Russia mirror: Stop / closed tab cancels the upstream fetch (the model run stops); optional `MIRROR_KEY` lets the Worker rate-limit each mirror visitor instead of the mirror as one IP (`MIRROR_XFF_HOPS` behind a load balancer) | `mirror/cloudrun/server.mjs`, `worker.js` | `tests/mirror.test.js` (new) |
@@ -63,7 +64,7 @@ lifecycles and screen views; IP, city, DMA, lat/lng and ad ids off) and iOS (Amp
 | Web research providers | SCALVS Search, DeepSearch mode, `@search` |
 
 Not yet: OpenBot's per-person browser computer with human takeover, shell workspace, CEL policy
-language and audit trail, Slack/Teams channels.
+language, Slack/Teams channels. (Audit trail: added this session, API only.)
 
 ### Open items (need William or another repo)
 
@@ -75,7 +76,7 @@ language and audit trail, Slack/Teams channels.
 
 ### Checks
 
-`npm test` (219), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
+`npm test` (220), `npm run check`, `npm run build` and `wrangler deploy --dry-run` pass locally and
 in the new `CI` workflow (`.github/workflows/ci.yml`, pull requests and main; Node 22).
 
 Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):

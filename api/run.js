@@ -202,7 +202,7 @@ async function runTask(request, env) {
     let system = buildSystemPrompt(body.agent, body.context) + personaLine;
     try {
       if (mode === 'browse') {
-        const connected = await agentTools(request, env).catch(() => ({ tools: [], save: async () => {} }));
+        const connected = await agentTools(request, env, 40, { source: 'browse' }).catch(() => ({ tools: [], save: async () => {} }));
         const tools = uniqueToolNames([...connected.tools, ...plugTools, searchTool(env)]);
         const b = hasBrowser(env) ? browserTool(env) : null;
         if (b) tools.unshift(b.tool);
