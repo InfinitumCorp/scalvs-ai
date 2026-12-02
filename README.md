@@ -121,7 +121,7 @@ Every request's Ed25519 signature is checked; the reply is deferred at once and 
 
 SCALVS.ai sends usage to the signed-in person's Infinitum user file through the official HRVST collector, vendored verbatim from Infinitum HRVST `src/collector/hrvst-usage.js`, as app `scalvs`. It starts only when a Cumulus ID token is present, and only once `npm run build` ran with `HRVST_USAGE_URL` set (the HRVST server must list `https://scalvs.app` and the mirror in its `HRVST_USAGE_ORIGINS`).
 
-What is sent: `app.open` with `platform` (`web`, `desktop`, `android` or `ios`, never the browser string), `view.<screen>`, and `run.start` / `run.finish` with step count, mode, skill id and status. Never task text, agent names, ids or answers. The collector and the HRVST server both drop identity and location keys. The phone apps load scalvs.app, so they are covered by the same hook. To refresh the collector, copy the file again (`tests/hrvst.test.js` checks it is unchanged).
+What is sent: `app.open` with `platform` (`web`, `desktop`, `android` or `ios`, never the browser string), `screen.view` (route and previous route, ids removed), one `campaign.touch` with UTM tags and the referring host when present, the collector's automatic `error.app` (a hash of the message, never its text) and `perf.timing` web vitals, and `run.start` / `run.finish` with step count, mode, skill id and status. Never task text, search queries, agent names, ids or answers; never keystrokes or form values. The collector and the HRVST server both drop identity and location keys. The phone apps load scalvs.app, so they are covered by the same hook. To refresh the collector, copy the file again (`tests/hrvst.test.js` checks it is unchanged).
 
 ## Sync across devices (`/api/sync`)
 

@@ -46,6 +46,8 @@ export function hrvstBoot(env = process.env) {
     : /iPhone|iPad/.test(ua) && !/Safari\\//.test(ua) ? "ios"
     : "web";
   usage.track("app.open", { platform: platform });
+  // UTM tags and the referring host (another site only), once per page load.
+  if (typeof usage.campaign === "function") usage.campaign();
   // src/usage.js holds actions from before this ran (the first view); hand them over.
   window.dispatchEvent(new Event("scalvs-usage"));
 })();

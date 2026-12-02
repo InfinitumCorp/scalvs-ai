@@ -1,4 +1,4 @@
-import { track } from './usage.js';
+import { screen } from './usage.js';
 import './i18n/index.js';
 import { getState, update, subscribe, plan, isSeedItem, starterDoc } from './store.js';
 import { createSync } from './sync.js';
@@ -82,8 +82,9 @@ function renderNav() {
 function navigate() {
   const next = routeName();
   if (next !== current || !root) {
+    const from = current;
     current = next;
-    track(`view.${current}`);
+    screen(`/${current}`, from ? `/${from}` : undefined);
     root = document.createElement('div');
     root.className = `view view-${current}`;
     main.replaceChildren(root);

@@ -51,12 +51,14 @@ test('index.html loads the collector, then its boot', () => {
 });
 
 /** Runs the collector and boot in a fake browser; returns the requests it made. */
-function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537.36' } = {}) {
+function browser({ signedIn = true, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537.36', search = '' } = {}) {
   const requests = [];
   const listeners = {};
   const ctx = {
     navigator: { userAgent: ua },
-    document: { visibilityState: 'visible', addEventListener() {} },
+    document: { visibilityState: 'visible', referrer: '', addEventListener() {} },
+    location: { search, hostname: 'scalvs.app', pathname: '/' },
+    URL, URLSearchParams, Uint8Array, Array, Math, crypto: globalThis.crypto,
     CumulusID: { token: () => (signedIn ? 'tok-123' : null) },
     setTimeout: (fn) => { ctx.pending.push(fn); return ctx.pending.length; },
     clearTimeout() {},
@@ -103,7 +105,7 @@ test('signed in: creates the collection record and sends app.open as app "scalvs
 
 test('signed out: nothing is sent', async () => {
   const { ctx, requests, flush } = browser({ signedIn: false });
-  ctx.SCALVS_USAGE.track('view.command');
+  ctx.SCALVS_USAGE.screen('/command');
   await flush();
   assert.equal(requests.length, 0);
 });
@@ -123,27 +125,45 @@ test('platform is a coarse word, never the browser string', async () => {
   }
 });
 
-test('src/usage.js holds actions until the collector starts, then hands them over', async () => {
+test('src/usage.js holds calls until the collector starts, then hands them over', async () => {
   const seen = [];
   const listeners = {};
   globalThis.window = {
     addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
   };
   try {
-    const { track, resetUsage } = await import(`../src/usage.js?t=${Date.now()}`);
+    const { track, screen, feature, resetUsage } = await import(`../src/usage.js?t=${Date.now()}`);
     resetUsage();
-    track('view.Command Center');
+    screen('/command');
     track('run.start', { steps: 2 });
+    feature('Skill Summarize');
     assert.equal(seen.length, 0);
-    window.SCALVS_USAGE = { track: (name, props) => seen.push([name, props]) };
+    window.SCALVS_USAGE = {
+      track: (name, props) => seen.push(['track', name, props]),
+      screen: (...a) => seen.push(['screen', ...a]),
+      feature: (...a) => seen.push(['feature', ...a]),
+    };
     listeners['scalvs-usage'].forEach((fn) => fn());
-    assert.deepEqual(seen, [['view.command_center', undefined], ['run.start', { steps: 2 }]]);
-    track('run.finish', { status: 'completed' });
-    assert.deepEqual(seen.at(-1), ['run.finish', { status: 'completed' }]);
+    assert.deepEqual(seen, [['screen', '/command'], ['track', 'run.start', { steps: 2 }], ['feature', 'skill_summarize']]);
+    screen('/studio', '/command');
+    assert.deepEqual(seen.at(-1), ['screen', '/studio', '/command']);
     window.SCALVS_USAGE = { track: () => { throw new Error('boom'); } };
-    track('view.command'); // never throws into the app
-    for (let i = 0; i < 50; i++) track(`view.x${i}`);
+    screen('/command'); // a missing helper or a throw never breaks the app
+    track('run.finish');
+    for (let i = 0; i < 50; i++) track(`x${i}`);
   } finally {
     delete globalThis.window;
   }
+});
+
+test('screen views go out as screen.view with ids removed; UTM tags as one campaign.touch', async () => {
+  const { ctx, requests, flush } = browser({ search: '?utm_source=telegram&utm_campaign=launch&email=a@b.c' });
+  ctx.SCALVS_USAGE.screen('/share/run_12345abc', '/command');
+  await flush();
+  const sent = requests.filter((r) => r.url === `${URL_OK}/events`).flatMap((r) => r.body.events);
+  const view = sent.find((e) => e.name === 'screen.view');
+  assert.deepEqual(view.props, { route: '/share/:id', from: '/command' });
+  const touch = sent.find((e) => e.name === 'campaign.touch');
+  assert.deepEqual(touch.props, { utm_source: 'telegram', utm_campaign: 'launch', touch: 'first' });
+  assert.ok(sent.every((e) => /^[A-Za-z0-9_-]{10,20}$/.test(e.eid)), 'each event has a dedup id');
 });
