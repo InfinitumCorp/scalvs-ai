@@ -261,3 +261,17 @@ test("signed in, connected apps belong to the Cumulus ID; a browser's signed-out
   assert.equal((await agentTools(new Request(`${APP}/api/run`, bearer('expired')), {})).tools.length, 0);
   useCidVerifier(null);
 });
+
+test('connector calls from a scheduled automation are audited as "automation"', async () => {
+  const { actFor } = await import('../api/_internal.js');
+  const { useCidVerifier } = await import('../api/_owner.js');
+  useCidVerifier(async (t) => (t === 'tok-w' ? 'cid_w' : null));
+  const internal = actFor(new Request(`${APP}/api/run`, { method: 'POST' }), 'cid:cid_w');
+  const { tools, save } = await agentTools(internal, {});
+  assert.ok(tools.length > 0);
+  await tools[0].run({ query: 'x' }).catch(() => {});
+  await save();
+  const audit = await (await handle(new Request(`${APP}/api/connectors/audit`, { headers: { authorization: 'Bearer tok-w' } }), {})).json();
+  assert.equal(audit.audit[0].via, 'automation');
+  useCidVerifier(null);
+});

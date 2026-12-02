@@ -16,6 +16,7 @@ import { CATALOG, findConnector, isReadOnlyTool } from '../src/connectors.js';
 import { cfg, checkUrl, loadRecord, putPending, randomId, readSession, saveRecord, sessionCookie, takePending } from './_vault.js';
 import { AuthRequired, callTool, listTools } from './_mcp.js';
 import { ownerOf } from './_owner.js';
+import { actingFor } from './_internal.js';
 import { authorizeUrl, discover, exchangeCode, expiresSoon, pkce, refreshTokens, register, tokenSet } from './_oauth.js';
 import { APPS, PROVIDER_APP, nativeTools, runNativeTool } from './_native.js';
 
@@ -303,6 +304,7 @@ export function audit(record, entry, now = Date.now()) {
 export async function agentTools(request, env, limit = 40, { source = 'run' } = {}) {
   const { owner } = await ownerOf(request, env);
   if (!owner) return { tools: [], save: async () => {} };
+  if (actingFor(request)) source = 'automation'; // a scheduled run: nobody was watching
   const record = await loadRecord(env, owner);
   let dirty = false;
   const tools = [];
