@@ -394,9 +394,14 @@ test('a failed save is retried with backoff until it goes through', async () => 
   });
   assert.equal(await s.pull(), 'error');
   assert.equal(timers.at(-1).ms, 15000);
-  timers.at(-1).fn(); await s.flush().catch(() => {}); await new Promise((r) => setTimeout(r, 10));
+  // Wait on the outcome rather than a fixed sleep: the save does real sealing work.
+  const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); };
+  const before = timers.length;
+  timers.at(-1).fn(); await s.flush().catch(() => {});
+  await until(() => timers.length > before);
   assert.equal(timers.at(-1).ms, 30000);
-  timers.at(-1).fn(); await new Promise((r) => setTimeout(r, 20));
+  timers.at(-1).fn();
+  await until(() => s.status() === 'synced');
   assert.equal(s.status(), 'synced');
   const n = timers.length;
   await s.push();
