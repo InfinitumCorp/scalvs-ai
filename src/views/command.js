@@ -2,6 +2,7 @@ import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
 import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID } from '../runner.js';
 import { mentionIn, conjureQuestion, searchQuestion } from '../mentions.js';
+import { parseSkill, skillsHelp } from '../skills.js';
 import { update, uid } from '../store.js';
 import { MODES, PERSONALITIES, composerExtras, bindExtras, takeAttachments, attachState, shareRun, speak, createAutomation } from '../grok.js';
 import { esc, md, statusLabel, toast } from '../ui.js';
@@ -186,13 +187,19 @@ export function bind(root, rerender) {
       location.hash = `#/command?run=${res.run.id}`;
       return;
     }
+    // "/skill <task>": run the chosen agent or team with that skill's instructions ("/skills" lists them).
+    const slash = parseSkill(task);
+    if (slash?.list) { toast(`Skills: ${skillsHelp().replace(/\n/g, ' · ')}`); return; }
+    if (slash?.unknown) { toast(`No skill called /${slash.unknown}. Type /skills to see them.`); return; }
+    if (slash && !slash.task) { toast(`Write the task after /${slash.skill.id}.`); return; }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');
     const agentIds = kind === 'team' ? (s.teams.find((t) => t.id === id)?.agentIds || []) : [id];
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
+    if (slash) opts.skill = slash.skill.id;
     if (followUp.parentId) { opts.parentId = followUp.parentId; if (followUp.private) opts.private = true; }
-    const res = startRun({ task, agentIds, title, opts });
+    const res = startRun({ task: slash ? slash.task : task, agentIds, title, opts });
     if (res.error) { toast(res.error); return; }
     taskDraft = '';
     location.hash = `#/command?run=${res.run.id}`;
@@ -225,7 +232,7 @@ export function bind(root, rerender) {
         location.hash = `#/command?run=${again.run.id}`;
         return;
       }
-      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', parentId: run.parentId, private: run.private } });
+      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', skill: run.skill, parentId: run.parentId, private: run.private } });
       if (res.error) { toast(res.error); return; }
       location.hash = `#/command?run=${res.run.id}`;
     }

@@ -38,6 +38,10 @@ operator's responsibility; configuring an endpoint does not download weights.
 
 Provider failures and empty model responses fail the run with a retryable error; they are not replaced with a simulated successful result. A streamed answer counts only when the stream ends with an explicit completion event; provider stream errors, early disconnects and text-less streams fail the step. Approval applies only to the currently pending draft and cannot advance a team twice. **Stop** aborts the in-flight request, marks the run stopped and releases queued steps' credit reservations (the started step keeps its charge); a stopped run cannot be approved or completed afterwards. Runs left `running` by a page reload are stopped on the next load. The browser UI and its approvals are prototype controls, not a server-enforced authorization boundary for external tools.
 
+## Skills (`/` in the composer)
+
+Start a Command Center task with `/<skill>` to run the chosen agent or team with that skill's instructions, as OpenBot bots take `/skills`: `/summarize`, `/brief`, `/email`, `/reply`, `/plan`, `/research`, `/swot`, `/review`, `/translate`, `/post`. `/skills` (or `/help`) lists them. The browser sends only the skill id; `api/run.js` looks the instructions up in `src/skills.js`, so a request cannot pass arbitrary text off as a skill. Regenerate keeps the skill.
+
 ## Search (`#/search`)
 
 Perplexity-style answers from the live web. Ask a question, SCALVS searches, reads the top pages, and streams an answer that cites them as `[1]`, `[2]`, with source cards and follow-up questions. Threads are kept in the browser.
