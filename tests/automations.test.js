@@ -221,6 +221,28 @@ test('DELETE /api/automations/:id/runs clears only that automation history; the 
   assert.equal((await call(env, `/api/automations/${clear.data.automation.id}/runs`, { method: 'DELETE', cookie: sid('J'), origin: 'https://evil.test' })).res.status, 403, 'cross-site clears are refused');
 });
 
+test('DELETE /api/automations/:id/runs/:at removes one run by its start time; the automation and its other state stay', async () => {
+  const env = makeEnv();
+  const made = await call(env, '/api/automations', { method: 'POST', cookie: sid('U'), body: { task: 'One run', every: 'day' } });
+  const id = made.data.automation.id;
+  await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('U') });
+  const before = (await call(env, `/api/automations/${id}`, { cookie: sid('U') })).data.automation;
+  assert.equal(before.runs.length, 1);
+  const at = before.runs[0].at;
+  assert.equal((await call(env, `/api/automations/${id}/runs/${at + 1}`, { method: 'DELETE', cookie: sid('U') })).res.status, 404, 'an unknown run time is not found');
+  assert.equal((await call(env, `/api/automations/${id}/runs/abc`, { method: 'DELETE', cookie: sid('U') })).res.status, 404, 'a non-numeric time is not found');
+  assert.equal((await call(env, `/api/automations/${id}/runs/${at}`, { method: 'DELETE', cookie: sid('V') })).res.status, 404, 'another visitor cannot remove it');
+  assert.equal((await call(env, `/api/automations/${id}/runs/${at}`, { method: 'DELETE', cookie: sid('U'), origin: 'https://evil.test' })).res.status, 403, 'cross-site removals are refused');
+  const removed = await call(env, `/api/automations/${id}/runs/${at}`, { method: 'DELETE', cookie: sid('U') });
+  assert.equal(removed.res.status, 200);
+  assert.deepEqual(removed.data, { ok: true, removed: 1 });
+  const after = (await call(env, `/api/automations/${id}`, { cookie: sid('U') })).data.automation;
+  assert.deepEqual(after.runs, [], 'the run is gone');
+  assert.equal(after.task, 'One run', 'the automation itself is kept');
+  assert.equal(after.enabled, true);
+  assert.equal((await call(env, `/api/automations/${id}/runs/${at}`, { method: 'DELETE', cookie: sid('U') })).res.status, 404, 'removing it again finds nothing');
+});
+
 test('DELETE /api/automations/runs clears run history of every automation for this person only; automations stay as they are', async () => {
   const env = makeEnv();
   const one = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Run one', every: 'day' } });

@@ -18,6 +18,7 @@
 //   POST   /api/automations/:id/duplicate -> { automation }  (a copy, switched off; no run history)
 //   POST   /api/automations/pause        -> { ok, paused }  (switches every automation off; deletes and edits nothing)
 //   DELETE /api/automations/runs         -> { ok, removed }  (clears run history of every automation; they stay as they are)
+//   DELETE /api/automations/:id/runs/:at -> { ok, removed }  (one run, by its start time in ms; 404 if none)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
 //
@@ -317,7 +318,7 @@ export async function handle(request, env) {
   // account's connected apps (never set from the request body; clean() drops unknown fields).
   const tag = (l) => { if (cid) for (const x of l) if (x && !x.fromBrowser) x.cid = cid; return l; };
   if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
-  const [, , , id, action] = url.pathname.split('/'); // /api/automations/:id/:action
+  const [, , , id, action, runAt] = url.pathname.split('/'); // /api/automations/:id/:action[/:runAt]
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
   const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, failStreak: _s, pausedAll: _pa, ...rest } = a; return rest; };
   const out = (body, status = 200) => json({
@@ -455,6 +456,18 @@ export async function handle(request, env) {
   const a = list.find((x) => x.id === id);
   if (!a) return out({ error: 'Automation not found' }, 404);
 
+  // DELETE /api/automations/:id/runs/:at removes one run of this automation, by its start time (ms).
+  // Other runs and the automation itself are kept; an unknown time gives 404.
+  if (request.method === 'DELETE' && action === 'runs' && runAt) {
+    const at = Number(runAt);
+    const runs = Array.isArray(a.runs) ? a.runs : [];
+    const kept = runs.filter((r) => r?.at !== at);
+    const removed = runs.length - kept.length;
+    if (!Number.isFinite(at) || !removed) return out({ error: 'Run not found' }, 404);
+    a.runs = kept;
+    await save(env, owner, tag(list));
+    return out({ ok: true, removed });
+  }
   // DELETE /api/automations/:id/runs clears this automation's run history (the automation stays).
   if (request.method === 'DELETE' && action === 'runs') {
     const removed = Array.isArray(a.runs) ? a.runs.length : 0;

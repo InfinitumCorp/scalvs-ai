@@ -421,3 +421,14 @@ Checks: `npm test` 268/268, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 29 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| One run can be removed from an automation's history: `DELETE /api/automations/:id/runs/:at` (`at` is the run's start time in ms). Other runs and the automation itself are kept. An unknown or non-numeric time gives 404, another visitor gets 404, cross-site gets 403. Runs have no id, so the start time is the key | `api/automations.js` | `tests/automations.test.js` (new test) |
+
+Checks: `npm test` 269/269, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
