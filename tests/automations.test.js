@@ -215,3 +215,38 @@ test('Agent Studio schedules: one automation per agent, updated in step, removed
   await syncAgentSchedule({ ...atlas, schedule: 'hourly' }, null, opts);
   assert.equal((await list()).length, 0);
 });
+
+test('review fixes: no duplicate agent automations, edits keep the run hour, a browser moves its automations once', async () => {
+  const env = makeEnv();
+  auto.useCidVerifier(async (t) => (t === 'w' ? 'cid_w2' : t === 'v' ? 'cid_v2' : null));
+  const agentReq = (agentId, body, { token, cookie }) => auto.handle(new Request(`${ORIGIN}/api/automations/agent/${agentId}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: `scalvs_sid=${cookie}`, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body),
+  }), env).then((r) => r.json());
+  const listFor = async (token, cookie) => (await auto.handle(new Request(`${ORIGIN}/api/automations`, { headers: { cookie: `scalvs_sid=${cookie}`, ...(token ? { authorization: `Bearer ${token}` } : {}) } }), env).then((r) => r.json())).automations;
+  const agent = { name: 'Atlas', instructions: 'News' };
+
+  // Scheduled while signed in at 09 UTC, then edited later the same day: still 09.
+  await agentReq('agt_x', { schedule: 'daily', hour: 9, agent }, { token: 'w', cookie: sid('W') });
+  await agentReq('agt_x', { schedule: 'daily', hour: 17, agent: { ...agent, instructions: 'More news' } }, { token: 'w', cookie: sid('W') });
+  let acct = await listFor('w', sid('W'));
+  assert.equal(acct.length, 1);
+  assert.equal(acct[0].hour, 9);
+  assert.equal(acct[0].agent.instructions, 'More news');
+
+  // Signed out, the same agent gets a browser automation; signing in doesn't duplicate it.
+  await agentReq('agt_x', { schedule: 'weekly', hour: 9, agent }, { cookie: sid('B') });
+  acct = await listFor('w', sid('B'));
+  assert.equal(acct.filter((a) => a.agentId === 'agt_x').length, 1);
+
+  // "On demand" removes it.
+  await agentReq('agt_x', { schedule: 'none', agent }, { token: 'w', cookie: sid('W') });
+  assert.equal((await listFor('w', sid('W'))).length, 0);
+
+  // A browser hands its automations over once: what someone adds signed out later stays with the browser.
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('C'), body: { task: 'First', every: 'day' } });
+  assert.equal((await listFor('w', sid('C'))).length, 1);
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('C'), body: { task: 'Someone else', every: 'day' } });
+  assert.equal((await listFor('v', sid('C'))).length, 0);
+  assert.equal((await call(env, '/api/automations', { cookie: sid('C') })).data.automations.length, 1);
+  auto.useCidVerifier(null);
+});

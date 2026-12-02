@@ -236,25 +236,25 @@ test('connector URLs must be public https', () => {
   process.env.SCALVS_ALLOW_LOCAL = '1';
 });
 
-test('signed in, connected apps follow the Cumulus ID: the browser record moves in once, other browsers see it', async () => {
+test("signed in, connected apps belong to the Cumulus ID; a browser's signed-out connections are never moved in", async () => {
   const { useCidVerifier } = await import('../api/_owner.js');
   useCidVerifier(async (t) => (t === 'tok-w' ? 'cid_w' : null));
   const bearer = (token, extra = {}) => ({ headers: { authorization: `Bearer ${token}`, ...extra } });
-  const before = await (await call('/api/connectors')).json();
-  const mine = Object.keys(before.connections);
-  assert.ok(mine.length > 0);
+  const browser = Object.keys((await (await call('/api/connectors')).json()).connections);
+  assert.ok(browser.length > 0);
 
-  // First signed-in request from this browser: its connections move into the account.
-  const signedIn = await (await call('/api/connectors', bearer('tok-w'))).json();
-  assert.deepEqual(Object.keys(signedIn.connections).sort(), mine.sort());
-  assert.equal(Object.keys((await (await call('/api/connectors')).json()).connections).length, 0);
+  // Signing in on this browser shows the account's (empty) record; the browser's tokens stay put.
+  assert.deepEqual((await (await call('/api/connectors', bearer('tok-w'))).json()).connections, {});
+  assert.deepEqual(Object.keys((await (await call('/api/connectors')).json()).connections), browser);
 
-  // Another browser (no cookie) signed in to the same account sees them, and runs there get the tools.
-  const other = await handle(new Request(`${APP}/api/connectors`, bearer('tok-w')), {});
-  assert.deepEqual(Object.keys((await other.json()).connections).sort(), mine.sort());
+  // Connected while signed in: there on another device, and in runs there.
+  const { custom } = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Acct Notes', url: `${base}/open-mcp` }, ...bearer('tok-w', { origin: APP, 'content-type': 'application/json' }) })).json();
+  const done = await call(`/api/connectors/${custom.id}/connect`, { method: 'POST', body: {}, ...bearer('tok-w', { origin: APP, 'content-type': 'application/json' }) });
+  assert.equal(done.status, 200);
+  const other = await (await handle(new Request(`${APP}/api/connectors`, bearer('tok-w')), {})).json();
+  assert.deepEqual(Object.keys(other.connections), [custom.id]);
   const { tools } = await agentTools(new Request(`${APP}/api/run`, bearer('tok-w')), {});
-  assert.ok(tools.some((t) => t.label.endsWith('search_notes')));
-  assert.equal((await agentTools(new Request(`${APP}/api/run`), {})).tools.length, 0);
+  assert.ok(tools.length > 0 && tools.every((t) => t.label.startsWith('Acct Notes')));
 
   // An expired token is refused instead of being shown the browser's record.
   assert.equal((await call('/api/connectors', bearer('expired'))).status, 401);

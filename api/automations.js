@@ -155,13 +155,19 @@ async function cidOwner(env, cid, cookieOwner) {
   const owner = await sha256(`auto:cid:${cid}`);
   const list = await load(env, owner);
   const legacy = await load(env, cookieOwner);
-  if (legacy.length) {
+  // Once per browser: after the first move, later signed-out automations stay with the browser (on a
+  // shared computer they may be someone else's, and must not land in whoever signs in next).
+  const movedKey = `auto-moved:${cookieOwner}`;
+  if (legacy.length && !(await kv(env).get(movedKey))) {
+    await kv(env).put(movedKey, '1');
     // Move what fits; anything over the account's limit stays with this browser, never dropped.
+    // A scheduled agent already in the account keeps the account's automation (no duplicates).
     const have = new Set(list.map((a) => a?.id));
+    const agents = new Set(list.map((a) => a?.agentId).filter(Boolean));
     const left = [];
     for (const a of legacy) {
-      if (!a || have.has(a.id)) continue;
-      if (list.length < MAX_PER_OWNER) list.push(a); else left.push(a);
+      if (!a || have.has(a.id) || (a.agentId && agents.has(a.agentId))) continue;
+      if (list.length < MAX_PER_OWNER) { list.push(a); if (a.agentId) agents.add(a.agentId); } else left.push(a);
     }
     if (left.length < legacy.length) {
       await save(env, owner, list);
@@ -205,15 +211,22 @@ export async function handle(request, env) {
     const body = (await request.json().catch(() => null)) || {};
     const every = AGENT_EVERY[body.schedule];
     const at = list.findIndex((x) => x.agentId === action);
+    // Any older duplicates for this agent go; the first one is kept and updated.
+    const dupes = list.filter((x, i) => x.agentId === action && i !== at);
+    if (dupes.length) for (const d of dupes) list.splice(list.indexOf(d), 1);
     if (!every) {
-      if (at >= 0) { list.splice(at, 1); await save(env, owner, list); }
+      if (at >= 0) { list.splice(list.findIndex((x) => x.agentId === action), 1); }
+      if (at >= 0 || dupes.length) await save(env, owner, list);
       return out({ ok: true, automation: null });
     }
     const a = clean({ ...body, every, task: AGENT_TASK, name: `${String(body.agent?.name || 'Agent').slice(0, 60)} (scheduled)` });
-    if (at >= 0) {
-      const prev = list[at];
-      const changed = prev.every !== a.every || prev.hour !== a.hour;
-      list[at] = { ...prev, ...a, agentId: action, next: changed ? nextRun(a) : prev.next };
+    const i = list.findIndex((x) => x.agentId === action);
+    if (i >= 0) {
+      const prev = list[i];
+      // Editing the agent keeps its run time; only a new cadence picks a new one.
+      const changed = prev.every !== a.every;
+      const hour = changed ? a.hour : prev.hour;
+      list[i] = { ...prev, ...a, hour, agentId: action, next: changed ? nextRun({ ...a, hour }) : prev.next };
     } else {
       if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations. Remove one to schedule this agent.` }, 400);
       list.unshift({ id: randomId(9), ...a, agentId: action, enabled: true, createdAt: Date.now(), next: nextRun(a), runs: [] });

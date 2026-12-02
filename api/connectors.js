@@ -178,28 +178,6 @@ async function callback(env, request) {
   }
 }
 
-// The first signed-in request from a browser moves its cookie-owned connections, custom
-// connectors and audit trail into the account's record (the account's own entries win).
-async function moveBrowserRecord(env, sid, owner) {
-  const mine = await loadRecord(env, sid);
-  const conns = Object.keys(mine.connections || {});
-  if (!conns.length && !mine.custom?.length && !mine.audit?.length) return;
-  const account = await loadRecord(env, owner);
-  for (const id of conns) if (!account.connections[id]) account.connections[id] = mine.connections[id];
-  const have = new Set(account.custom.map((c) => c.id));
-  const leftover = [];
-  for (const c of mine.custom || []) {
-    if (have.has(c.id)) continue;
-    if (account.custom.length < MAX_CUSTOM) account.custom.push(c);
-    else { leftover.push(c); delete account.connections[c.id]; }
-  }
-  if (mine.audit?.length) account.audit = [...(account.audit || []), ...mine.audit].sort((x, y) => y.at - x.at).slice(0, AUDIT_MAX);
-  await saveRecord(env, owner, account);
-  // Custom connectors that didn't fit stay with this browser, with their connections.
-  const keep = { connections: Object.fromEntries(leftover.filter((c) => mine.connections[c.id]).map((c) => [c.id, mine.connections[c.id]])), custom: leftover };
-  await saveRecord(env, sid, keep);
-}
-
 // ---------- router ----------
 export async function handle(request, env) {
   const url = new URL(request.url);
@@ -216,11 +194,11 @@ export async function handle(request, env) {
   const setCookie = {};
   if (!sid) { sid = randomId(32); setCookie['set-cookie'] = sessionCookie(sid, request); }
   const withCookie = (res) => { if (setCookie['set-cookie']) res.headers.append('set-cookie', setCookie['set-cookie']); return res; };
-  // Signed in with Cumulus ID: the record belongs to the account (every device), and this browser's
-  // connections move into it once. An expired or revoked token is refused, not given the cookie's record.
+  // Signed in with Cumulus ID: the record belongs to the account (every device). The browser's own
+  // signed-out connections are never moved in: on a shared computer they may be someone else's
+  // tokens. An expired or revoked token is refused, not given the cookie's record.
   const who = await ownerOf(request, env, sid);
   if (!who.owner) return withCookie(json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401));
-  if (who.cid) await moveBrowserRecord(env, sid, who.owner);
   const owner = who.owner;
 
   const parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); // after /api/connectors
