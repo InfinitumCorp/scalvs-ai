@@ -2633,3 +2633,13 @@ Checked in files, consistent, no change needed:
 - Brief's Amplitude rule: the web app has no user-facing off switch yet (only `navigator.globalPrivacyControl` and `window.__INFINITUM_AMPLITUDE_OFF__`). Adding one is a UI change and a decision recorded in `docs/privacy-policy-app-DRAFT.md`, so it is not built here.
 
 Why no product change: every open item still needs William (the app privacy policy wording and public host, the `scalvs.app` deletion host, the Amplitude off switch, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `allowBackup`), a change in cumulus-id or infinitum-nexus (the `provider` hint), or shell approval (the live `/api/auth/providers` check and `plutil -lint`). OpenBot's remaining features (per-person browser computer, shell workspace, CEL policy language, Slack/Teams channels) are each larger than one overnight increment. Run history, the automation summary and the audit trail already have routes and tests. No failing test, failing check or broken flow was found.
+
+### Overnight build round 1 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean at the start.
+
+Brief top priority (Cognito removal, store rules section 0): still complete; `tests/no-cognito.test.js` guards it.
+
+Live `GET https://id.cumuluscloud.app/api/auth/providers` (store rules section 1) was refused again as needing approval in this session, so it is still unverified. It needs one read-only run with shell approval.
+
+Why no product change: the open store items are unchanged from rounds 15 to 25. Each needs William (privacy policy wording and public host, the Amplitude off switch, the tool-policy `allow`/`ask` defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in cumulus-id or infinitum-nexus (the `provider` hint and direct Google and Apple buttons), or the live check above. No failing test or broken flow was found.
