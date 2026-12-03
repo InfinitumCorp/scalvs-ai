@@ -1896,3 +1896,15 @@ Checked and found nothing to change:
 Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` and `Info.plist`. The shell refused it for approval this round (as in earlier rounds). Run it on a Mac before the next TestFlight build.
 
 Still open, unchanged (decisions, credentials, approvals or another repo): the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the live `GET /api/auth/providers` check, the `scalvs.app` deletion host, tool-policy `allow`/`ask` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and Android `allowBackup`.
+
+### Overnight build round 30 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 418/418 (run this round, no failures). Working tree clean before this round.
+
+Checked, nothing to change:
+- Android backup: `allowBackup="true"` in the manifest is paired with `fullBackupContent` and `dataExtractionRules` (`backup_rules.xml`, `data_extraction_rules.xml`), and `tests/play-data-safety.test.js` pins that wiring. The rules say what is excluded; the remaining question is whether William wants `allowBackup` kept at all, so it stays on the open list.
+- Tool policy: `api/connectors.js` enforces only `deny` (agent runs and the Connect screen's call; the audit header says so). `allow` and `ask` are saved but change nothing. Making `ask` real needs an approval prompt on the Connect screen, which is a UI change, so it stays open. Until then the Connect screen's copy should not imply that `ask` pauses writes (not checked here).
+
+Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` and `Info.plist`. The shell refused it for approval again. Run it on a Mac before the next TestFlight build.
+
+Why nothing was built: every remaining store-rules item still needs a decision, a credential, another repo or a UI change (the Cumulus ID account-deletion hand-off and its endpoint in infinitum-nexus, the Google and Apple `provider` hint, the live `GET /api/auth/providers` check, the `scalvs.app` deletion host, `ask`/`allow` enforcement, the iOS external-checkout wiring, ATT, the HRVST consent gate, and whether to keep `allowBackup`). No host or endpoint was invented.
