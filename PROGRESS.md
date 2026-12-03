@@ -2303,3 +2303,18 @@ Store-rules items re-checked this round, all already in place: targetSdk and com
 Still open, each needs William, another repo, or a shell command outside this round: the privacy policy wording and link target (`privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
 
 Why no build: no store item is left that a targeted code edit can close without a decision, a credential or another repo, so nothing was changed in product code.
+
+### Overnight build round 60 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean before and after the build.
+
+Brief top priority (Cognito removal): re-checked with a repo-wide search excluding `node_modules`, including `dist/` and the native `mobile/` copies. The only matches are in `PROGRESS.md` and in tests that assert Cognito is not offered (`tests/no-cognito.test.js`, `tests/sign-in-providers.test.js`, `tests/no-own-sign-in.test.js`, `tests/scalvs-agent.test.js`). Nothing is left to remove.
+
+Store-rules items found already in place this round (the older "still missing" notes in earlier rounds are out of date):
+- In-app Delete account (rules section 2): `src/views/earnings.js` `deletePanel()` in Settings > Account, with a two-step confirm, calls `deleteAccountData()` in `src/account-data.js`, which posts to `POST /api/account/delete`. Tests: `tests/account-data.test.js`, `tests/account-delete-panel.test.js`.
+- In-app privacy policy link on the same account page (`#privacy-policy-link`), added in commit 59b02ef.
+- iOS app icon (rules section 4): `AppIcon.appiconset` holds a single 1024 x 1024 RGB PNG with no alpha, the universal size that current Xcode accepts. Covered by `tests/ios-app-icon.test.js`.
+
+Still open, unchanged. Each needs William, another repo, or a shell command outside this round: the privacy policy wording and link target (`privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions, and `tests/privacy-no-analytics.test.js` pins that wording), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
+
+Why no build: the code-side store items are closed or pinned by tests. The rest are wording, host, credential, or another-repo decisions. The one I did not change is the privacy wording, because it is legal text that a test pins to William's approval.
