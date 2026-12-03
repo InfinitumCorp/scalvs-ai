@@ -1803,3 +1803,27 @@ Why nothing was built: every remaining store item needs William (the Cumulus ID 
 `provider` hint in infinitum-nexus, the header bar copy re-copied from cumulus-id, the `scalvs.app` deletion host, ATT, the HRVST
 consent gate, the tool-policy `allow`/`ask` effects, the iOS external-checkout wiring) or a UI change. Nothing decision-free and
 code-only is left in this repo that clears a store rule.
+
+### Overnight build round 26 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 406/406, `npm run check` OK. Brief top priority (Cognito, rules section 0) re-checked: still
+removed; `tests/no-cognito.test.js` is the guard.
+
+Store rules section 4 (iOS): the three purpose strings the app needs (`NSMicrophoneUsageDescription`,
+`NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`) were in `Info.plist` but no test pinned them, and
+`ITSAppUsesNonExemptEncryption` was unguarded. Test-only guard added; no app or plist change.
+
+| Change | Where | Tests |
+|---|---|---|
+| Info.plist guard: each used resource has a full-sentence purpose string, every `NS*UsageDescription` is non-empty, `ITSAppUsesNonExemptEncryption` is `false`, and dict/array tags balance | `tests/ios-info-plist.test.js` (new, 4 tests) | itself |
+
+Checks: `npm test` 410/410, `npm run check` OK (66 files). `npm run build` not re-run (no build input changed).
+
+Open for William, unchanged (decisions, credentials, approvals or another repo): the Cumulus ID account-deletion
+hand-off (in-app delete removes SCALVS data only; rules section 2 wants the Cumulus ID account deleted or its
+deletion started, which needs an endpoint in infinitum-nexus), the Google and Apple `provider` hint, the live
+`GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion host, tool-policy `allow`/`ask`
+effects, the iOS external-checkout wiring, ATT (`NSUserTrackingUsageDescription` is declared but nothing tracks;
+the choice is whether AdMob personalises ads), and the HRVST consent gate (section 5).
+Not run here: `plutil -lint` on the plist and `PrivacyInfo.xcprivacy` (needs a Mac shell; run before the next
+TestFlight build).
