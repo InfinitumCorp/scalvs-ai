@@ -2575,3 +2575,14 @@ Brief top priority (Cognito, store rules section 0): still removed; `tests/no-co
 Sign-in copy (store rules section 1), checked and left as is: the sign-in button comes from `public/cumulus-bar.js`, which is a vendored copy whose header says "Do not edit here: copy the canonical file again" (canonical: `InfinitumCorp/cumulus-id`, `public/id/bar.js`). The "Google or Apple" wording, `signInHint` and `socialButtonsFor` are wired only on the Earnings sign-in prompt (`src/views/earnings.js`). So the sign-in screen naming Google and Apple, and the direct Google and Apple buttons, need a change in cumulus-id (the `provider` hint plus the bar copy), not in this repo.
 
 Why no product change: the remaining store items each need William (privacy policy wording and host, the Amplitude off switch, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in cumulus-id or infinitum-nexus, or a live check. No failing test, broken check or broken flow was found in this repo.
+
+### Overnight build run 22 (store-launch series, 3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). The tree was clean at the start. `npm run build` was not re-run (no source change).
+
+Checked in files, consistent, no change needed:
+- Store rules section 0 (Cognito): still removed; `tests/no-cognito.test.js` guards it.
+- Section 1 (providers): `src/sign-in-providers.js` fetches `<issuer origin>/api/auth/providers` and shows only what it lists (`socialButtonsFor`, `signInHint`), with Apple-with-Google rules for iOS and macOS; `tests/sign-in-providers.test.js` pins it. The Earnings sign-in prompt is the only consumer. The direct Google and Apple buttons still need the `provider` hint in cumulus-id (infinitum-nexus), not this repo.
+- Section 2 (account deletion): the in-app control and `account/delete` page are covered by the existing account-delete tests.
+
+Why no product change: the remaining in-repo store gap is the in-app privacy link. It opens `privacy.html`, which is the Chrome extension policy (round 13). An app policy needs William's wording and public host, so it is not drafted or linked here. The other open items (HRVST consent gate, ATT, iOS external-checkout choice, production AdMob IDs, the `allow`/`ask` defaults, the live `/api/auth/providers` check) each need a decision, a change in another repo, or shell approval. The remaining OpenBot features (per-person browser computer, shell workspace, CEL-style policy language, Slack/Teams channels) are each larger than one overnight increment. No failing test or broken flow was found.
