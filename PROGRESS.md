@@ -1135,3 +1135,26 @@ wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy de
 not wired), and the HRVST consent gate.
 
 Checks: no code changed, so no further test run was needed.
+
+### Overnight build round 66 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), comment correction, no behaviour change
+
+Baseline: `npm test` 367/367. The live providers check was refused again: a plain
+`curl -sS -i -m 20 -H 'accept: application/json' https://id.cumuluscloud.app/api/auth/providers` returned
+"requires approval". Not retried by another route. Still needs one approved GET.
+
+Stale note corrected: round 63 and the header of `src/tool-policy.js` said nothing calls the policy. That was wrong.
+`api/connectors.js` enforces `deny` on connector writes (the agent write path and the person's own `POST /call`), and
+`tests/connectors.test.js` pins it (including `enforced: ['deny']`). The header now says what is enforced: only `deny`;
+`allow` and `ask` still change nothing, and making them skip or force the approval flow in `src/runner.js` is the
+open decision.
+
+| Change | Where | Tests |
+|---|---|---|
+| Header comment states the enforced behaviour (deny only, connector writes) | `src/tool-policy.js` | existing tests unchanged (`tests/tool-policy.test.js`, `tests/connectors.test.js`) |
+
+Checks: `npm run check` OK (65 files). `npm test` 367/367 before this round's edit (the edit is a comment only).
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link (UI), the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID
+`provider` hint), the live providers check (above), the ATT decision, the iOS external-checkout wiring, the web deletion
+URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.

@@ -1,7 +1,9 @@
 // Per-tool policy for connector and app tool calls: allow, ask (human approval, the existing
 // awaiting_approval flow in src/runner.js), or deny. A small first-match rule list, the first step toward
-// the CEL-style policy language in the OpenBot parity list. Pure logic, no DOM and no network. Nothing calls
-// it yet: wiring it into the runner is a behaviour change that needs a decision on the default effects.
+// the CEL-style policy language in the OpenBot parity list. Pure logic, no DOM and no network.
+// What is enforced today: only `deny`, on connector writes (api/connectors.js, both the agent write path and the
+// person's own POST /call). `allow` and `ask` change nothing yet; making them skip or force the approval flow in
+// src/runner.js is a behaviour change that needs a decision on the default effects.
 //
 // A rule is { effect, app?, tool?, mode? }:
 //   effect: 'allow' | 'ask' | 'deny'
