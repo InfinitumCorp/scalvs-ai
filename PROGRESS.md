@@ -262,3 +262,22 @@ Checks run on this round:
 - `npm run smoke`: 7 screens OK.
 - Android: `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL (`EXIT=0`).
 - Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, process running after 20 s (pid 15633). `adb logcat -d` shows 0 `FATAL EXCEPTION` and 0 `ANR in`.
+
+### 3 December 2026, 12-hour session (round after 139c1cd, Claude Code)
+
+No product code changed in this round. Baseline re-checked against HEAD 139c1cd:
+
+- `npm test`: 345/345 pass. `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready.
+- HRVST: `public/hrvst-usage.js` still matches the official `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` except the vendored header line (`diff` shows only that line).
+- Cognito: `git grep -i cognito` finds only `tests/no-cognito.test.js` and `tests/scalvs-agent.test.js`.
+- Store rules 2–4 spot checks: `PrivacyInfo.xcprivacy` declares tracking only for AdMob; `Info.plist` has the microphone, camera, photo-library and ATT purpose strings, `ITSAppUsesNonExemptEncryption`, and `GADApplicationIdentifier`.
+
+Android test gate (this round):
+- `npx cap sync android` (mobile): OK.
+- `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL (`EXIT=0`).
+- Device TECNO KM4 (adb serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, process running after 20 s (pid 18055). `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`. The device reported no network connection during the run, so the check covers launch and stability only.
+
+Still open (not changed here):
+- Store rule 1, direct Google and Apple buttons: needs the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`. That repo is checked out on another branch (`feat/fabric-teams-clips`) and is shared with other sessions, so it was not edited from this round. Logged for William in `_WILLIAM-6H-QUEUE.md`.
+- Store rule 5, HRVST consent gate: decision pending from William. HRVST collection is unchanged. Store builds (the Android and iOS phone apps) need a consent gate before review.
+- Redeploying id.cumuluscloud.app (Apple credentials, removing the Cognito build) needs William's OK.
