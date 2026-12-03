@@ -11,6 +11,7 @@ import { imagine, share } from './api/grok.js';
 import * as scalvsAgent from './api/scalvs-agent.js';
 import * as search from './api/search.js';
 import * as sync from './api/sync.js';
+import * as account from './api/account.js';
 
 // Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
 export { SyncRecord } from './api/_sync-store.js';
@@ -29,7 +30,7 @@ const withBudget = (env, ctx) => {
   return tracer ? { ...out, AI: tracedAI(out.AI, tracer, { waitUntil: ctx?.waitUntil?.bind(ctx) }) } : out;
 };
 
-const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync };
+const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/account/summary': account };
 // Constant-time string comparison (the mirror key is a secret).
 function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
@@ -65,6 +66,7 @@ export default {
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
     const isAutomations = pathname.startsWith('/api/automations');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
+    const isAccount = pathname.replace(/\/$/, '') === '/api/account/summary';
     const api = isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
@@ -92,8 +94,8 @@ export default {
     };
     // x402: AI agents and scripts pay per request (default $0.001 USDC on Base); people on
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
-    // OAuth, automations and sync are signed-in site features and are never gated.
-    const response = isConnectors || isAutomations || isSync ? await call() : await withX402(request, env, call);
+    // OAuth, automations, sync and the account summary are signed-in site features and are never gated.
+    const response = isConnectors || isAutomations || isSync || isAccount ? await call() : await withX402(request, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
     // redirects (OAuth) keep their Location; Response.redirect headers are immutable, so copy

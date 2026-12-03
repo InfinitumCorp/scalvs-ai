@@ -642,3 +642,21 @@ Needs William or a later round (the doc lists these as open):
 - **AdMob `AD_ID`.** When ads go on, check the merged release manifest and declare the advertising ID.
 - **Analytics consent.** Amplitude page views and sessions have no consent gate in the app. Disclosed in the doc; whether that is enough is William's call (store rules section 5 covers HRVST only).
 - **Google/Apple sign-in buttons** (section 1) still wait on the Cumulus ID `provider` hint in `infinitum-nexus`, a different repo.
+
+### Store launch, round 4 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Groundwork for the in-app Delete account control (`~/10h-qwen-free/STORE-LAUNCH-RULES.md` section 2). A read-only account summary, so a person (and a reviewer) can see what SCALVS holds for their Cumulus ID before any deletion. It changes nothing and deletes nothing.
+
+| Change | Where | Tests |
+|---|---|---|
+| `GET /api/account/summary` (Cumulus ID Bearer token required; POST 405). Returns counts only: synced collections (agents, teams, vault, runs, forecasts) and `syncedAt`, the automations summary, the connections summary and the number of audit entries. No names, tasks, memories, outputs or tokens. Signed-in route, not gated by x402. Owner is the verified `cid` only, never the browser cookie | `api/account.js` (new), `worker.js`, `api/sync.js` (exports `recordKey`, `readRecord`), `api/automations.js` (exports `loadAutomations`) | `tests/account.test.js` (new, 5 tests: auth and method, empty account, counts with no content leaked, account isolation, `syncCounts`) |
+
+Checks: `npm test` 303/303, `npm run check` OK (62 files), `npm run build` OK.
+
+Not done, and still needs William's decision (the round 2 note stands):
+- **The in-app Delete account control** (Settings, then Account) is still missing; it is a UI change.
+- **The server-side wipe** is still not built. It is destructive and has a known gap: a signed-in device still holding its local copy would re-upload the synced data unless sign-out or a sync tombstone is part of the design. Needs a review before it is written.
+- `plutil -lint` on `PrivacyInfo.xcprivacy` (round 1) and the other Mac-side checks were not re-run: the shell refused `plutil` without approval in this session.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

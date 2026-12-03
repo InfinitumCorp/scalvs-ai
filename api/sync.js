@@ -27,11 +27,11 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra },
 });
 
-const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
+export const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
 
 // The stored entry and its readable copy. A copy that can't be opened (CONNECT_SECRET changed)
-// counts as no copy: devices upload theirs again over it.
-async function readRecord(env, store, key) {
+// counts as no copy: devices upload theirs again over it. (Exported for api/account.js.)
+export async function readRecord(env, store, key) {
   const entry = await store.read(key);
   if (!entry) return { entry: null, doc: null };
   try { return { entry, doc: sanitizeDoc(await open(env, entry.sealed)) }; } catch { return { entry, doc: null }; }

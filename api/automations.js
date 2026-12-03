@@ -73,6 +73,8 @@ async function getJson(env, key) {
   try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; }
 }
 const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
+/** One owner's automations (for api/account.js). */
+export const loadAutomations = (env, owner) => load(env, owner);
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
 async function addToIndex(env, owner) {
   const idx = (await getJson(env, INDEX)) || [];
