@@ -1468,3 +1468,18 @@ block review are both UI and need his approval:
 - Visible sign-in copy that names Google and Apple (rules section 1). The copy is in the shared sign-in bar, `public/cumulus-bar.js`.
 
 Both need William's go-ahead before they are built. Outside this repo: the Cumulus ID `provider` hint and the live providers check (infinitum-nexus), and the Apple credentials on the ID server at deploy.
+
+### Overnight build round 80 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 382/382, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`), all run on this branch.
+
+Checked this round:
+- Cognito (brief top priority, rules section 0): the only remaining mentions are in `tests/no-cognito.test.js` (the guard), a few other tests and this log. No sign-in path, setting, SDK or env example.
+- Account deletion completeness (rules section 2): the cid-keyed stores are the synced copy (`sync:<sha256(cid)>`), automations (`auto:<owner>`, indexed) and the connector record (`cid:<cid>`). `POST /api/account/delete` clears all three, and the route is wired in `worker.js`. Shared chat snapshots (`share:<id>`) carry no account id, so they are not account data and expire on their own 90-day TTL.
+- Amplitude: web, Android and iOS configs still allow page views and sessions only (no autocapture, replay or remote config). No CSP in the web app, so nothing to extend.
+
+Still open, all needing William's decision or an approved step (no code change made for them here):
+- In-app Delete account control and a Settings/Account screen to hold it (rules section 2). This adds UI.
+- Sign-in copy that names Google and Apple, and the direct Google and Apple buttons. `src/sign-in-providers.js` is tested but not wired. The sign-in screen is the shared `public/cumulus-bar.js` widget (signed-out label "Sign in", with Russian and English catalog entries). Wiring it changes what people see, so it waits for approval.
+- The live `GET https://id.cumuluscloud.app/api/auth/providers` check, which is still unapproved, so the response shape is unverified.
+- The web deletion URL host (`scalvs.app` placeholder in `account-delete.html` and the privacy page), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
