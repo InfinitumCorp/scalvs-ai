@@ -2342,3 +2342,13 @@ Brief top priority (Cognito removal, store rules section 0): still complete; no 
 Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording and link target (`privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions, and Mixpanel when `MIXPANEL_PROJECT_TOKEN` is set; the wording is pinned by `tests/privacy-no-analytics.test.js` and is legal text, so it waits for William), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and the live `GET /api/auth/providers` check.
 
 Why no build: same as rounds 59 to 61. The code-side store items are closed or pinned by tests; the rest need a decision, a credential or another repo.
+
+### Overnight build round 83 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline, all run on this branch: `npm test` 436/436, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Brief top priority (Cognito, `STORE-LAUNCH-RULES.md` section 0): still done. `tests/no-cognito.test.js` guards it.
+
+Store item with the most value left: in-app Delete account (rules section 2). The client `deleteAccountData` (`src/account-data.js`) and the server route are built and tested. Only the Settings > Account control is missing. It adds a new UI section, and the brief says not to change the UI layout, so it waits for William's go-ahead. The other open items (Google and Apple sign-in copy and buttons, the `provider` hint, the live providers check, the `scalvs.app` deletion host, the ATT and tool-policy decisions, and the HRVST consent gate) are unchanged from round 82.
+
+No code changed in this round, so there is no new test.
