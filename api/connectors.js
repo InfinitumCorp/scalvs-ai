@@ -276,6 +276,27 @@ export async function handle(request, env) {
         await saveRecord(env, owner, record);
         return json({ ok: true });
       }
+      // POST /api/connectors/custom/:id { name?, url? }: rename, or point at a new server. Changing the URL
+      // drops the connection: its tokens were issued for the old server and must not be sent to the new one.
+      if (request.method === 'POST' && parts.length === 2) {
+        const current = record.custom.find((c) => c.id === parts[1]);
+        if (!current) return json({ error: 'No such connector' }, 404);
+        if (body.name !== undefined) {
+          const name = String(body.name || '').trim().slice(0, 40);
+          if (!name) return json({ error: 'Give the connector a name.' }, 400);
+          current.name = name;
+        }
+        let disconnected = false;
+        if (body.url !== undefined) {
+          const target = checkUrl(String(body.url || '').trim(), env).toString();
+          if (target !== current.url) {
+            current.url = target;
+            if (record.connections[current.id]) { delete record.connections[current.id]; disconnected = true; }
+          }
+        }
+        await saveRecord(env, owner, record);
+        return withCookie(json({ custom: current, disconnected }));
+      }
     }
 
     // GET /api/connectors/writes: the write tools that agents may call right now, so the person can see

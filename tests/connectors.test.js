@@ -518,3 +518,39 @@ test('pause-all reaches a scheduled run in progress: its writes stop once the au
   assert.equal(calls.length, before, 'nothing reached the server when the check failed');
   await started.save();
 });
+
+test('POST /api/connectors/custom/:id renames a connector; a new URL drops its connection (tokens stay with the old server)', async () => {
+  const added = (await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Edit Me', url: `${base}/open-mcp` } })).json()).custom;
+  const id = added.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  const connected = async () => Boolean((await (await call('/api/connectors')).json()).connections[id]);
+  assert.equal(await connected(), true);
+
+  // cross-site refused like the other connector writes.
+  assert.equal((await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { name: 'x' }, headers: { origin: 'https://evil.example' } })).status, 403);
+
+  // rename: name changes, connection kept
+  const renamed = await (await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { name: '  Renamed  ' } })).json();
+  assert.equal(renamed.custom.name, 'Renamed');
+  assert.equal(renamed.disconnected, false);
+  assert.equal(await connected(), true);
+
+  // same URL written again: nothing is dropped
+  const same = await (await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { url: `${base}/open-mcp` } })).json();
+  assert.equal(same.disconnected, false);
+  assert.equal(await connected(), true);
+
+  // a new URL: the old connection (and its tokens) are dropped, the id stays
+  const moved = await (await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { url: `${base}/mcp` } })).json();
+  assert.equal(moved.disconnected, true);
+  assert.equal(moved.custom.url, `${base}/mcp`);
+  assert.equal(moved.custom.id, id);
+  assert.equal(await connected(), false);
+
+  // refusals change nothing
+  assert.equal((await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { name: '   ' } })).status, 400);
+  assert.equal((await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { url: 'http://example.com/mcp' } })).status, 400);
+  assert.equal((await call('/api/connectors/custom/c_missing', { method: 'POST', body: { name: 'x' } })).status, 404);
+  const listed = (await (await call('/api/connectors')).json()).custom.find((c) => c.id === id);
+  assert.deepEqual([listed.name, listed.url], ['Renamed', `${base}/mcp`]);
+});

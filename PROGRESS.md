@@ -554,3 +554,15 @@ No UI change made. Deliberately not added: a bulk "writes on" / "resume connecto
 in one step would undo the kill switch in one call, so each write tool stays a deliberate per-tool switch on the Connect screen.
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 40 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| A custom connector can be renamed or pointed at a new server: `POST /api/connectors/custom/:id` with `{ name? }` and/or `{ url? }` (same rules as create: public https, 40-character name). Keeps the id. A changed URL drops that connector's connection, since its tokens were issued by the old server and must not be sent to the new one; the response says so with `disconnected`. The same URL written again changes nothing. Unknown id gives 404; a bad URL or empty name gives 400 and saves nothing | `api/connectors.js` | `tests/connectors.test.js` (new test) |
+
+Checks: `npm test` 277/277, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (an edit control on the Connect screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
