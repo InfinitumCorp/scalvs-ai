@@ -14,7 +14,7 @@
 
 import { hasWorkersAi, relayWorkersAiStream, resultText, workersAiModel } from './_workers-ai.js';
 import { hasOpenClaw, hasOpenWeights, openWeightsTimeoutMs, openWeightsComplete, openWeightsFetch, openWeightsHeaders, openWeightsModel, openWeightsResultText, relayOpenWeightsStream, stripThink } from './_open-weights.js';
-import { GoogleUnavailable, googleChat, hasGoogleAi } from './_google-ai.js';
+import { AiUnavailable as GoogleUnavailable, providerChat as googleChat, hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 import { agentTools } from './connectors.js';
 import { DRIVE_TOOL, driveTools } from './_drive.js';
 import { THINK_MODEL, VISION_MODEL, cleanImages, deepSearch, sourcesBlock, sourcesFooter, splitThinking } from './grok.js';
@@ -387,7 +387,7 @@ export function relayStream(upstream) {
   });
 }
 
-// Google free tier plain chat. Returns a Response, or null so the caller falls through.
+// Configured-provider (Google first) plain chat. Returns a Response, or null so the caller falls through.
 async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500) {
   try {
     const { res, model } = await googleChat({

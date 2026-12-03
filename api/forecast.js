@@ -15,7 +15,7 @@
 import { advanceJob, createJob, conjureClient, LIMITS } from './_conjure.js';
 import { advanceLocal, chatLocal } from './_conjure-local.js';
 import { hasWorkersAi, workersAiComplete, workersAiModel } from './_workers-ai.js';
-import { googleFirstComplete, hasGoogleAi } from './_google-ai.js';
+import { aiFirstComplete as googleFirstComplete, hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 import {
   apiConfig, apiClient, createApiJob, normalizeApiJob, advanceApiJob, stopApiJob, chatApiJob,
 } from './_conjure-api.js';

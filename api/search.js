@@ -20,7 +20,7 @@ import { searchWeb, searchEngine } from './grok.js';
 import { generate, streamCompletion } from './run.js';
 import { hasWorkersAi } from './_workers-ai.js';
 import { hasOpenWeights } from './_open-weights.js';
-import { hasGoogleAi } from './_google-ai.js';
+import { hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 
 const MARK = '<<<FOLLOWUPS>>>';
 const MAX_Q = 500;

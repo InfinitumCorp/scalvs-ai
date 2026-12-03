@@ -178,10 +178,10 @@ function retryAfterMs(res, fallback) {
  * not yet consumed when body.stream is true). Throws GoogleUnavailable when
  * Google cannot serve the call so the caller uses its other providers.
  */
-export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 60000 }) {
-  if (!hasGoogleAi()) throw new GoogleUnavailable('no key');
+export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 60000, key = googleKey(), models = null }) {
+  if (!key) throw new GoogleUnavailable('no key');
   if (Date.now() < hostUntil) throw new GoogleUnavailable('google cooling down');
-  const list = (await candidates(tier, signal)).filter((m) => !isCool(m)).slice(0, MAX_ATTEMPTS);
+  const list = (models?.length ? models : await candidates(tier, signal)).filter((m) => !isCool(m)).slice(0, MAX_ATTEMPTS);
   if (!list.length) throw new GoogleUnavailable('no model available');
   for (const model of list) {
     if (signal?.aborted) throw new GoogleUnavailable('aborted');
@@ -190,7 +190,7 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
     try {
       res = await globalThis.fetch(GOOGLE_CHAT_URL, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${googleKey()}` },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
         signal: signal ? AbortSignal.any([signal, guard]) : guard,
         body: JSON.stringify({ ...body, model }),
       });
