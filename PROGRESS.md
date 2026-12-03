@@ -2,6 +2,17 @@
 
 Times are Europe/Moscow.
 
+## 3 December 2026, eighth round (branch `feat/scalvs-12h-claude-build`, about 04:14 MSK)
+
+Audit and verification. No product code changed this round: the store rules, AdMob and HRVST wiring from earlier rounds still hold.
+
+- Store rule 0 (Cognito): `git grep -i cognito` finds only `tests/no-cognito.test.js`, the rejected-token case in `tests/scalvs-agent.test.js`, and this log.
+- AdMob: Android banner id escaping (`MainActivity.java`) and existing SCALVS ids unchanged; debug builds use Google TEST units.
+- HRVST: `public/hrvst-usage.js` still the official collector; collection idle until `HRVST_USAGE_URL` is set. Store consent gate (rule 5) still a William decision.
+- Checks: `npm test` 345/345, `npm run check` OK (70 files), `npm run build` OK.
+- Android gate (TECNO KM4, `14840705AJ005129`): `gradlew assembleDebug testDebugUnitTest` BUILD OK; `lintDebug` exit 0; debug APK installed, `app.scalvs` launched and still running after 12 s; 0 `FATAL EXCEPTION` in logcat.
+- Still open and needs William, not code: direct Google/Apple buttons (Cumulus ID `provider` hint in `infinitum-nexus` `packages/cid`), redeploy of id.cumuluscloud.app, HRVST consent gate decision, AdMob production units for other apps.
+
 ## 3 December 2026, sixth round (branch `feat/scalvs-12h-claude-build`, about 05:13 MSK)
 
 Round 11 (verification, HRVST hook, Android gate, store rules 0 to 4):
