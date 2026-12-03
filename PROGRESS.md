@@ -2059,3 +2059,13 @@ Checked, nothing to change:
 Why no build: each open store item still needs a decision, a credential, a live-server change, or another repo. The list is unchanged from round 39: the privacy policy text and link target (most urgent), the web deletion host, the Cumulus ID deletion hand-off and `provider` hint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`. `plutil -lint` still needs a Mac shell.
 
 Checks: `npm test` 430/430. `npm run check` and `npm run build` were not re-run this round (no source changed).
+
+### Overnight build round 42 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: working tree clean; `npm test` 430/430, no failures; `npm run check` OK (66 files); `npm run build` OK (`dist/ ready`).
+
+Round 41 fix is in the code: `connectorLabel` in `api/connectors.js` is used by the write-tools list, the writes-off switch and the audit label, so a renamed custom connector is found under its current name. Its entry sits earlier in this file than the round 39 and 40 entries; the text was not reordered.
+
+Why no build: every open store-rules item still needs a decision, a credential, an approval or another repo: the privacy policy content and link target (`privacy.html` still says no analytics while the web app loads Amplitude), the Cumulus ID deletion hand-off and `provider` hint (infinitum-nexus), the live `GET /api/auth/providers` check, the `scalvs.app` deletion host, tool-policy `allow`/`ask` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`. Sign-in copy naming Google and Apple, the in-app Delete account data control, `targetSdkVersion` 36 and the iOS privacy keys are already in place and tested.
+
+Not run here: `plutil -lint` (needs a Mac shell).
