@@ -1,0 +1,61 @@
+// Connector tokens are stored sealed. docs/play-data-safety.md ("Security and retention") relies on this:
+// the raw KV value must not contain a token, the record must open with CONNECT_SECRET, and a different
+// secret must not open it. Checked against the real storage path (saveRecord / loadRecord).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadRecord, saveRecord, sha256 } from '../api/_vault.js';
+
+function makeEnv(secret = 'test-secret') {
+  const m = new Map();
+  return {
+    CONNECT_SECRET: secret,
+    CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } },
+    _m: m,
+  };
+}
+
+const TOKEN = 'ya29.SECRET-ACCESS-TOKEN-7731';
+const REFRESH = 'refresh-SECRET-9942';
+
+test('a connector record is stored sealed: the raw value holds no token', async () => {
+  const env = makeEnv();
+  await saveRecord(env, 'cid:cid_seal', {
+    connections: { mail: { id: 'mail', name: 'Mail', tools: [{ name: 'read_mail' }], tokens: { access_token: TOKEN, refresh_token: REFRESH } } },
+    audit: [],
+  });
+  const raw = [...env._m.values()];
+  assert.equal(raw.length, 1, 'one record stored');
+  assert.equal(raw[0].includes(TOKEN), false, 'access token is not in the stored value');
+  assert.equal(raw[0].includes(REFRESH), false, 'refresh token is not in the stored value');
+  assert.equal(raw[0].includes('Mail'), false, 'connection names are sealed too');
+});
+
+test('the KV key is a hash of the owner, not the owner itself', async () => {
+  const env = makeEnv();
+  await saveRecord(env, 'cid:cid_seal', { connections: {}, audit: [] });
+  const [key] = [...env._m.keys()];
+  assert.equal(key.includes('cid_seal'), false);
+  assert.equal(key, `sess:${await sha256('cid:cid_seal')}`);
+});
+
+test('the record opens with the same CONNECT_SECRET and returns the tokens', async () => {
+  const env = makeEnv();
+  await saveRecord(env, 'cid:cid_seal', {
+    connections: { mail: { id: 'mail', name: 'Mail', tools: [], tokens: { access_token: TOKEN } } },
+    audit: [{ at: 1, connector: 'Mail', tool: 'read_mail', ok: true }],
+  });
+  const back = await loadRecord(env, 'cid:cid_seal');
+  assert.equal(back.connections.mail.tokens.access_token, TOKEN);
+  assert.equal(back.audit.length, 1);
+});
+
+test('a different CONNECT_SECRET cannot open the record (it reads as empty)', async () => {
+  const env = makeEnv('secret-one');
+  await saveRecord(env, 'cid:cid_seal', {
+    connections: { mail: { id: 'mail', name: 'Mail', tools: [], tokens: { access_token: TOKEN } } },
+    audit: [],
+  });
+  const other = { ...env, CONNECT_SECRET: 'secret-two' };
+  const back = await loadRecord(other, 'cid:cid_seal');
+  assert.deepEqual(back.connections, {}, 'no connections readable under another secret');
+});

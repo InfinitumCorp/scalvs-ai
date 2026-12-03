@@ -60,7 +60,7 @@ No location, camera, contacts, storage, phone or notification permissions are de
 ## Security and retention
 
 - Synced account data is sealed on the server (see `api/sync.js`) and tied to the Cumulus ID account.
-- Connector access tokens are kept on the server (the connector record is stored per account; see `api/connectors.js`). Whether they are sealed the same way as sync data was not re-checked in this round.
+- Connector access tokens are kept on the server in the connector record, which is written only through `saveRecord` (`api/_vault.js`, see `api/connectors.js`). That seals it with AES-GCM under `CONNECT_SECRET`, the same key as sync data, so the stored value holds no token and a different secret cannot open it. `tests/connector-vault-seal.test.js` checks this.
 - Android auto-backup stays **on** (`android:allowBackup="true"`), but the WebView's folder `app_webview/` is excluded from it: the cookies (the Cumulus ID session) and localStorage (the app's saved state) are never backed up to the user's Google account or moved to a new device. The rules are in `mobile/android/app/src/main/res/xml/backup_rules.xml` (Android 11 and older) and `data_extraction_rules.xml` (Android 12 and newer). Effect on restore: a reinstalled app starts signed out, and its synced account data comes back by signing in again (sync). Signed-out, device-only data does not survive a reinstall. The Android build was not run here, so check the merged manifest on a Mac.
 
 ## Target SDK and build

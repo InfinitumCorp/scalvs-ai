@@ -1242,3 +1242,27 @@ iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholde
 effects, and the HRVST consent gate.
 
 Checks: no code changed, so no test run is needed beyond the baseline above.
+
+### Overnight build round 71 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 369/369. Brief top priority (Cognito) re-checked: `tests/no-cognito.test.js` still guards it.
+
+Open verification closed: `docs/play-data-safety.md` said the connector tokens' sealing "was not re-checked".
+Checked now: connector records are written only through `saveRecord` (`api/_vault.js`), which seals them with
+AES-GCM under `CONNECT_SECRET`, the same key sync uses. The doc now says so.
+
+| Change | Where | Tests |
+|---|---|---|
+| Behavioural test of the connector vault: the stored value holds no access or refresh token and no connection name; the KV key is a hash of the owner; the record opens with the same secret; a different secret reads it as empty | `tests/connector-vault-seal.test.js` (new) | itself (4 tests, all pass) |
+| The data-safety doc's "Security and retention" line on connector tokens states the sealing and points at the new test (was "not re-checked") | `docs/play-data-safety.md` | none needed (text) |
+
+Checks: `npm test` 373/373 (369 + 4), `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Noted, not changed: automations are stored as plain JSON under `auto:<owner>` in the same KV binding (`api/automations.js`).
+They hold task text and run output, not connector tokens, so the Connect-vault comment ("neither KV keys nor values expose cookies or tokens")
+stays true. Sealing them would need a migration for existing records and is not a one-round change.
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
+the live providers check (one approved GET to `https://id.cumuluscloud.app/api/auth/providers`), the ATT decision, the iOS
+external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
