@@ -2,7 +2,7 @@
 // never offer Google without Sign in with Apple (App Store Guideline 4.8).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProviders, loadSignInProviders, socialButtonsFor } from '../src/sign-in-providers.js';
+import { parseProviders, loadSignInProviders, socialButtonsFor, signInHint, DEFAULT_ISSUER } from '../src/sign-in-providers.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -64,4 +64,24 @@ test('socialButtonsFor keeps Google with Apple on iOS, and on web and Android wi
   assert.deepEqual(socialButtonsFor({ providers: ['google', 'apple'], platform: 'ios' }), { google: true, apple: true });
   assert.deepEqual(socialButtonsFor({ providers: ['google'], platform: 'web' }), { google: true, apple: false });
   assert.deepEqual(socialButtonsFor({ providers: ['google'], platform: 'android' }), { google: true, apple: false });
+});
+
+test('signInHint names only the providers the issuer offers, for the platform', () => {
+  assert.equal(signInHint(['google', 'apple']), 'Use your Cumulus ID, Google or Apple account.');
+  assert.equal(signInHint(['google']), 'Use your Cumulus ID or Google account.');
+  assert.equal(signInHint(['apple']), 'Use your Cumulus ID or Apple account.');
+  assert.equal(signInHint([]), 'Use your Cumulus ID account.');
+  assert.equal(signInHint(null), 'Use your Cumulus ID account.');
+  // On iOS/macOS Google is not named without Sign in with Apple (App Store Guideline 4.8).
+  assert.equal(signInHint(['google'], 'ios'), 'Use your Cumulus ID account.');
+  assert.equal(signInHint(['google', 'apple'], 'ios'), 'Use your Cumulus ID, Google or Apple account.');
+});
+
+test('signInHint never names a provider the issuer did not return', () => {
+  const hint = signInHint(['google']);
+  assert.ok(!hint.includes('Apple'));
+});
+
+test('DEFAULT_ISSUER is the Cumulus ID issuer origin', () => {
+  assert.equal(DEFAULT_ISSUER, 'https://id.cumuluscloud.app');
 });

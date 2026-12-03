@@ -32,6 +32,20 @@ export async function loadSignInProviders(issuerOrigin, fetchImpl = fetch, timeo
   }
 }
 
+export const DEFAULT_ISSUER = 'https://id.cumuluscloud.app';
+
+// The sentence that names the sign-in options on the sign-in prompt (store rules section 1). It names only
+// the providers the issuer offers for this platform, so it never claims a provider that is not there.
+// Before the list has loaded (`providers` null), it names no provider.
+export function signInHint(providers = null, platform = 'web') {
+  if (!providers) return 'Use your Cumulus ID account.';
+  const { google, apple } = socialButtonsFor({ providers, platform });
+  const names = [...(google ? ['Google'] : []), ...(apple ? ['Apple'] : [])];
+  if (names.length === 0) return 'Use your Cumulus ID account.';
+  if (names.length === 1) return `Use your Cumulus ID or ${names[0]} account.`;
+  return `Use your Cumulus ID, ${names[0]} or ${names[1]} account.`;
+}
+
 // Decide which social buttons to show. `platform` is 'web', 'android', 'ios' or 'macos'.
 // Google is hidden on Apple platforms unless Sign in with Apple is also available, so the iOS/macOS app
 // never offers Google alone.

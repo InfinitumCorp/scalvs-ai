@@ -1613,3 +1613,21 @@ URL for the Play listing and the mobile bundle (the mobile `www` bundle may not 
 native build before relying on the relative link there); (2) the Google and Apple sign-in copy and buttons, the live
 providers check, the web deletion-page host, the ATT decision, the iOS external-checkout gate, the tool-policy
 `allow`/`ask` effects and the HRVST consent gate, as listed in round 13.
+
+### Overnight build round 15 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 395/395. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Store rules section 1, sign-in copy. `src/sign-in-providers.js` already read the issuer's provider list, but nothing used it. This round wires it to the signed-out sign-in prompt on the Earnings & account page (`src/views/earnings.js`), as copy only:
+- `signInHint(providers, platform)` names only the providers the issuer returns for the platform: "Use your Cumulus ID, Google or Apple account.", or the one name offered, or "Use your Cumulus ID account." when none (or the list has not loaded yet). On iOS/macOS, Google is not named without Apple (Guideline 4.8).
+- The list is fetched once from the issuer (`<script data-issuer>` on `cumulus-bar.js`, default `https://id.cumuluscloud.app`), only while signed out. A failed fetch gives no names.
+- No button, layout or style changed. The Google and Apple buttons still wait for the Cumulus ID `provider` hint (infinitum-nexus).
+
+Still open: the header sign-in bar (`public/cumulus-bar.js`, vendored from cumulus-id) does not show this copy yet; it needs a re-copy from cumulus-id. `platform` is always `web` here, so a native iOS shell that loads this bundle would need its platform passed in before Google is named there. Store-listing privacy URL, web deletion host, ATT, iOS external checkout and HRVST consent gate are unchanged (see rounds 13 and 14).
+
+| Change | Where | Tests |
+|---|---|---|
+| `signInHint`, `DEFAULT_ISSUER` | `src/sign-in-providers.js` | `tests/sign-in-providers.test.js` (3 new) |
+| Provider-named sign-in copy on the signed-out prompt, loaded once from the issuer | `src/views/earnings.js` | covered by the `signInHint` tests |
+
+Checks: `npm test` 398/398, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).

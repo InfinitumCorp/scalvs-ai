@@ -9,6 +9,7 @@ import {
   ensureExchange, hasConsent, setConsent, withdrawAll, available, quoteSale, applySale,
 } from '../exchange.js';
 import { deleteAccountData } from '../account-data.js';
+import { loadSignInProviders, signInHint, DEFAULT_ISSUER } from '../sign-in-providers.js';
 
 // Plans and billing through the Infinitum revenue API (src/billing.js), signed in with Cumulus ID.
 const bill = {
@@ -23,6 +24,19 @@ const bill = {
 
 const signedIn = () => !!cidToken();
 const rerender = () => update(() => {});
+
+// Which sign-in options the issuer offers (store rules section 1). null until loaded; then the names in the
+// sign-in prompt follow this list, so Google or Apple is named only when the issuer actually returns it.
+const offers = { providers: null, loading: false };
+
+async function loadSignInOffers() {
+  if (offers.loading || offers.providers) return;
+  offers.loading = true;
+  const cumulusScript = typeof document !== 'undefined' ? document.querySelector('script[src*="cumulus-bar"]') : null;
+  offers.providers = await loadSignInProviders(cumulusScript?.dataset.issuer || DEFAULT_ISSUER);
+  offers.loading = false;
+  rerender();
+}
 
 async function loadPlans() {
   bill.catalogError = '';
@@ -183,7 +197,7 @@ function plansPanel(s) {
         : '<p class="small muted">Loading plans…</p>'}
     ${teamStep(s)}
     ${signedIn() ? '' : `
-    <div class="row gap wrap"><span class="small">Sign in with Cumulus ID to subscribe.</span>
+    <div class="row gap wrap"><span class="small">Sign in with Cumulus ID to subscribe. ${esc(signInHint(offers.providers))}</span>
       <button class="btn sm primary" data-action="cid-signin">Sign in with Cumulus ID</button>
       <button class="btn ghost sm" data-action="cid-create">Create a Cumulus ID</button></div>`}
     ${bill.error ? `<p class="small" role="alert">${esc(bill.error)}</p>` : ''}
@@ -310,6 +324,7 @@ export function bind(root) {
     else if (e.target.name === 'seats') bill.seats = Math.max(1, Math.min(10000, Math.floor(Number(e.target.value) || 1)));
   });
   if (!bill.plans) loadPlans();
+  if (!signedIn()) loadSignInOffers();
   root.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset.action === 'ads') {
