@@ -966,3 +966,17 @@ Restore effect (judgment call to confirm): a reinstalled app starts signed out. 
 Checks: `npm test` 363/363 (all files), `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`). Both XML files and the manifest parse as well-formed XML. The Android build was not run (no Gradle here): run `bundleRelease` on a Mac and check the merged manifest.
 
 Still open, unchanged: the in-app Delete account control (UI), app privacy policy wording, Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT question, the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate (William's decision).
+
+### Store launch, round 11: no app-owned Google/Apple sign-in, no app-local passwords (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 1: "Apps do not add their own Google or Apple SDK login" and "There are no app-local passwords or PINs". Checked the repo first: no Google, Apple or Firebase login SDK, package or endpoint is present, and the only password input is the Connect screen's token field (`src/views/connect.js`), which takes a third-party connector's key. Nothing in the app was changed. Added a guard so neither can come back unnoticed, the same pattern as the round 7 Cognito guard.
+
+| Change | Where | Tests |
+|---|---|---|
+| Repo-wide guard: no Google/Apple/Firebase login SDK or endpoint in code, config or `package.json`; no password input except the Connect token field. Verified to fail on a planted `type="password"` file (then removed) | `tests/no-own-sign-in.test.js` (new) | itself (3 tests) |
+
+Checks: `npm test` 366/366, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+Also checked this round, no change needed: the iOS purpose strings (microphone, camera, photo library) match the code's attach and voice features; the privacy manifest's UserDefaults reason is the only required-reason API the native Swift files use (none of them call the file-timestamp, boot-time, disk-space or active-keyboard APIs); the iOS app icon is the single 1024 px universal icon that current Xcode accepts. Judgment call for William, not changed: `mobile/www/ads-config.js` and `mobile/android/app/build.gradle` use the production AdMob banner IDs for release builds. The rules say to keep Google test IDs until production IDs are supplied. The repo has them, so they look supplied, but please confirm.
+
+Still open, unchanged: the in-app Delete account control (UI), app privacy policy wording, Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and the sign-in copy), the ATT question, the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate (William's decision).
