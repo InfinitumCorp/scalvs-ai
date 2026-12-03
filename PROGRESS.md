@@ -23,6 +23,16 @@ Needs William (not code, not merged or deployed here):
 - Google Play: developer account and upload key (kept out of git).
 - AdMob production app and ad unit IDs. Until supplied, builds keep Google TEST IDs.
 
+## 3 December 2026, thirteenth round (12-hour build, Europe/Moscow)
+
+Audit and verification round. No product code gap was found that this branch can close alone, so no product code changed.
+- Cognito (store rule 0): only `tests/no-cognito.test.js` and a test token fixture mention it. No shipped file offers it.
+- HRVST: `public/hrvst-usage.js` is still the official collector (`diff` shows only the vendored header line against `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js`). It stays idle until `HRVST_USAGE_URL` is set. Store rule 5 (consent gate) is still William's decision.
+- AdMob: the Android banner id escaping fix is in `MainActivity.java`; release units are the existing SCALVS ids in `mobile/www/ads-config.js`; debug builds use Google TEST units.
+- Check: `npm test` 345/345, `npm run check` (70 files), `npm run build` OK. `npm audit` was not rerun this round.
+- Android gate (TECNO KM4, `14840705AJ005129`): `cap sync android` run from `mobile/` (run from the repo root it fails with "android platform has not been added yet"). `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed (`adb install -r`), `app.scalvs` launched, pid present after 12 s, `FATAL EXCEPTION` count 0.
+- Still open, needs William or another repo: store rule 1 `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, the `id.cumuluscloud.app` redeploy, Apple signing and provisioning, Google Play upload key, AdMob production units, and the store-rule 5 consent decision. All are listed in `_WILLIAM-6H-QUEUE.md`.
+
 ## 3 December 2026, eighth round (branch `feat/scalvs-12h-claude-build`, about 04:14 MSK)
 
 Audit and verification. No product code changed this round: the store rules, AdMob and HRVST wiring from earlier rounds still hold.
