@@ -1076,3 +1076,22 @@ three-shape guess. Approve that single GET and pin the response shape in `tests/
 Cognito removal (store rules section 0) still holds: `tests/no-cognito.test.js` guards it. Every other open item is a UI change or
 William's decision (in-app Delete account, in-app privacy link, Google and Apple buttons, ATT, iOS external checkout, web
 deletion host, HRVST consent gate), so nothing else was started. Notes-only commit.
+
+### Overnight build round 63 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), notes only, no code change
+
+Baseline: `npm test` 367/367 (the shell accepted these simple commands this round). Stale open items corrected:
+- `android:allowBackup="true"` is no longer open. `mobile/android/app/src/main/res/xml/backup_rules.xml` and
+  `data_extraction_rules.xml` exclude the WebView folder (`app_webview/`, cookies and localStorage) from Auto Backup,
+  cloud backup and device transfer. `tests/play-data-safety.test.js` pins both rules files and the manifest references.
+  Earlier notes (rounds 4, 7 and 52 onward) still listed it as open.
+- UMP consent is in place (`mobile/www/ads.js`, `tests/ads-consent-gate.test.js`), so it is not an open item.
+
+Checked, not changed: `src/tool-policy.js` has the allow/ask/deny evaluator and its tests, but nothing calls it.
+Wiring it into the connector and run approval path changes behaviour (what a write does with no rules stored), and the
+file says that needs a decision on the default effects. Left for William.
+
+Still open, unchanged (UI or William's decision): the in-app Delete account control and the in-app privacy policy link
+(both UI), the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the live providers check
+(a plain GET to `https://id.cumuluscloud.app/api/auth/providers`, still unverified), the ATT decision, the iOS
+external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy default effects, and
+the HRVST consent gate (William's decision).
