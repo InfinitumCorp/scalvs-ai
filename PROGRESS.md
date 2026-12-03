@@ -589,3 +589,19 @@ Checks: `npm test` 278/278, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made. Deliberately not done (round 41 note): the 404 for `DELETE /api/connectors/custom/:id` on an unknown id,
 because the Connect screen would then throw on a stale tab's second delete. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Store launch, round 1 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Item from `~/10h-qwen-free/STORE-LAUNCH-RULES.md` section 3: iOS `PrivacyInfo.xcprivacy` (App Store privacy manifest). It was missing from the repo. Checked first: targetSdk 36 (section 4), purpose strings and `ITSAppUsesNonExemptEncryption` false are already in `Info.plist`.
+
+| Change | Where | Tests |
+|---|---|---|
+| New app privacy manifest. Tracking is off with no tracking domains (the app never calls App Tracking Transparency; the test checks that). Declares Cumulus ID user id (linked, app functionality), tasks and agent text sent to the server (linked, app functionality), Amplitude product interaction and Amplitude's random device id (not linked, analytics). Required-reason API: UserDefaults `CA92.1`. Wired into the App target (file reference, Resources build phase) | `mobile/ios/App/App/PrivacyInfo.xcprivacy` (new), `mobile/ios/App/App.xcodeproj/project.pbxproj` | `tests/ios-privacy-manifest.test.js` (new, 7 tests: XML balance, tracking off, no ATT calls in app or www sources, Apple-defined type/purpose names, per-type fields, UserDefaults reason, target bundles the file) |
+
+Checks: `npm test` 285/285, `npm run check` OK (61 files), `npm run build` OK. `plutil -lint` was not run here: the shell refused it without approval. Run it on a Mac before the next TestFlight build.
+
+Needs William to confirm (the manifest is a reading of the code, not a store-verified list):
+- **Tracking.** `NSPrivacyTracking` is false because nothing calls ATT. `Info.plist` already has `NSUserTrackingUsageDescription` and AdMob is in the app, so if an ATT prompt or personalised ads are added, set tracking to true, list the tracking domains and gate the prompt.
+- **AdMob / UMP.** Google's SDK ships its own manifest. `mobile/www/ads.js` calls `requestConsentInfo` and `showConsentForm` through the AdMob plugin before showing a banner, which is the UMP flow. Whether that covers the EEA/UK rule in practice needs a check on a real device with a test ad unit.
+- **Other data the app may send.** Microphone speech (task dictation), photos attached to a task, and file timestamp or disk-space APIs are not declared because the code path was not confirmed. Add them if they are used.
+- **Store rules not started here (need William or a bigger round):** in-app Delete account and the `/account/delete` web page (rules section 2); Google/Apple buttons on the sign-in screen (section 1; needs the Cumulus ID `provider` hint first); `docs/play-data-safety.md` (section 3, Android). Round 2 can take the Delete account web page if William wants that next.
