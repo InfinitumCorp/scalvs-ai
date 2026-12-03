@@ -1523,3 +1523,24 @@ Checked the iOS external-checkout gate (`src/store-payments.js`, rules section 4
 Still open, same list as round 82, none buildable without a UI change, a live request or William's decision: the in-app Delete account control and Settings/Account screen, the Google and Apple sign-in copy and buttons (`public/cumulus-bar.js`, and the `provider` hint on the Cumulus ID side), the live `GET /api/auth/providers` check (the shell refused the request, so the response shape is still unverified), the `scalvs.app` deletion-page host, the ATT decision, the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
 
 No code changed in this round, so there is no new test.
+
+### Overnight build round 10, second run (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+The brief and this round's prompt both name round 10, which already has an entry above (the stored-item log, line 208), so this is a repeat run of the same label.
+
+Baseline: `npm test` 382/382 (run this round). `npm run check` and `npm run build` were not re-run, as no code changed.
+
+Checked against the brief and `STORE-LAUNCH-RULES.md`:
+- Cognito (brief top priority, rules section 0): no sign-in path, setting, env example, SDK or doc outside the guard tests. `tests/no-cognito.test.js` guards it.
+- Shared sign-in copy (rules section 1, "sign-in screen naming Google and Apple"): `public/cumulus-bar.js` is a vendored copy of the canonical `https://id.cumuluscloud.app/id/bar.js` (InfinitumCorp/cumulus-id, `public/id/bar.js`). Its header says "Do not edit here: copy the canonical file again", so the Google and Apple wording has to change in cumulus-id, outside this clone. The direct Google and Apple buttons also wait on the Cumulus ID `provider` hint there. Nothing was edited here.
+- Android manifest: permissions are INTERNET, ACCESS_NETWORK_STATE and RECORD_AUDIO. RECORD_AUDIO is used by the composer's voice input (`src/grok.js`). Backup and data-extraction rules are set (`fullBackupContent`, `dataExtractionRules`). Checked by `tests/play-data-safety.test.js`.
+- iOS: `Info.plist` has purpose strings for microphone, camera and photo library, all used by the composer. `ITSAppUsesNonExemptEncryption` is false. `PrivacyInfo.xcprivacy` has `NSPrivacyTracking` false. The app icon set is a single 1024 universal image, which Xcode accepts. Checked by `tests/ios-privacy-manifest.test.js`.
+- Ads: AdMob is off in every build (`ADS_ENABLED` false in `mobile/android/app/build.gradle`, `enabled: false` in `mobile/www/ads-config.js`). The UMP consent gate is tested in `tests/ads-consent-gate.test.js`. No ATT call exists, and tracking is false, so no ATT prompt is needed yet.
+
+Still open, none buildable in this clone without a UI change, a decision from William, or a change in another repo:
+- In-app Delete account control and a Settings/Account screen (rules section 2).
+- Sign-in copy naming Google and Apple, and the direct Google and Apple buttons (see above; cumulus-id side).
+- Live `GET https://id.cumuluscloud.app/api/auth/providers` check, not run this round.
+- Web deletion-page host (`scalvs.app` placeholder, pending confirmation); the iOS external-checkout gate (`src/store-payments.js`), not wired until StoreKit or hiding paid plans is chosen; the tool-policy `allow`/`ask` effects; the HRVST consent gate (rules section 5).
+
+No code changed, so there is no new test.
