@@ -2366,3 +2366,13 @@ Checked and consistent, no change needed: Mixpanel is web-only (`scripts/mixpane
 Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording (`privacy.html` says "No analytics" while Amplitude page views and sessions run, and Mixpanel when its token is set; `tests/privacy-no-analytics.test.js` pins the wording), the `scalvs.app` deletion host in the Play Console, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and the live `GET /api/auth/providers` check.
 
 Why no product change: the code-side store items are closed or pinned by tests. A test file I started to add duplicated the existing plist test, so I restored the original and dropped it.
+
+### Overnight build round 4 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean before and after the build (`dist/` is not tracked).
+
+Brief top priority (Cognito removal, store rules section 0): still complete. The repo-wide search finds Cognito only in `PROGRESS.md` and in the tests that assert it is not offered.
+
+Sign-in providers (store rules section 1), checked in code: `src/sign-in-providers.js` shows Google and Apple only when the issuer's `GET /api/auth/providers` returns them, and `socialButtonsFor` hides Google on iOS/macOS unless Apple is also offered (Guideline 4.8). `src/views/earnings.js` uses it for the sign-in prompt. The shared header bar (`public/cumulus-bar.js`) names no provider. Changing its copy is a UI change, so it waits for William.
+
+Why no build: every item still open needs a decision, a credential, a live check or another repo (the privacy wording, the `scalvs.app` deletion host, the Cumulus ID `provider` hint, tool-policy `allow`/`ask` effects, the iOS external-checkout gate, ATT, the HRVST consent gate, and the live providers check). None can be closed by a targeted code edit in this clone.
