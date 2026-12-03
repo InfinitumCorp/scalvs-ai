@@ -1687,3 +1687,25 @@ Checked, all already in place:
 Still open, none buildable here without a decision, credential, approval or another repo: the Google and Apple buttons (Cumulus ID `provider` hint, infinitum-nexus), the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion-page host, tool-policy `allow`/`ask`, the HRVST consent gate, the iOS external-checkout gate, and ATT.
 
 No code changed, so `npm run check` and `npm run build` were not re-run this round.
+
+### Overnight round 19, store rules section 1 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 399/399, working tree clean.
+
+Gap found: the signed-out copy on the Earnings & account page (round 15) called `signInHint(providers)` with
+no platform, so it always used `web`. In the iOS app, when the issuer offers Google but not Apple, the copy
+named Google alone, which Guideline 4.8 rules out for iOS/macOS. Fixed:
+- `appPlatform()` reads the Capacitor shell (`ios` or `android`) and the desktop shell (`scalvsDesktop.platform`,
+  `darwin` = `macos`), and falls back to `web`.
+- The signed-out copy passes `appPlatform()` to `signInHint`. Copy only; no button, layout or style changed.
+
+| Change | Where | Tests |
+|---|---|---|
+| `appPlatform()`; sign-in copy uses the real platform (iOS never names Google without Apple) | `src/sign-in-providers.js`, `src/views/earnings.js` | `tests/sign-in-providers.test.js` (2 new tests) |
+
+Checks: `npm test` 401/401, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Still open, unchanged (decisions, credentials or another repo): the Google and Apple buttons (Cumulus ID `provider`
+hint, infinitum-nexus), the header sign-in bar copy (`public/cumulus-bar.js`, re-copy from cumulus-id), the live
+`GET /api/auth/providers` check, the `scalvs.app` deletion-page host, tool-policy `allow`/`ask`, the iOS
+external-checkout gate, ATT, and the HRVST consent gate.
