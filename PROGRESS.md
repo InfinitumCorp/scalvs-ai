@@ -2442,3 +2442,13 @@ Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run bu
 Checked again: the Cognito removal (`tests/no-cognito.test.js`), in-app Delete account (`src/views/earnings.js` `deletePanel()`), and the tool-policy evaluator (`src/tool-policy.js`, enforced `deny` only, as documented). No failing test, broken build, or broken flow was found, so there was no fix to make.
 
 Still open, each needs William, another repo, or a live check: the privacy policy wording (`privacy.html` still says "No analytics" while Amplitude page views and sessions run; this is the most urgent item for store review, and the wording is legal text, so it is not edited here), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and deletion endpoint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `android:allowBackup`.
+
+### Overnight build round 10 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). The tree was clean at the start.
+
+`android:allowBackup` (last item in round 86) is closed by existing config, not an open gap. `mobile/android/app/src/main/AndroidManifest.xml` sets `allowBackup="true"` but points Auto Backup (`backup_rules.xml`) and Android 12+ cloud backup and device transfer (`data_extraction_rules.xml`) at rules that exclude the WebView folder `app_webview/` (cookies holding the Cumulus ID session, and localStorage). `tests/play-data-safety.test.js` pins the manifest attributes and both exclusions. Store rules section 4 ("back up only non-secret data") is met.
+
+Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording (`privacy.html` says "No analytics" while Amplitude page views and sessions run; the most urgent item for store review, and legal text, so it is not edited here), the `scalvs.app` deletion host in the Play Console, the Cumulus ID `provider` hint, direct Google and Apple buttons and deletion endpoint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live `GET /api/auth/providers` check.
+
+Why no build: no store item or failing test could be closed by a targeted edit in this clone. No product code or test was changed this round.
