@@ -867,4 +867,18 @@ Closes the round 51 gap: the deny rule in the tool policy now also applies to th
 
 Checks: `npm test` 352/352, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
 
-Still open, unchanged: the denied write still counts as "on" in `GET /api/connectors/writes` and the summary (counts switches, not policy); `allow`/`ask` change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 53: in-app Delete account (UI), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision).
+Still open, unchanged: `allow`/`ask` change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 53: in-app Delete account (UI), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision). (The denied-write count gap noted here is closed in round 55.)
+
+### Overnight build round 55 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Closes the round 54 note that a write blocked by a deny rule still counted as "on". A write that a deny rule blocks can't be called by agents or from the Connect screen, so the write-tools list and the summary now agree with that: a denied write is left out of `GET /api/connectors/writes` (and its `?connector=` filter) and is not counted in `writesOn`. The summary gets a new count, `writesDenied` (switched-on write tools that a deny rule blocks); `writesOff` still counts only switches. Counts only, as before; nothing is saved or changed, and the writes-off switch is unchanged. Pure helper `writeDenied` shared by `writesOn` and `summarizeConnectors`.
+
+| Change | Where | Tests |
+|---|---|---|
+| Denied writes leave the write-tools list and `writesOn`; the connector summary adds `writesDenied` | `api/connectors.js` (`writeDenied`, `writesOn`, `summarizeConnectors`) | `tests/connectors.test.js` (new test: on, then denied → off the list, counted as denied not off, read tools unaffected, cleared rule restores it; the empty-record helper case includes `writesDenied`) |
+
+Checks: `npm test` 353/353, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+Judgment call: the summary's `tools` total still counts denied writes; `tools` is at least `readsOn + writesOn + writesOff + writesDenied` (read tools that are switched off are not in that sum). No UI change made.
+
+Still open, unchanged: `allow`/`ask` rules change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 54: in-app Delete account (UI), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision).

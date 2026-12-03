@@ -418,13 +418,18 @@ const connectorLabel = (record, conn) => {
 const MAX_POLICY_RULES = 100;
 const policyOf = (record) => (Array.isArray(record?.policy) ? record.policy : []);
 
-// The write tools currently switched on, across every connection: [{ connector, tool }], by connector
-// name then tool name. Read tools are not listed (they are never switched off by writes-off).
+// A write tool that a deny rule in the person's tool policy blocks (agent runs and the Connect screen's call).
+const writeDenied = (record, conn, tool) =>
+  evaluateToolPolicy(policyOf(record), { app: conn.id, tool: tool.name, mode: 'write' }) === 'deny';
+
+// The write tools currently switched on and not denied by policy, across every connection: [{ connector, tool }],
+// by connector name then tool name. Read tools are not listed (they are never switched off by writes-off).
+// A write blocked by a deny rule cannot be called, so it is not listed (it is counted as writesDenied instead).
 export function writesOn(record) {
   const out = [];
   for (const conn of Object.values(record?.connections || {})) {
     for (const t of conn.tools || []) {
-      if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
+      if (isReadOnlyTool(t) || !allowed(conn, t) || writeDenied(record, conn, t)) continue;
       out.push({ connector: connectorLabel(record, conn), tool: t.name });
     }
   }
@@ -433,15 +438,16 @@ export function writesOn(record) {
 
 // Counts for one visitor's connections (no tool names, tokens or output): how many apps are connected,
 // how many tools they expose, how many read and write tools agents may call, how many write tools are
-// switched off, and how many apps report an error.
+// switched off, how many switched-on write tools a deny rule blocks, and how many apps report an error.
 export function summarizeConnectors(record) {
   const conns = Object.values(record?.connections || {});
-  let tools = 0, readsOn = 0, writesOff = 0;
+  let tools = 0, readsOn = 0, writesOff = 0, writesDenied = 0;
   for (const conn of conns) {
     for (const t of conn.tools || []) {
       tools++;
       if (isReadOnlyTool(t)) { if (allowed(conn, t)) readsOn++; continue; }
       if (!allowed(conn, t)) writesOff++;
+      else if (writeDenied(record, conn, t)) writesDenied++;
     }
   }
   const writes = writesOn(record).length;
@@ -451,6 +457,7 @@ export function summarizeConnectors(record) {
     readsOn,
     writesOn: writes,
     writesOff,
+    writesDenied,
     errors: conns.filter((c) => Boolean(c.error)).length,
   };
 }

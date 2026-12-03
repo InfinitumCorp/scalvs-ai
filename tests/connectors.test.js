@@ -463,7 +463,35 @@ test('GET /api/connectors/summary counts apps, tools and write tools on or off (
   assert.equal(after.tools, before.tools);
 
   // Pure helper: an empty record counts as zero.
-  assert.deepEqual(summarizeConnectors(null), { apps: 0, tools: 0, readsOn: 0, writesOn: 0, writesOff: 0, errors: 0 });
+  assert.deepEqual(summarizeConnectors(null), { apps: 0, tools: 0, readsOn: 0, writesOn: 0, writesOff: 0, writesDenied: 0, errors: 0 });
+});
+
+test('a write blocked by a deny rule is not listed as on, and is counted as denied', async () => {
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Denied Count', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  const listed = async () => (await (await call(`/api/connectors/writes?connector=${encodeURIComponent('Denied Count')}`)).json());
+  const summary = async () => (await (await call('/api/connectors/summary')).json()).summary;
+
+  // Switched on, no deny rule: listed as on.
+  assert.deepEqual(await listed(), { count: 1, writes: [{ connector: 'Denied Count', tool: 'create_note' }] });
+  const before = await summary();
+  assert.ok(before.writesOn >= 1);
+
+  // A deny rule blocks the write: it drops off the list and the summary counts it as denied, not on.
+  await call('/api/connectors/policy', { method: 'POST', body: { rules: [{ effect: 'deny', app: id, tool: 'create_*', mode: 'write' }] } });
+  assert.deepEqual(await listed(), { count: 0, writes: [] });
+  const denied = await summary();
+  assert.equal(denied.writesOn, before.writesOn - 1);
+  assert.equal(denied.writesDenied, before.writesDenied + 1);
+  assert.equal(denied.writesOff, before.writesOff, 'a deny rule is not counted as a switch-off');
+  assert.equal(denied.readsOn, before.readsOn, 'read tools are unaffected');
+
+  // Clearing the rule puts it back on the list.
+  await call('/api/connectors/policy', { method: 'POST', body: { rules: [] } });
+  assert.equal((await listed()).count, 1);
+  assert.equal((await summary()).writesDenied, before.writesDenied);
 });
 
 test('a write tool switched off during a run is not called by that run', async () => {
