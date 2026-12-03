@@ -1673,3 +1673,17 @@ Still open (none buildable here without a decision or credential from William, o
 Google and Apple buttons and the `provider` hint (infinitum-nexus), the live providers check, the `scalvs.app`
 deletion-page host, tool-policy `allow`/`ask` effects, the HRVST consent gate (rules section 5), and the iOS
 external-checkout gate.
+
+### Overnight round 18, second run (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 399/399 (run this round, all pass). Working tree clean at start.
+
+Checked, all already in place:
+- Tool policy: only `deny` is enforced (`api/connectors.js`, `/api/connectors/policy` reports `enforced: ['deny']`). Making `ask` or `allow` do anything needs an approval flow (UI) or a decision on whether `allow` may override the per-tool switch. Not built.
+- Ads consent: the UMP consent gate in `mobile/www/ads.js` is covered by `tests/ads-consent-gate.test.js`. `AD_ID` is still not in the merged manifest (flagged in `docs/play-data-safety.md`, to check at release).
+- iOS: `ITSAppUsesNonExemptEncryption` is false and `NSPrivacyTracking` is false, with the purpose strings covered by `tests/ios-privacy-manifest.test.js`.
+- Android: `targetSdkVersion` 36. `android:allowBackup` stays on (decision still open).
+
+Still open, none buildable here without a decision, credential, approval or another repo: the Google and Apple buttons (Cumulus ID `provider` hint, infinitum-nexus), the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion-page host, tool-policy `allow`/`ask`, the HRVST consent gate, the iOS external-checkout gate, and ATT.
+
+No code changed, so `npm run check` and `npm run build` were not re-run this round.
