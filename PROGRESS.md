@@ -2509,3 +2509,23 @@ No failing test, broken check, or broken flow was found. Every open store-rules 
 - iOS external-checkout choice, ATT, the HRVST consent gate (note: any build that collects without consent would need a gate for store review), and production AdMob IDs.
 
 No code or test changed this round.
+
+### Overnight build round 16 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean at the start and `git status` is clean after the checks.
+
+Brief top priority (Cognito removal, store rules section 0): still complete. `git grep -il cognito` (excluding this log) lists only `tests/no-cognito.test.js` (the guard), `tests/no-own-sign-in.test.js`, `tests/sign-in-providers.test.js` and the refused-issuer case in `tests/scalvs-agent.test.js`. No sign-in path, `COGNITO_*` setting, SDK or doc remains.
+
+Why no product change: the same open items as rounds 12 to 15, each needing William, another repo, or a live check. Nothing new turned up in the checks. The one that matters most for store review is still the privacy policy: the in-app link opens the Chrome extension policy (`privacy.html`), not the app's own policy (round 13). Publishing the app policy needs William's approval of the wording, the filled brackets and the public host.
+
+### Overnight build round 17 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). Round 16's entry above was still uncommitted at the start; it is committed with this round.
+
+Brief top priority (Cognito removal, store rules section 0): still complete; no Cognito path was added.
+
+Checked in files this round, consistent, no change needed:
+- iOS privacy manifest (`mobile/ios/App/App/PrivacyInfo.xcprivacy`): tracking off, no tracking domains. Its Amplitude entries (Product Interaction, Device ID, both not linked, purpose Analytics) match `docs/play-data-safety.md`. It is covered by `tests/ios-privacy-manifest.test.js` and `tests/ios-plist-wellformed.test.js`.
+- Amplitude off switches (`public/amplitude-boot.js`): Global Privacy Control and `window.__INFINITUM_AMPLITUDE_OFF__` stop the SDK. There is still no user-facing switch, which is the open DECISION in `docs/privacy-policy-app-DRAFT.md` ("Analytics and choice"). Adding one changes the UI, so it waits for William.
+
+Why no product change: the open store items are unchanged from round 16 and each needs a decision (privacy wording and host, the Amplitude off switch, the `allow`/`ask` tool-policy defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in infinitum-nexus (the Cumulus ID `provider` hint, direct Google and Apple buttons, the account deletion endpoint), or a live check (`GET /api/auth/providers`, which was not run here). No failing test or broken build was found, so there was no fix to make.
