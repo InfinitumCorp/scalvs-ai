@@ -1,3 +1,5 @@
+import { loadSignInProviders } from './sign-in-providers.js';
+
 // Delete account (store rule: Apple 5.1.1(v), Google Play). Erases what SCALVS.ai keeps on the
 // server for the signed-in Cumulus ID (DELETE /api/account), then this device's copy. The Cumulus ID
 // itself is closed at Cumulus ID, one step further (CUMULUS_ID_ACCOUNT_URL).
@@ -25,7 +27,7 @@ export function wipeLocal(storage = typeof localStorage !== 'undefined' ? localS
 }
 
 // Sign-in hint (store rule: Google and Apple live inside Cumulus ID, never app-local SDK logins).
-// Names only the providers the issuer's GET /api/auth/providers actually returns; never hard-coded.
+// Names only the providers the issuer's provider list actually returns; never hard-coded.
 const PROVIDER_LABELS = { google: 'Google', apple: 'Apple' };
 
 export function issuerOrigin(doc = typeof document !== 'undefined' ? document : null) {
@@ -34,16 +36,11 @@ export function issuerOrigin(doc = typeof document !== 'undefined' ? document : 
   return String(raw).replace(/\/+$/, '');
 }
 
-/** ['Google', 'Apple'] (only those the issuer offers), or [] when unreachable or neither is on. */
+/** ['Google', 'Apple'] (only those the issuer offers), or [] when unreachable or neither is on.
+ *  The fetch and the parsing are the shared ones in sign-in-providers.js (one source of truth). */
 export async function socialProviders({ issuer = issuerOrigin(), fetch: fetchFn = globalThis.fetch } = {}) {
-  try {
-    const res = await fetchFn(`${issuer}/api/auth/providers`, { headers: { accept: 'application/json' } });
-    if (!res.ok) return [];
-    const body = await res.json();
-    const list = Array.isArray(body) ? body : Array.isArray(body?.providers) ? body.providers : [];
-    const ids = list.map((p) => String(typeof p === 'string' ? p : p?.id || p?.name || '').toLowerCase());
-    return Object.keys(PROVIDER_LABELS).filter((k) => ids.includes(k)).map((k) => PROVIDER_LABELS[k]);
-  } catch { return []; }
+  const ids = await loadSignInProviders(issuer, fetchFn);
+  return Object.keys(PROVIDER_LABELS).filter((k) => ids.includes(k)).map((k) => PROVIDER_LABELS[k]);
 }
 
 /** "Use your Cumulus ID, Google or Apple account" built only from what is offered. */
