@@ -2079,3 +2079,15 @@ Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.
 Why no build: the open store-rules items are unchanged from round 42 and each still needs a decision, a credential, a live-server change or another repo. The most urgent is `privacy.html` (and `docs/privacy-policy-app-DRAFT.md`) saying "No analytics" while the web app loads Amplitude page views and sessions; correcting it is legal text plus a link target, pinned by `tests/privacy-no-analytics.test.js`, so it stays with William. `android:allowBackup="true"` (rule 4) and the `ask`/`allow` policy effects are also decisions.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 44 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: working tree clean at the start; `npm test` 430/430, no failures.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Live providers check (round 57 onward): a plain `curl -sS -i` GET of `https://id.cumuluscloud.app/api/auth/providers` was refused by the shell with "requires approval" again, so `src/sign-in-providers.js` still rests on its three-shape guess. Needs one approved GET, then a pinned test in `tests/sign-in-providers.test.js`.
+
+Why no build: the open store-rules items still need William (a decision, a credential, a live-server change, or another repo). The most urgent is the privacy policy: `privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions. Correcting it is legal text plus a link target, and `tests/privacy-no-analytics.test.js` pins the current wording, so it is not changed here without his approval of the wording.
+
+Not run here: `plutil -lint` (needs a Mac shell).
