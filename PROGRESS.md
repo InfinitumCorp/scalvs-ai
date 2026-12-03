@@ -1026,6 +1026,24 @@ approval), the Google and Apple sign-in buttons (blocked on the Cumulus ID `prov
 the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate
 (William's decision).
 
+### Overnight build round 61 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no code change
+
+Checked the remaining store-rules items against the code, and none can be closed without a decision or a UI change:
+- The live providers check: a plain `curl` GET of `https://id.cumuluscloud.app/api/auth/providers` was refused by
+  the shell ("requires approval") again. Rounds 57 to 60 hit the same refusal. Still needs one approved GET, then a test
+  that pins the response shape in `tests/sign-in-providers.test.js`.
+- iOS external checkout: `src/store-payments.js` has the gate, but StoreKit versus hiding the paid plans is still
+  William's choice (round 47). Not wired.
+- In-app Delete account, in-app privacy policy link, Google and Apple buttons: UI, needs William's approval.
+- ATT: no tracking call exists, and `NSUserTrackingUsageDescription` is unused (round 59). Whether the AdMob banners
+  track is William's call.
+- Web deletion URL host: still the `scalvs.app` placeholder, pending William.
+- HRVST consent gate: William's decision (store rules section 5).
+- `STORE-LAUNCH-RULES.md` lives outside this repo, so the shell's file read was refused. The copy was read with the
+  file viewer instead.
+
+Checks: no code changed, so no test run was needed for this round. Baseline `npm test` was 367/367 at round 60.
+
 Checks: `npm test` 366/366 before this note. No code changed, so no other check was needed.
 
 ### Overnight build round 60 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
