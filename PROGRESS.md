@@ -1674,6 +1674,18 @@ Google and Apple buttons and the `provider` hint (infinitum-nexus), the live pro
 deletion-page host, tool-policy `allow`/`ask` effects, the HRVST consent gate (rules section 5), and the iOS
 external-checkout gate.
 
+### Overnight build round 24 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 436/436, working tree clean at start. `npm run check` and `npm run build` were not re-run, as no code changed.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Looked for a decision-free fix and found none. Every open store-rules item still needs William, a credential, a live check, or another repo: the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), the live `GET /api/auth/providers` check, tool-policy `allow`/`ask` effects (`src/tool-policy.js`, only `deny` enforced, a documented decision), the iOS external-checkout choice (`src/store-payments.js`), ATT, the HRVST consent gate, and `android:allowBackup`.
+
+Not run: `plutil -lint` on `mobile/ios/App/App/Info.plist` and `PrivacyInfo.xcprivacy`. The shell refused the command in this non-interactive session (approval required), so the plist check stays open. `tests/ios-privacy-manifest.test.js` covers the same keys by structure.
+
+No code changed, so there is no new test.
+
 ### Overnight round 18, second run (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
 
 Baseline: `npm test` 399/399 (run this round, all pass). Working tree clean at start.
