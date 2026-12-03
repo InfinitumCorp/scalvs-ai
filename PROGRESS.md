@@ -2541,3 +2541,16 @@ Checked in files, consistent, no change needed: `mobile/ios/App/App/Info.plist` 
 Live `GET https://id.cumuluscloud.app/api/auth/providers` (store rules section 1) was refused again as "requires approval" in this session, so it is still unverified. It needs one read-only run with shell approval.
 
 Why no product change: the open store items are unchanged from round 17 and each needs William's decision, a change in infinitum-nexus, or the live check above. No failing test, broken check or broken flow was found.
+
+### Overnight build round 19 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean at the start.
+
+Brief top priority (Cognito removal, store rules section 0): still complete. `grep -ril cognito` lists only the guard and negative tests (`tests/no-cognito.test.js`, `tests/no-own-sign-in.test.js`, `tests/sign-in-providers.test.js`, and the refused-issuer case in `tests/scalvs-agent.test.js`).
+
+Store rules checked in files, consistent, no change needed:
+- Section 2 (account deletion): the in-app Delete account flow and the web deletion page have code and tests (`api/account.js`, `tests/account-delete.test.js`, `tests/account-delete-page.test.js`).
+- Section 3 (AdMob consent): `mobile/www/ads.js` runs `requestConsentInfo` and then `showConsentForm` when the status is REQUIRED, and initializes ads only when `canRequestAds` is true. Ads are off in every build. `tests/ads-consent-gate.test.js` pins this.
+- Section 4 (targetSdk): 36 in `mobile/android/variables.gradle`, pinned by `tests/play-data-safety.test.js`.
+
+Why no product change: the open store items are unchanged from rounds 15 to 18 and each needs William's decision (the app privacy policy wording and host, the Amplitude off switch, the tool-policy `allow`/`ask` defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in infinitum-nexus (the Cumulus ID `provider` hint, direct Google and Apple buttons), or a live check. The live `GET https://id.cumuluscloud.app/api/auth/providers` check was not run (it needs shell approval). No failing test or broken flow was found.
