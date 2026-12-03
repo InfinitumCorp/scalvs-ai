@@ -577,3 +577,15 @@ Checks: `npm test` 278/278, `npm run check` OK (61 files), `npm run build` OK.
 
 No UI change made. Considered and not done: a 404 for `DELETE /api/connectors/custom/:id` on an unknown id; the Connect screen would then throw on a stale tab's second delete. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 42 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The writes-off switch says what it changed: `POST /api/connectors/writes-off` now also returns `writes`, the `[{ connector, tool }]` it switched off (same shape and order as `GET /api/connectors/writes`), with `switched` equal to its length. `?connector=` scoping is unchanged. Before, the response only had a count | `api/connectors.js` | `tests/connectors.test.js` (exact-match assertions updated; new checks that `writes` matches `switched` and names the tool) |
+
+Checks: `npm test` 278/278, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Deliberately not done (round 41 note): the 404 for `DELETE /api/connectors/custom/:id` on an unknown id,
+because the Connect screen would then throw on a stale tab's second delete. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
