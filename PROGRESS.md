@@ -2479,3 +2479,15 @@ William's decisions, in the order they unblock store review:
 3. Confirm the public host for the privacy page and the deletion page.
 
 Checks: `npm test` 436/436. No code or test changed this round.
+
+### Overnight build round 14 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). `git status` was clean at the start. `npm run build` was not re-run this round (no source change).
+
+Brief top priority (Cognito removal, store rules section 0): still complete. `tests/no-cognito.test.js` guards it.
+
+Already in place, confirmed in files this round: the iOS signing team (`DEVELOPMENT_TEAM = WBD4HHG5RP` on both App configurations, `tests/ios-signing-team.test.js`), the tool-policy evaluator and its tests (`src/tool-policy.js`, `tests/tool-policy.test.js`; `allow` and `ask` are still not enforced, as its header documents).
+
+Not run: a read-only `curl` of `https://id.cumuluscloud.app/api/auth/providers` (the live providers check, rules section 1) was refused as "requires approval" in this session, so the live server state is still unverified. Run it once with shell access.
+
+Why no product change: every open store-rules item needs William (privacy policy wording and link target, the `scalvs.app` deletion host, the `allow`/`ask` default effects, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), another repo (the Cumulus ID `provider` hint, direct Google and Apple buttons, and the account deletion endpoint in infinitum-nexus), or the live check above. None can be closed by a targeted edit in this clone. No failing test or broken build was found.
