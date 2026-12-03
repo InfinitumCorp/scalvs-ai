@@ -660,3 +660,18 @@ Not done, and still needs William's decision (the round 2 note stands):
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Store launch, round 5 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Item from `~/10h-qwen-free/STORE-LAUNCH-RULES.md` section 5: the HRVST consent-gate note. Checked what this repo ships. HRVST's collection code is not here (it lives in the separate `hrvst-ref` repo, which this build does not touch). This repo names HRVST only as a product label, a token and a listing, in three files: `src/data.js` (a product question on the data-licensing offer), `src/exchange.js` (the product listing) and `src/firm/firm-suite.js` (wordmark and token label). No HRVST network or collection call is in SCALVS.
+
+| Change | Where | Tests |
+|---|---|---|
+| Guard: fails if HRVST appears in any file outside those three, so new HRVST code cannot land here without the consent review. Also fails if one of the three goes missing | `tests/store-hrvst-guard.test.js` (new, 2 tests) | itself |
+
+Checks: `npm test` 305/305, `npm run check` OK (62 files), `npm run build` OK.
+
+Store consent-gate answer for this repo (section 5 asks for it):
+- **SCALVS builds:** no HRVST collection, so no HRVST consent gate is needed in this repo. The open consent item here is Amplitude page views and sessions (round 3 note), which has no consent gate.
+- **HRVST app builds (`hrvst-ref`):** the "always on, no opt-in" collection needs a disclosure, a consent gate and ATT before store review. Not changed here, per the rule, and that repo is out of scope for this build.
+- **Decision still pending from William** (section 5): whether to remove or gate HRVST collection. Nothing in this round removed or weakened any HRVST code.
