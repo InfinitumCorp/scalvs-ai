@@ -2352,3 +2352,17 @@ Brief top priority (Cognito, `STORE-LAUNCH-RULES.md` section 0): still done. `te
 Store item with the most value left: in-app Delete account (rules section 2). The client `deleteAccountData` (`src/account-data.js`) and the server route are built and tested. Only the Settings > Account control is missing. It adds a new UI section, and the brief says not to change the UI layout, so it waits for William's go-ahead. The other open items (Google and Apple sign-in copy and buttons, the `provider` hint, the live providers check, the `scalvs.app` deletion host, the ATT and tool-policy decisions, and the HRVST consent gate) are unchanged from round 82.
 
 No code changed in this round, so there is no new test.
+
+### Overnight build round 84 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), corrections, no product code change
+
+Baseline: `npm test` 436/436, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Corrections to earlier rounds:
+- Round 83 said the in-app Delete account control was missing from Settings > Account. It is there: `src/views/earnings.js` `deletePanel()` (button "Delete account data", then a confirm panel) calls `src/account-data.js`, with tests in `tests/account-delete-panel.test.js`. Round 60 was right; round 83 was not.
+- The iOS plist lint gap (rounds 61, 62) is covered in code: `tests/ios-plist-wellformed.test.js` parses `Info.plist` and `PrivacyInfo.xcprivacy` with Python's `plistlib` and passes here (python3 present). It is not `plutil`, so Xcode's own validation is still the final check on a Mac.
+
+Checked and consistent, no change needed: Mixpanel is web-only (`scripts/mixpanel-vendor/init.mjs` defers to native, so the Android and iOS shells do not send it), and `docs/play-data-safety.md` covers the Amplitude events the native apps send. The Android shell loads the hosted site, so the Mixpanel and Amplitude behaviour in the web app applies there too.
+
+Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording (`privacy.html` says "No analytics" while Amplitude page views and sessions run, and Mixpanel when its token is set; `tests/privacy-no-analytics.test.js` pins the wording), the `scalvs.app` deletion host in the Play Console, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and the live `GET /api/auth/providers` check.
+
+Why no product change: the code-side store items are closed or pinned by tests. A test file I started to add duplicated the existing plist test, so I restored the original and dropped it.
