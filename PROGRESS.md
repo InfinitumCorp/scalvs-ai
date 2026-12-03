@@ -2586,3 +2586,13 @@ Checked in files, consistent, no change needed:
 - Section 2 (account deletion): the in-app control and `account/delete` page are covered by the existing account-delete tests.
 
 Why no product change: the remaining in-repo store gap is the in-app privacy link. It opens `privacy.html`, which is the Chrome extension policy (round 13). An app policy needs William's wording and public host, so it is not drafted or linked here. The other open items (HRVST consent gate, ATT, iOS external-checkout choice, production AdMob IDs, the `allow`/`ask` defaults, the live `/api/auth/providers` check) each need a decision, a change in another repo, or shell approval. The remaining OpenBot features (per-person browser computer, shell workspace, CEL-style policy language, Slack/Teams channels) are each larger than one overnight increment. No failing test or broken flow was found.
+
+### Overnight build run 23 (store-launch series, 3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing. The tree was clean at the start.
+
+Checked in files, consistent, no change needed:
+- Store rules section 0 (Cognito): a search outside `PROGRESS.md` and `tests/` finds no `cognito` text, so the sign-in path is gone. The guard tests (`tests/no-cognito.test.js`, `tests/no-own-sign-in.test.js`, `tests/sign-in-providers.test.js`) still pass.
+- Section 3 (iOS privacy manifest): `mobile/ios/App/App/PrivacyInfo.xcprivacy` declares the collected data types, `NSPrivacyTracking` false, and the UserDefaults reason `CA92.1`. `Info.plist` has purpose strings for microphone, camera and photo library, and an ATT string (`NSUserTrackingUsageDescription`). The app does not call ATT, so the manifest stays accurate.
+
+Why no product change: the in-app privacy link still opens `privacy.html` (the Chrome extension policy). The app policy draft in `docs/privacy-policy-app-DRAFT.md` is unpublished until William approves the wording, fills the brackets and decides the **DECISION** items. The other open store items are unchanged (HRVST consent gate, ATT, iOS external checkout, production AdMob IDs, the live `/api/auth/providers` check, and the direct Google and Apple buttons, which need the `provider` hint in cumulus-id). No failing test or broken flow was found.
