@@ -498,7 +498,7 @@ test('the list can be filtered by status: active (on) or paused (off), and an un
   assert.deepEqual(active.data.automations.map((a) => a.id), [on.data.automation.id]);
   const paused = await call(env, '/api/automations?status=paused', { cookie: sid('F') });
   assert.deepEqual(paused.data.automations.map((a) => a.id), [off.data.automation.id]);
-  assert.equal((await call(env, '/api/automations?status=running', { cookie: sid('F') })).res.status, 400);
+  assert.equal((await call(env, '/api/automations?status=bogus', { cookie: sid('F') })).res.status, 400);
 });
 
 test('GET /api/automations/:id returns that automation with its runs, only for its owner', async () => {
@@ -608,4 +608,73 @@ test('a run in progress is not started again: the cron skips it, Run now refuses
   assert.equal(busy.res.status, 429);
   assert.match(busy.data.error, /already running/);
   assert.equal(JSON.parse(env._m.get(owner))[0].runs.length, 0);
+});
+
+test('summary, failing/running filters, duplicate, pause-all/resume, run history routes and run duration', async () => {
+  const env = makeEnv();
+  const mk = async (task, extra = {}) => (await call(env, '/api/automations', { method: 'POST', cookie: sid('M'), body: { task, every: 'day', ...extra } })).data.automation;
+  const a1 = await mk('One');
+  const a2 = await mk('Two');
+  const ownerKey = () => [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
+  const edit = (fn) => { const l = JSON.parse(env._m.get(ownerKey())); fn(l); env._m.set(ownerKey(), JSON.stringify(l)); };
+  const get = (p) => call(env, p, { cookie: sid('M') });
+
+  edit((l) => { l.find((x) => x.id === a1.id).failStreak = 1; l.find((x) => x.id === a2.id).running = Date.now() - 1000; });
+  assert.deepEqual((await get('/api/automations?status=failing')).data.automations.map((x) => x.id), [a1.id]);
+  assert.deepEqual((await get('/api/automations?status=running')).data.automations.map((x) => x.id), [a2.id]);
+  assert.equal((await get('/api/automations?status=nope')).res.status, 400);
+  const sum = (await get('/api/automations/summary')).data.summary;
+  assert.deepEqual([sum.total, sum.active, sum.paused, sum.failing, sum.running], [2, 2, 0, 1, 1]);
+  assert.equal(JSON.stringify(sum).includes('One'), false, 'no task text in the summary');
+  edit((l) => { delete l.find((x) => x.id === a2.id).running; });
+
+  // Duplicate: a copy, off, with no webhook or history.
+  await call(env, `/api/automations/${a1.id}/webhook`, { method: 'POST', cookie: sid('M') });
+  const dup = await call(env, `/api/automations/${a1.id}/duplicate`, { method: 'POST', cookie: sid('M') });
+  assert.equal(dup.res.status, 201);
+  assert.equal(dup.data.automation.enabled, false);
+  assert.match(dup.data.automation.name, /\(copy\)$/);
+  assert.equal(dup.data.automation.webhook, false);
+  assert.notEqual(dup.data.automation.id, a1.id);
+  assert.equal((await call(env, '/api/automations/nope/duplicate', { method: 'POST', cookie: sid('M') })).res.status, 404);
+
+  // Pause-all switches the running ones off; resume brings back only those, not ones off already.
+  const pa = await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('M') });
+  assert.equal(pa.data.paused, 2);
+  assert.equal((await get('/api/automations?status=active')).data.automations.length, 0);
+  assert.equal('pausedAll' in (await get('/api/automations')).data.automations[0], false);
+  const re = await call(env, '/api/automations/resume', { method: 'POST', cookie: sid('M') });
+  assert.equal(re.data.resumed, 2);
+  const states = (await get('/api/automations')).data.automations;
+  assert.equal(states.filter((x) => x.enabled).length, 2);
+  assert.equal(states.find((x) => x.id === dup.data.automation.id).enabled, false, 'the copy was off before and stays off');
+  assert.equal((await get('/api/automations/pause')).res.status, 405);
+
+  // Run history: seeded runs, list across automations, filters, delete one, delete per automation, delete all.
+  const t = Date.now();
+  edit((l) => {
+    l.find((x) => x.id === a1.id).runs = [{ at: t - 1000, ok: true, output: 'new', ms: 12 }, { at: t - 90000, ok: false, error: 'bad' }];
+    l.find((x) => x.id === a2.id).runs = [{ at: t - 5000, ok: true, output: 'mid', shots: ['x'] }];
+  });
+  const all = (await get('/api/automations/runs')).data.runs;
+  assert.deepEqual(all.map((r) => r.at), [t - 1000, t - 5000, t - 90000]);
+  assert.equal(all.some((r) => 'shots' in r), false);
+  assert.equal((await get(`/api/automations/runs?automation=${a2.id}`)).data.runs.length, 1);
+  assert.equal((await get(`/api/automations/runs?since=${t - 10000}`)).data.runs.length, 2);
+  assert.equal((await get('/api/automations/runs?limit=1')).data.runs.length, 1);
+  assert.equal((await get('/api/automations/runs?since=abc')).res.status, 400);
+  assert.equal((await get('/api/automations/runs?automation=nope')).res.status, 404);
+  const one = await call(env, `/api/automations/${a1.id}/runs/${t - 90000}`, { method: 'DELETE', cookie: sid('M') });
+  assert.equal(one.data.automation.runs.length, 1);
+  assert.equal((await call(env, `/api/automations/${a1.id}/runs/1`, { method: 'DELETE', cookie: sid('M') })).res.status, 404);
+  const per = await call(env, `/api/automations/${a1.id}/runs`, { method: 'DELETE', cookie: sid('M') });
+  assert.deepEqual(per.data.automation.runs, []);
+  const wipe = await call(env, '/api/automations/runs', { method: 'DELETE', cookie: sid('M') });
+  assert.equal(wipe.data.cleared, 1);
+  assert.equal((await get('/api/automations/runs')).data.runs.length, 0);
+
+  // A run records how long it took.
+  edit((l) => { l.find((x) => x.id === a2.id).next = 0; });
+  assert.equal(await auto.runDue(env), 1);
+  assert.equal(typeof JSON.parse(env._m.get(ownerKey())).find((x) => x.id === a2.id).runs[0].ms, 'number');
 });

@@ -4,13 +4,21 @@
 // /api/run's own handler (all modes: think, deepsearch, browse) and keeps its
 // last 10 results.
 //
-//   GET    /api/automations              -> { automations }   (?status=active or ?status=paused filters)
+//   GET    /api/automations              -> { automations }   (?status=active|paused|failing|running filters)
 //   GET    /api/automations/:id          -> { automation }    (one automation, its runs)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   POST   /api/automations/:id          { enabled } -> { automation }
 //          (or any of { name, task, mode, every, hour } to edit it; Studio-scheduled ones are edited in Agent Studio)
 //          Three failed runs in a row switch it off (pausedReason says why); switching it on clears the streak.
-//   POST   /api/automations/:id/run      -> { automation }   (runs now)
+//   GET    /api/automations/summary      -> { summary }       (counts only, no task text)
+//   GET    /api/automations/runs         -> { runs }          (recent runs across automations, newest first; ?automation=<id>, ?since=<epoch ms>, ?limit=)
+//   DELETE /api/automations/runs         -> { ok, cleared }   (clears run history of every automation)
+//   DELETE /api/automations/:id/runs     -> { automation }    (clears one automation's run history)
+//   DELETE /api/automations/:id/runs/:at -> { automation }    (removes the run that started at <at>)
+//   POST   /api/automations/pause        -> { paused }        (switches every automation off; resume undoes exactly that)
+//   POST   /api/automations/resume       -> { resumed }
+//   POST   /api/automations/:id/duplicate -> { automation }   (a copy, switched off; no webhook, no history)
+//   POST   /api/automations/:id/run      -> { automation }   (runs now; each run records its duration in ms)
 //   DELETE /api/automations/:id          -> { ok }
 //   POST   /api/automations/agent/:agentId { schedule, agent, hour? } -> { automation }  (Studio schedule; 'none' removes)
 //   POST   /api/automations/:id/webhook  -> { automation, webhook }  (new secret URL; replaces any old one)
@@ -53,7 +61,8 @@ export const PER_TICK = 10;
 // An automation that fails this many runs in a row switches itself off (so a broken one stops
 // spending model calls every hour). Switching it on again clears the streak.
 export const FAILS_TO_PAUSE = 3;
-const STATUS_FILTERS = ['active', 'paused'];
+const STATUS_FILTERS = ['active', 'paused', 'failing', 'running'];
+const isRunning = (x) => !!x?.running && Date.now() - x.running < RUNNING_STALE;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -191,6 +200,7 @@ async function execute(env, a, { event } = {}) {
     body: JSON.stringify({ agent: a.agent, task, mode: a.mode, personality: a.personality, ...(a.skill ? { skill: a.skill } : {}), stream: false }),
   }), actAs);
   let result;
+  const t0 = Date.now();
   try {
     const res = await run.POST(req, env);
     const data = await res.json();
@@ -199,6 +209,7 @@ async function execute(env, a, { event } = {}) {
   } catch (e) {
     result = { at: Date.now(), ok: false, error: String(e?.message || e).slice(0, 300) };
   }
+  result.ms = Date.now() - t0;
   if (event != null) result.via = 'event';
   await deliver(env, a, result);
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
@@ -412,7 +423,7 @@ export async function handle(request, env, ctx) {
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
   const view = (a) => {
     if (!a || typeof a !== 'object') return a;
-    const { cid: _c, fromBrowser: _f, failStreak: _s, hook, deliver: to, ...rest } = a;
+    const { cid: _c, fromBrowser: _f, failStreak: _s, pausedAll: _p, hook, deliver: to, ...rest } = a;
     const target = deliveryTarget(to, env);
     return { ...rest, webhook: !!hook, deliver: target ? { kind: target.kind, host: target.kind === 'telegram' ? 'telegram' : new URL(target.url).hostname } : null };
   };
@@ -421,6 +432,52 @@ export async function handle(request, env, ctx) {
     ...(Array.isArray(body.automations) ? { automations: body.automations.map(view) } : {}),
     ...(body.automation ? { automation: view(body.automation) } : {}),
   }, status, setCookie);
+
+  // Collection-level routes (these words are never automation ids: ids are random).
+  if (id === 'summary' && request.method === 'GET') {
+    return out({ summary: {
+      total: list.length,
+      active: list.filter((x) => x?.enabled).length,
+      paused: list.filter((x) => !x?.enabled).length,
+      failing: list.filter((x) => x?.enabled && (x.failStreak || 0) > 0).length,
+      running: list.filter(isRunning).length,
+      scheduledAgents: list.filter((x) => x?.agentId).length,
+      webhooks: list.filter((x) => x?.hook).length,
+      limit: MAX_PER_OWNER,
+    } });
+  }
+  if (id === 'runs' && !action) {
+    if (request.method === 'GET') {
+      const only = url.searchParams.get('automation');
+      const since = Number(url.searchParams.get('since') || 0);
+      if (url.searchParams.has('since') && !(Number.isFinite(since) && since >= 0)) return out({ error: 'since must be a time in epoch milliseconds' }, 400);
+      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '50', 10) || 50, 1), 200);
+      if (only && !list.some((x) => x?.id === only)) return out({ error: 'Automation not found' }, 404);
+      const runs = list.filter((x) => !only || x?.id === only)
+        .flatMap((x) => (x?.runs || []).map(({ shots, ...r }) => ({ automation: x.id, name: x.name, ...r })))
+        .filter((r) => r.at >= since).sort((p, q) => q.at - p.at).slice(0, limit);
+      return out({ runs });
+    }
+    if (request.method === 'DELETE') {
+      let cleared = 0;
+      for (const x of list) { cleared += (x?.runs || []).length; if (x) { x.runs = []; delete x.lastRun; } }
+      await save(env, owner, tag(list));
+      return out({ ok: true, cleared });
+    }
+    return out({ error: 'Method Not Allowed' }, 405);
+  }
+  if ((id === 'pause' || id === 'resume') && !action) {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    let n = 0;
+    for (const x of list) {
+      if (!x) continue;
+      if (id === 'pause' && x.enabled) { x.enabled = false; x.pausedAll = true; n++; }
+      // Resume only what pause-all switched off; ones the person (or three failures) switched off stay off.
+      if (id === 'resume' && !x.enabled && x.pausedAll) { x.enabled = true; delete x.pausedAll; x.next = nextRun(x); n++; }
+    }
+    if (n) await save(env, owner, tag(list));
+    return out(id === 'pause' ? { ok: true, paused: n } : { ok: true, resumed: n });
+  }
 
   if (request.method === 'GET') {
     // GET /api/automations/:id -> one automation with its recent runs (its own list only).
@@ -432,8 +489,9 @@ export async function handle(request, env, ctx) {
     // ?status=active (switched on) or ?status=paused (switched off, by hand or after failed runs).
     const status = url.searchParams.get('status');
     if (status === null) return out({ automations: list });
-    if (!STATUS_FILTERS.includes(status)) return out({ error: 'status must be active or paused' }, 400);
-    return out({ automations: list.filter((x) => (status === 'active' ? x?.enabled : !x?.enabled)) });
+    if (!STATUS_FILTERS.includes(status)) return out({ error: 'status must be active, paused, failing or running' }, 400);
+    const keep = { active: (x) => x?.enabled, paused: (x) => !x?.enabled, failing: (x) => x?.enabled && (x.failStreak || 0) > 0, running: isRunning }[status];
+    return out({ automations: list.filter(keep) });
   }
 
   // An Agent Studio agent set to run hourly, daily or weekly: one automation per agent, kept in step
@@ -487,6 +545,28 @@ export async function handle(request, env, ctx) {
 
   const a = list.find((x) => x.id === id);
   if (!a) return out({ error: 'Automation not found' }, 404);
+
+  if (action === 'runs') {
+    if (request.method !== 'DELETE') return out({ error: 'Method Not Allowed' }, 405);
+    const at = parts[5];
+    if (at === undefined) { a.runs = []; delete a.lastRun; }
+    else {
+      const before = (a.runs || []).length;
+      a.runs = (a.runs || []).filter((r) => String(r.at) !== at);
+      if (a.runs.length === before) return out({ error: 'Run not found' }, 404);
+    }
+    await save(env, owner, tag(list));
+    return out({ automation: a });
+  }
+  if (action === 'duplicate') {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    if (list.length >= MAX_PER_OWNER) return out({ error: `You can keep up to ${MAX_PER_OWNER} automations.` }, 400);
+    const { id: _i, hook: _h, agentId: _g, runs: _r, running: _u, lastRun: _l, failStreak: _f, pausedReason: _p, pausedAll: _a, ...rest } = a;
+    const copy = { ...rest, id: randomId(9), name: `${String(a.name || 'Automation').slice(0, 72)} (copy)`, enabled: false, createdAt: Date.now(), next: nextRun(a), runs: [] };
+    list.unshift(copy);
+    await save(env, owner, tag(list));
+    return out({ automation: copy }, 201);
+  }
 
   if (action === 'webhook') {
     if (request.method === 'POST') {
@@ -548,6 +628,7 @@ export async function handle(request, env, ctx) {
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
       if (a.enabled) { a.next = nextRun(a); a.failStreak = 0; delete a.pausedReason; }
+      delete a.pausedAll;
       if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
     }
     await save(env, owner, tag(list));
