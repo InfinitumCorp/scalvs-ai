@@ -1779,3 +1779,27 @@ For William (store rules section 3): the release configs carry the production Ad
 Still open, unchanged (decisions, credentials, approvals or another repo): the Google and Apple buttons (Cumulus ID `provider` hint, infinitum-nexus), the header bar copy (`public/cumulus-bar.js`, re-copy from cumulus-id), the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion-page host, tool-policy `allow`/`ask`, the iOS external-checkout gate (wiring it would hide paid plans, a UI change), ATT, and the HRVST consent gate (no HRVST code changed).
 
 Checks: `npm test` 406/406, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+### Overnight build round 25 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 406/406, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). Working tree clean before and after the build.
+
+Brief top priority (Cognito, rules section 0): still removed. A repo-wide search (excluding `node_modules` and `dist`) finds no
+`cognito`, `amplify` or user-pool reference outside the guard tests (`tests/no-cognito.test.js`, `tests/scalvs-agent.test.js`,
+`tests/sign-in-providers.test.js`, `tests/no-own-sign-in.test.js`) and this log.
+
+Gap found, not closed here (store rules section 2): the in-app control (`#delete-account` on the Earnings & account page) deletes
+only SCALVS data (synced copy, automations, connector record). Rules section 2 says the control "deletes the Cumulus ID account or
+starts its deletion". Neither the server route (`api/account.js`) nor the client calls any Cumulus ID deletion endpoint; the copy
+says the Cumulus ID account "is managed at id.cumuluscloud.app" and `api/account.js` says it does not delete it. Closing this needs
+a Cumulus ID account-deletion endpoint (infinitum-nexus, not in this repo) and a decision from William on whether the app should
+hand off to it. No host or endpoint was invented.
+
+Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` and `Info.plist` (refused by the shell for approval, as in
+earlier rounds; run it on a Mac before the next TestFlight build). The live `GET https://id.cumuluscloud.app/api/auth/providers`
+check is still waiting for approval, so `src/sign-in-providers.js` keeps its three-shape parser.
+
+Why nothing was built: every remaining store item needs William (the Cumulus ID deletion hand-off decision, the Google and Apple
+`provider` hint in infinitum-nexus, the header bar copy re-copied from cumulus-id, the `scalvs.app` deletion host, ATT, the HRVST
+consent gate, the tool-policy `allow`/`ask` effects, the iOS external-checkout wiring) or a UI change. Nothing decision-free and
+code-only is left in this repo that clears a store rule.
