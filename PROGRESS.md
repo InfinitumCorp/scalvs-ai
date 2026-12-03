@@ -2491,3 +2491,21 @@ Already in place, confirmed in files this round: the iOS signing team (`DEVELOPM
 Not run: a read-only `curl` of `https://id.cumuluscloud.app/api/auth/providers` (the live providers check, rules section 1) was refused as "requires approval" in this session, so the live server state is still unverified. Run it once with shell access.
 
 Why no product change: every open store-rules item needs William (privacy policy wording and link target, the `scalvs.app` deletion host, the `allow`/`ask` default effects, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), another repo (the Cumulus ID `provider` hint, direct Google and Apple buttons, and the account deletion endpoint in infinitum-nexus), or the live check above. None can be closed by a targeted edit in this clone. No failing test or broken build was found.
+
+### Overnight build round 15 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). `npm run build` was not re-run (no source change).
+
+Brief top priority (Cognito removal, store rules section 0): still complete. The only Cognito mentions left are negative tests: `tests/no-cognito.test.js` (not offered), `tests/no-own-sign-in.test.js` (no social-login SDK), and `tests/scalvs-agent.test.js`, which asserts that a token issued by a Cognito issuer is rejected.
+
+Store rules section 1, sign-in copy: `src/sign-in-providers.js` `signInHint()` already names Google and Apple only when the issuer's `GET /api/auth/providers` returns them, and omits Google on iOS/macOS without Apple. This matches the rule that providers come from the issuer and are never hard-coded, so the copy is not changed this round.
+
+No failing test, broken check, or broken flow was found. Every open store-rules item still needs a decision, a credential, a live check, or another repo, as in rounds 12 to 14:
+- Privacy: the app's own policy is only the draft `docs/privacy-policy-app-DRAFT.md`, and the in-app link opens `privacy.html` (the Chrome extension policy). William must approve the wording and public host before the link changes.
+- Amplitude off switch (draft section "Analytics and choice"): William's decision.
+- Tool policy `allow`/`ask` effects (`src/tool-policy.js`): William's decision on defaults.
+- Cumulus ID `provider` hint, direct Google and Apple buttons, and the account deletion endpoint: infinitum-nexus, plus a redeploy with William's OK.
+- Live `GET /api/auth/providers` check: not run here (needs shell approval).
+- iOS external-checkout choice, ATT, the HRVST consent gate (note: any build that collects without consent would need a gate for store review), and production AdMob IDs.
+
+No code or test changed this round.
