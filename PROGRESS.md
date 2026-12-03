@@ -1115,3 +1115,23 @@ Still open, unchanged (UI, approval or William's decision): the in-app Delete ac
 policy link, the Google and Apple buttons, the live providers check (a plain GET to `https://id.cumuluscloud.app/api/auth/providers`
 is still unverified), the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app`
 placeholder), the tool-policy default effects (`src/tool-policy.js` is not wired), and the HRVST consent gate.
+
+### Overnight build round 65 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), notes only, no code change
+
+Baseline: `npm test` 367/367 (shell accepted the simple commands this round).
+
+Checked the sign-in screen against store rules section 1, which says the screen must name Google and Apple while the
+provider hint is missing. The screen is `public/cumulus-bar.js`, a shared widget with the buttons "Sign in" and
+"Create a Cumulus://ID" (the `://ID` spelling is the existing label). It names neither Google nor Apple, and the
+Plans panel prompt in `src/views/earnings.js` names neither. Adding that copy is a sign-in copy change to a shared
+widget, which round 11 left for William, so it is not changed here. The copy the rules suggest is
+"Use your Cumulus ID, Google or Apple account".
+
+Still open, unchanged (UI, copy, or William's decision): the in-app Delete account control and in-app privacy policy
+link (UI), the sign-in copy naming Google and Apple (above), the Google and Apple buttons (blocked on the Cumulus ID
+`provider` hint, which lives in the infinitum-nexus repo, outside this clone), the live providers check (a plain GET to
+`https://id.cumuluscloud.app/api/auth/providers` is still unverified), the ATT decision, the iOS external-checkout
+wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy default effects (`src/tool-policy.js` is
+not wired), and the HRVST consent gate.
+
+Checks: no code changed, so no further test run was needed.
