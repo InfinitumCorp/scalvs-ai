@@ -33,6 +33,23 @@ test('loadSignInProviders returns an empty list on failure, so no social button 
   assert.deepEqual(await loadSignInProviders('not a url', async () => json(['apple'])), []);
 });
 
+test('loadSignInProviders passes a timeout signal to the request', async () => {
+  let signal = null;
+  const fetchImpl = async (url, init) => { signal = init.signal; return json(['google']); };
+  assert.deepEqual(await loadSignInProviders('https://id.cumuluscloud.app', fetchImpl), ['google']);
+  assert.ok(signal instanceof AbortSignal);
+});
+
+test('loadSignInProviders gives up on a hung issuer and returns an empty list', async () => {
+  // A request that never answers but aborts when its signal does, like a real fetch.
+  const hang = (url, init) => new Promise((_, reject) => {
+    init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  const started = Date.now();
+  assert.deepEqual(await loadSignInProviders('https://id.cumuluscloud.app', hang, 20), []);
+  assert.ok(Date.now() - started < 2000, 'the wait is bounded by the timeout');
+});
+
 test('socialButtonsFor shows nothing the issuer did not list', () => {
   assert.deepEqual(socialButtonsFor({ providers: [], platform: 'web' }), { google: false, apple: false });
   assert.deepEqual(socialButtonsFor({ providers: ['apple'], platform: 'android' }), { google: false, apple: true });

@@ -14,13 +14,17 @@ export function parseProviders(body) {
   return [...new Set(ids.filter((id) => KNOWN_PROVIDERS.includes(id)))];
 }
 
-// Fetch the provider list from the Cumulus ID issuer. Any failure (network, non-200, bad JSON) gives [],
-// so the app falls back to "Sign in with Cumulus ID" alone.
-export async function loadSignInProviders(issuerOrigin, fetchImpl = fetch) {
+// Give the issuer a bounded time to answer, so a hung request can never hold up the sign-in screen.
+export const PROVIDERS_TIMEOUT_MS = 5000;
+
+// Fetch the provider list from the Cumulus ID issuer. Any failure (network, timeout, non-200, bad JSON)
+// gives [], so the app falls back to "Sign in with Cumulus ID" alone.
+export async function loadSignInProviders(issuerOrigin, fetchImpl = fetch, timeoutMs = PROVIDERS_TIMEOUT_MS) {
   let origin;
   try { origin = new URL(issuerOrigin).origin; } catch { return []; }
   try {
-    const res = await fetchImpl(`${origin}/api/auth/providers`, { headers: { accept: 'application/json' } });
+    const signal = AbortSignal.timeout(timeoutMs);
+    const res = await fetchImpl(`${origin}/api/auth/providers`, { headers: { accept: 'application/json' }, signal });
     if (!res || !res.ok) return [];
     return parseProviders(await res.json());
   } catch {

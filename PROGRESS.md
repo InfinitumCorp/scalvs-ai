@@ -1158,3 +1158,20 @@ Still open, unchanged (UI, copy, approval or William's decision): the in-app Del
 policy link (UI), the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID
 `provider` hint), the live providers check (above), the ATT decision, the iOS external-checkout wiring, the web deletion
 URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 67 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Top priority (Cognito) re-checked: still removed; `tests/no-cognito.test.js` guards it. The live providers check was
+tried again through the web-fetch helper and refused ("permission not granted" for WebFetch). It was not retried by
+any other route, so the response shape is still unverified and needs one approved GET.
+
+| Change | Where | Tests |
+|---|---|---|
+| The providers request has a 5 s timeout (`PROVIDERS_TIMEOUT_MS`, overridable). A hung issuer gives an empty list, like any other failure, instead of holding up the caller. The helper has no caller yet, so nothing user-visible changes | `src/sign-in-providers.js` | `tests/sign-in-providers.test.js` (2 new tests: the request carries a timeout signal; a hung request resolves to `[]` within the bound) |
+
+Checks: `npm test` 369/369, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID
+`provider` hint), the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion
+URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
