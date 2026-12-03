@@ -2643,3 +2643,15 @@ Brief top priority (Cognito removal, store rules section 0): still complete; `te
 Live `GET https://id.cumuluscloud.app/api/auth/providers` (store rules section 1) was refused again as needing approval in this session, so it is still unverified. It needs one read-only run with shell approval.
 
 Why no product change: the open store items are unchanged from rounds 15 to 25. Each needs William (privacy policy wording and public host, the Amplitude off switch, the tool-policy `allow`/`ask` defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in cumulus-id or infinitum-nexus (the `provider` hint and direct Google and Apple buttons), or the live check above. No failing test or broken flow was found.
+
+### Overnight build round 2 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). `npm run build` was not re-run (no source change). The tree was clean at the start.
+
+Brief top priority (Cognito removal, store rules section 0): still removed. A repo search finds the word only in the guard and negative tests (`tests/no-cognito.test.js` and the refused-issuer cases) and in this log.
+
+Live providers check (store rules section 1): the read-only GET of `https://id.cumuluscloud.app/api/auth/providers` was refused as "requires approval" from the shell. A web-fetch subagent was then asked for the same GET, and WebFetch permission was not granted, so it did not run. The request was not worked around. `src/sign-in-providers.js` still rests on its shape guess until one approved GET is run and its shape pinned in `tests/sign-in-providers.test.js`.
+
+`ask`/`allow` tool-policy effects (`src/tool-policy.js`, `api/connectors.js`): checked. Only `deny` is enforced, as documented. Making `ask` force an approval flow or `allow` skip one changes default agent behaviour and needs William's decision on the defaults, so it was not changed.
+
+Why no product change: no store item or failing test could be closed by a targeted, decision-free edit in this clone. Still open, each needing William, another repo, or an approved shell command: the app privacy policy wording and public host (the in-app link opens the Chrome extension policy `privacy.html`), the Amplitude off switch, the `scalvs.app` deletion host, the `allow`/`ask` defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), the live providers GET, and `plutil -lint` on the iOS plists.
