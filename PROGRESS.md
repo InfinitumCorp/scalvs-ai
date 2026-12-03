@@ -241,3 +241,24 @@ HRVST collection stays always on and no new no-consent collection was added. Any
 - Store rule 1: direct Google and Apple buttons need the Cumulus ID `provider=` hint in `infinitum-nexus` (outside this repo). The sign-in screen names them only when the issuer offers them.
 - AdMob: SCALVS already uses its own production app and ad unit IDs in the repo. The other apps still need their own AdMob units.
 - Logged for William in `_WILLIAM-6H-QUEUE.md`.
+
+### 3 December 2026, 12-hour window (verification round, Claude Code)
+
+Re-audited the 12-hour brief and STORE-LAUNCH-RULES.md against HEAD 11a66e9. No code gap was found, so no product code changed in this round.
+
+| Item | State | Check |
+|---|---|---|
+| Store rule 0: no Cognito in shipped code, COGNITO_* settings or docs | Done (only tests that prove a Cognito token or issuer is rejected) | `git grep -i cognito` finds only `tests/no-cognito.test.js` and `tests/scalvs-agent.test.js` |
+| AdMob wiring and Android banner quoting | Done (`MainActivity.java` escapes `\` and `'`; release units from `ads-config.js`; debug TEST units) | `tests/admob.test.js` |
+| HRVST collector (app `scalvs`) | Done. `public/hrvst-usage.js` matches the official `src/collector/hrvst-usage.js` except the header line. `enable()` runs on init when a Cumulus ID token is present, with no UI. Endpoint from `HRVST_USAGE_URL` only; unset means idle | `tests/hrvst.test.js` |
+| Store rules 2–4 (account deletion, privacy disclosures, platform requirements) | Done as in the 3 December audit above | `tests/account.test.js`, `tests/ios-amplitude-spm.test.js` |
+| Store rule 1: direct Google and Apple buttons | Still open. Needs the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, a different repo. Not changed here (see `_WILLIAM-6H-QUEUE.md`) | — |
+| Store rule 5: HRVST consent gate | Decision pending from William. HRVST code not changed; store builds need the gate before review | `docs/play-data-safety.md` |
+
+Checks run on this round:
+- `npm test`: 345/345 pass.
+- `npm run check`: syntax OK, 70 files.
+- `npm run build`: `dist/` ready.
+- `npm run smoke`: 7 screens OK.
+- Android: `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL (`EXIT=0`).
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, process running after 20 s (pid 15633). `adb logcat -d` shows 0 `FATAL EXCEPTION` and 0 `ANR in`.
