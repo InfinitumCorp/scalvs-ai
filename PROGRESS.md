@@ -1709,3 +1709,22 @@ Still open, unchanged (decisions, credentials or another repo): the Google and A
 hint, infinitum-nexus), the header sign-in bar copy (`public/cumulus-bar.js`, re-copy from cumulus-id), the live
 `GET /api/auth/providers` check, the `scalvs.app` deletion-page host, tool-policy `allow`/`ask`, the iOS
 external-checkout gate, ATT, and the HRVST consent gate.
+
+### Overnight build round 20, third run (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 401/401 (run this round, all pass). Working tree clean at start.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard, and the only
+other mentions are in tests and this log.
+
+Web account deletion page (`account-delete.html`, rules section 2): checked. It is a working route (a mailto request
+to the deletion inbox, with a confirmation by email). The categories it lists (synced copy, automations and their
+runs, connected apps and tokens, connector audit trail) match what `POST /api/account/delete` clears (round 80).
+Nothing to change until William confirms the host; the page uses `info@theinfinitumcorporation.ai` for requests.
+
+Still open, none buildable here without a decision, credential, approval or change in another repo (same list as
+round 18, second run): the Google and Apple buttons and the header bar copy (Cumulus ID `provider` hint and
+re-copy, infinitum-nexus / cumulus-id), the live `GET /api/auth/providers` check (needs approval), the `scalvs.app`
+host, tool-policy `allow`/`ask`, the iOS external-checkout gate, ATT, and the HRVST consent gate.
+
+No code changed, so `npm run check` and `npm run build` were not re-run this round.
