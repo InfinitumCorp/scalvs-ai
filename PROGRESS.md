@@ -910,3 +910,24 @@ Checks: `npm test` 355/355, `npm run check` OK (65 files), `npm run build` OK.
 
 Not changed, as before: the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple
 credentials) and the in-app Delete account control (a UI change for William to approve).
+
+### Store launch, round 8: Android declares only the permissions it uses (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 4: "Declare only the permissions actually used." The manifest declared `MODIFY_AUDIO_SETTINGS`
+for voice input, but nothing used it: no code in the repo, no installed Capacitor plugin manifest, and voice input is
+the web `SpeechRecognition` API (`src/grok.js`), which does not need it. Removed it from
+`mobile/android/app/src/main/AndroidManifest.xml`. The manifest now declares INTERNET, ACCESS_NETWORK_STATE and
+RECORD_AUDIO. Plugin permissions still merge in as before, so nothing that works today loses a permission it needs.
+
+| Change | Where | Tests |
+|---|---|---|
+| Manifest permission removed; the doc's permission table lists only declared permissions, and the removal is recorded in prose | `AndroidManifest.xml`, `docs/play-data-safety.md` | `tests/play-data-safety.test.js` (2 new tests: exact permission set, and every doc table row is still declared) |
+
+Not changed, as before (round 7 list): the in-app Delete account control (UI, needs approval), the Google and Apple
+buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), the server-side wipe and the local-copy
+tombstone (need design review), the iOS external-checkout wiring and the HRVST consent gate (William's decision).
+Also still open: `android:allowBackup="true"` (round 4 note; changes restore behaviour, so it needs a decision on what
+WebView storage holds).
+
+Checks: `npm test` 357/357, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`). The Android build was not run
+here (no Gradle in this session); run `bundleRelease` on a Mac to confirm the manifest merges.

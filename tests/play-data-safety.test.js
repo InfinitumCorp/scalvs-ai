@@ -29,6 +29,23 @@ test('every permission in AndroidManifest.xml is named in the doc', () => {
   for (const p of perms) assert.ok(doc.includes(p), `doc does not mention ${p}`);
 });
 
+test('the manifest declares only the permissions the app uses (store rules section 4)', () => {
+  const perms = [...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(perms, [
+    'android.permission.ACCESS_NETWORK_STATE',
+    'android.permission.INTERNET',
+    'android.permission.RECORD_AUDIO',
+  ]);
+  assert.doesNotMatch(manifest, /MODIFY_AUDIO_SETTINGS/);
+});
+
+test('every permission row in the doc table is still declared in the manifest', () => {
+  const declared = new Set([...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map((m) => m[1]));
+  const rows = [...doc.matchAll(/^\| `(android\.permission\.[A-Z_]+)` \|/gm)].map((m) => m[1]);
+  assert.ok(rows.length >= 3, 'doc table lists the permissions');
+  for (const p of rows) assert.ok(declared.has(p), `doc lists ${p}, which the manifest no longer declares`);
+});
+
 test('the doc states the target SDK the build actually uses', () => {
   const target = variables.match(/targetSdkVersion\s*=\s*(\d+)/);
   const min = Number(target[1]);

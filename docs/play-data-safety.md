@@ -47,9 +47,8 @@ Every permission declared in `AndroidManifest.xml`:
 | `android.permission.INTERNET` | Talk to SCALVS, Cumulus ID and Amplitude | None by itself |
 | `android.permission.ACCESS_NETWORK_STATE` | Check connectivity for the offline page | None by itself |
 | `android.permission.RECORD_AUDIO` | Voice input in the composer | See the **Voice or sound** row |
-| `android.permission.MODIFY_AUDIO_SETTINGS` | Declared for voice input | Not clearly needed by the speech recognition path. Check whether it can be removed. Not removed in this round. |
 
-No location, camera, contacts, storage, phone or notification permissions are declared.
+No location, camera, contacts, storage, phone or notification permissions are declared. The audio-settings permission that was declared for voice input has been removed: no code in the repo or in the installed Capacitor plugins uses it, and voice input runs through the WebView's speech API, which does not need it.
 
 ## Account deletion (Play account-deletion policy)
 
