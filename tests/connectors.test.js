@@ -437,6 +437,33 @@ test('GET /api/connectors/writes lists the write tools agents may call now, read
   assert.equal(off.count, off.writes.length);
 });
 
+test('GET /api/connectors/summary counts apps, tools and write tools on or off (counts only)', async () => {
+  const { summarizeConnectors } = await import('../api/connectors.js');
+  const summary = async () => (await (await call('/api/connectors/summary')).json()).summary;
+
+  // GET only.
+  assert.equal((await call('/api/connectors/summary', { method: 'POST', body: {} })).status, 405);
+
+  // The write count agrees with the write-tools list; read tools are never counted as writes.
+  const before = await summary();
+  const writes = await (await call('/api/connectors/writes')).json();
+  assert.equal(before.writesOn, writes.count);
+  assert.ok(before.apps >= 1 && before.tools >= before.readsOn + before.writesOn + before.writesOff);
+  assert.equal(typeof before.errors, 'number');
+  assert.ok(!JSON.stringify(before).includes('create_note'), 'no tool names in the summary');
+
+  // After writes-off: no write tool on, and every write tool that was on is now counted as off.
+  await call('/api/connectors/writes-off', { method: 'POST', body: {} });
+  const after = await summary();
+  assert.equal(after.writesOn, 0);
+  assert.equal(after.writesOff, before.writesOn + before.writesOff);
+  assert.equal(after.readsOn, before.readsOn, 'read tools are left alone');
+  assert.equal(after.tools, before.tools);
+
+  // Pure helper: an empty record counts as zero.
+  assert.deepEqual(summarizeConnectors(null), { apps: 0, tools: 0, readsOn: 0, writesOn: 0, writesOff: 0, errors: 0 });
+});
+
 test('a write tool switched off during a run is not called by that run', async () => {
   const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Mid Run', url: `${base}/open-mcp` } })).json();
   const id = added.custom.id;

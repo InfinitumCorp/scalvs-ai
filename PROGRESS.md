@@ -541,3 +541,16 @@ Checks: `npm test` 275/275, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (a "resume N" control on the Automations screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 39 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Connector summary: `GET /api/connectors/summary` returns `{ summary }` with counts only: `apps` (connected), `tools`, `readsOn`, `writesOn`, `writesOff` (write tools switched off), `errors` (apps reporting an error). No tool names, tokens or output. Other methods get 405. Pure helper `summarizeConnectors(record)`. Same pattern as the automations and audit summaries | `api/connectors.js` | `tests/connectors.test.js` (new test: GET only, counts agree with `/writes`, read tools never counted as writes, writes-off moves every on write tool to off) |
+
+Checks: `npm test` 276/276, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Deliberately not added: a bulk "writes on" / "resume connectors" route. Re-enabling write tools
+in one step would undo the kill switch in one call, so each write tool stays a deliberate per-tool switch on the Connect screen.
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

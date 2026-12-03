@@ -7,6 +7,7 @@
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
 //   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it (?connector= clears one connector)
 //   GET    /api/connectors/audit/summary    {summary}  the trail counted per connector (calls, failed, writes, last call)
+//   GET    /api/connectors/summary          {summary}  apps, tools, read/write tools on or off, apps with an error (counts only)
 //   POST   /api/connectors/:id/connect              {token?}               connect; OAuth answers {redirect}
 //   POST   /api/connectors/:id/disconnect                                 forget tokens
 //   POST   /api/connectors/:id/refresh                                    re-read the tool list
@@ -286,6 +287,13 @@ export async function handle(request, env) {
       return withCookie(json({ count: writes.length, writes }));
     }
 
+    // GET /api/connectors/summary: counts only (apps, tools, read and write tools on or off, apps with an error),
+    // so the person can see at a glance how much agents can change. No tool names, tokens or output.
+    if (parts[0] === 'summary' && parts.length === 1) {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+      return withCookie(json({ summary: summarizeConnectors(record) }));
+    }
+
     // POST /api/connectors/writes-off: switches off every write tool on every connected app, so agents
     // can't change anything until they are switched on again one by one. Read tools and connections stay.
     // ?connector=<name> (case-insensitive) switches off only that app's write tools.
@@ -359,6 +367,30 @@ export function writesOn(record) {
     }
   }
   return out.sort((a, b) => a.connector.localeCompare(b.connector) || a.tool.localeCompare(b.tool));
+}
+
+// Counts for one visitor's connections (no tool names, tokens or output): how many apps are connected,
+// how many tools they expose, how many read and write tools agents may call, how many write tools are
+// switched off, and how many apps report an error.
+export function summarizeConnectors(record) {
+  const conns = Object.values(record?.connections || {});
+  let tools = 0, readsOn = 0, writesOff = 0;
+  for (const conn of conns) {
+    for (const t of conn.tools || []) {
+      tools++;
+      if (isReadOnlyTool(t)) { if (allowed(conn, t)) readsOn++; continue; }
+      if (!allowed(conn, t)) writesOff++;
+    }
+  }
+  const writes = writesOn(record).length;
+  return {
+    apps: conns.length,
+    tools,
+    readsOn,
+    writesOn: writes,
+    writesOff,
+    errors: conns.filter((c) => Boolean(c.error)).length,
+  };
 }
 
 function runTool(entry, conn, name, args) {
