@@ -1483,3 +1483,31 @@ Still open, all needing William's decision or an approved step (no code change m
 - Sign-in copy that names Google and Apple, and the direct Google and Apple buttons. `src/sign-in-providers.js` is tested but not wired. The sign-in screen is the shared `public/cumulus-bar.js` widget (signed-out label "Sign in", with Russian and English catalog entries). Wiring it changes what people see, so it waits for approval.
 - The live `GET https://id.cumuluscloud.app/api/auth/providers` check, which is still unapproved, so the response shape is unverified.
 - The web deletion URL host (`scalvs.app` placeholder in `account-delete.html` and the privacy page), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 81 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 382/382 (run this round). Brief top priority (Cognito): still no sign-in path outside `tests/no-cognito.test.js`.
+
+Picked the open item left by round 51 ("the policy is not in the account export yet"). It is already done: `exportAccountData` in `api/account.js` includes `policy: exportPolicy(connectorRecord)`, built field by field (effect, app, tool, mode only). The account summary counts it too (`policy`).
+
+Also checked the round 51 item "a denied write still shows as on in `GET /api/connectors/writes` and the summary". Already done: `writesOn` in `api/connectors.js` skips write tools that a deny rule blocks, and `summarizeConnectors` reports them as `writesDenied`. The round 50/51 entries above are out of date on both points, so they are corrected here.
+
+Remaining open items, none buildable without a UI change or a decision from William (same list as round 80):
+- In-app Delete account control and the Settings/Account screen (rules section 2).
+- Sign-in copy naming Google and Apple, and the direct Google and Apple buttons (`public/cumulus-bar.js`).
+- Live `GET https://id.cumuluscloud.app/api/auth/providers` check (unapproved).
+- Web deletion URL host (`scalvs.app` placeholder), tool-policy `allow`/`ask` effects (stored, not enforced; design decision), HRVST consent gate (decision, store rules section 5).
+
+Checks: `npm test` 382/382. No code changed, so `npm run check` and `npm run build` were not re-run this round.
+
+### Overnight build round 82 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline, all run on this branch: `npm test` 382/382, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Brief top priority (Cognito) still holds: `tests/no-cognito.test.js` is the only guard, and no sign-in path, setting or SDK remains outside tests.
+
+Checked the tool-policy `allow`/`ask` open item again. It is a deliberate, documented state, not a bug: `src/tool-policy.js` says `allow` and `ask` change nothing until their default effects are decided, and only `deny` is enforced (`api/connectors.js`, both the agent tool list and the in-flight write re-check). Changing it means choosing what `ask` should do (refuse, or wait for approval), which is William's decision, so it is not built here.
+
+Still open, same list as round 81, none buildable without a UI change or a decision: the in-app Delete account control and Settings/Account screen, the Google and Apple sign-in copy and buttons (`public/cumulus-bar.js`; the buttons also need the Cumulus ID `provider` hint), the live providers check, the `scalvs.app` deletion-page host (the repo uses `scalvs.app` as its canonical host everywhere, still pending William's confirmation), and the HRVST consent gate.
+
+No code changed in this round, so there is no new test. The only change is this log entry, committed together with the round 81 entry that was left uncommitted.
