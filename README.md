@@ -38,6 +38,16 @@ operator's responsibility; configuring an endpoint does not download weights.
 
 Provider failures and empty model responses fail the run with a retryable error; they are not replaced with a simulated successful result. A streamed answer counts only when the stream ends with an explicit completion event; provider stream errors, early disconnects and text-less streams fail the step. Approval applies only to the currently pending draft and cannot advance a team twice. **Stop** aborts the in-flight request, marks the run stopped and releases queued steps' credit reservations (the started step keeps its charge); a stopped run cannot be approved or completed afterwards. Runs left `running` by a page reload are stopped on the next load. The browser UI and its approvals are prototype controls, not a server-enforced authorization boundary for external tools.
 
+## Google free AI models (Gemini API free tier)
+
+Set `GEMINI_API_KEY` (a Google AI Studio key from the theinfinitumcorp@gmail.com project; `GOOGLE_API_KEY` also works) as a Worker secret and Google becomes the **first** provider for every SCALVS and METATRON mode: chat, agents, tool calls, search answers and forecasts. OmniRoute/OpenClaw, Claude, Workers AI and open weights stay as the fallback chain.
+
+- Model choice is auto/best, never hard-coded: the model list is fetched and cached about 6 hours, then ranked (best: newest Pro, Flash, Gemma; fast: newest Flash-Lite, Flash, Gemma; stable before preview). Pin with `GEMINI_SMART_MODEL` / `GEMINI_FAST_MODEL`.
+- 429, 403, 404, 5xx and timeouts cool that model down (Retry-After honoured) and try the next one, then fall through to the other providers. Free-tier quota is per Google project and shared by every product.
+- The Gemini API does not serve Russia. We do not proxy or route around that: a "User location is not supported" error cools Google for 1 hour and requests fail over to the other providers.
+- Clients never hold the key; they call this server.
+- Privacy: on the free tier Google may use prompts to improve its products. Never send end-to-end-encrypted content or keys to any model.
+
 ## Skills (`/` in the composer)
 
 Start a Command Center task with `/<skill>` to run the chosen agent or team with that skill's instructions, as OpenBot bots take `/skills`: `/summarize`, `/brief`, `/email`, `/reply`, `/plan`, `/research`, `/swot`, `/review`, `/translate`, `/post`. `/skills` (or `/help`) lists them. The browser sends only the skill id; `api/run.js` looks the instructions up in `src/skills.js`, so a request cannot pass arbitrary text off as a skill. Regenerate keeps the skill.

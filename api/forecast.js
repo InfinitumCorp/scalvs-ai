@@ -15,6 +15,7 @@
 import { advanceJob, createJob, conjureClient, LIMITS } from './_conjure.js';
 import { advanceLocal, chatLocal } from './_conjure-local.js';
 import { hasWorkersAi, workersAiComplete, workersAiModel } from './_workers-ai.js';
+import { googleFirstComplete, hasGoogleAi } from './_google-ai.js';
 import {
   apiConfig, apiClient, createApiJob, normalizeApiJob, advanceApiJob, stopApiJob, chatApiJob,
 } from './_conjure-api.js';
@@ -76,7 +77,7 @@ function normalizeLocalJob(raw) {
 
 async function localPost(body, env) {
   const model = workersAiModel();
-  const complete = workersAiComplete(env, model);
+  const complete = googleFirstComplete(hasWorkersAi(env) ? workersAiComplete(env, model) : null);
   switch (body?.action) {
     case 'create': {
       const { job, error } = createJob(body);
@@ -150,7 +151,7 @@ async function apiPost(body, cfg) {
 export async function POST(request, env) {
   const { baseUrl, token } = config();
   const productApi = apiConfig();
-  if (!baseUrl && !hasWorkersAi(env)) return json({ mode: 'demo', error: 'No forecasting engine is configured' }, 503);
+  if (!baseUrl && !hasWorkersAi(env) && !hasGoogleAi()) return json({ mode: 'demo', error: 'No forecasting engine is configured' }, 503);
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
@@ -199,5 +200,5 @@ export async function POST(request, env) {
 }
 
 export function GET(_request, env) {
-  return json({ ok: true, live: Boolean(config().baseUrl) || hasWorkersAi(env) });
+  return json({ ok: true, live: Boolean(config().baseUrl) || hasGoogleAi() || hasWorkersAi(env) });
 }
