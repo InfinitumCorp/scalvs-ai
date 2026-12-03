@@ -882,3 +882,15 @@ Checks: `npm test` 353/353, `npm run check` OK (65 files), `npm run build` OK (`
 Judgment call: the summary's `tools` total still counts denied writes; `tools` is at least `readsOn + writesOn + writesOff + writesDenied` (read tools that are switched off are not in that sum). No UI change made.
 
 Still open, unchanged: `allow`/`ask` rules change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 54: in-app Delete account (UI), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision).
+
+### Overnight build round 56 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The account summary counts the person's saved tool-policy rules: `GET /api/account/summary` returns `summary.policy` (a number, as the other counts). Counts only; the export already included the rules (round 52), so the summary and export now agree | `api/account.js` | `tests/account.test.js` (assertions added to the existing summary tests: 0 for a new account, 2 for a seeded account with two rules) |
+
+Checks: `npm test` 353/353, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+No UI change made. Still open, unchanged from round 55: `allow`/`ask` rules change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 54: in-app Delete account (UI, needs a screen and wording from William), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision). Still not started: per-person browser computer with human takeover, shell workspace, Slack/Teams channels.
+
+Known gap, not changed here (needs a design review, as in rounds 4 and 53): after `POST /api/account/delete`, a signed-in device that still holds its local copy can upload it again on its next save, because the sync client has no tombstone or sign-out wipe. Clearing the local copy on deletion is the fix and needs a client change.

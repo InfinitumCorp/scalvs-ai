@@ -44,6 +44,7 @@ test('a new account reports nothing held', async () => {
   assert.equal(summary.sync, null);
   assert.equal(summary.automations.total, 0);
   assert.equal(summary.connectors.apps, 0);
+  assert.equal(summary.policy, 0);
   assert.equal(summary.audit, 0);
 });
 
@@ -67,6 +68,7 @@ test('counts what is held and leaks no names, tasks, memories or tokens', async 
   await saveRecord(env, 'cid:cid_a', {
     connections: { c1: { id: 'c1', name: 'Mail', tools: [{ name: 'send_mail' }, { name: 'list_mail' }], tokens: { access_token: 'tok-secret' } } },
     audit: [{ at: 1, connector: 'Mail', tool: 'list_mail', ok: true }],
+    policy: [{ effect: 'deny', app: 'c1', tool: 'send_*', mode: 'write' }, { effect: 'allow', app: 'c1', mode: 'read' }],
   });
 
   const handle = createAccountHandler({ verify });
@@ -81,6 +83,7 @@ test('counts what is held and leaks no names, tasks, memories or tokens', async 
   assert.equal(summary.connectors.apps, 1);
   assert.equal(summary.connectors.tools, 2);
   assert.equal(summary.audit, 1);
+  assert.equal(summary.policy, 2);
   for (const secret of ['Atlas Secret Name', 'Private memory text', 'Summarise my private inbox', 'secret output', 'tok-secret', 'Morning digest', 'send_mail']) {
     assert.equal(text.includes(secret), false, `summary must not include ${secret}`);
   }

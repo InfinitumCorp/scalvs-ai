@@ -1,13 +1,14 @@
 // What SCALVS holds for a signed-in Cumulus ID account.
 //
 //   GET /api/account/summary   (Authorization: Bearer <Cumulus ID access token>)
-//     -> { summary: { syncedAt, sync, automations, connectors, audit } }
+//     -> { summary: { syncedAt, sync, automations, connectors, policy, audit } }
 //   GET /api/account/export    (same token)
 //     -> { export: { exportedAt, sync, automations, connectors, policy, audit } }
 //
 // Summary: `sync` is the count of each synced collection (agents, teams, vault, runs, forecasts), or null
 // when the account has no synced copy yet. `automations` is the automations summary and `connectors` the
-// connections summary (both counts only). `audit` is the number of connector audit entries kept.
+// connections summary (both counts only). `policy` is the number of saved tool-policy rules and `audit`
+// the number of connector audit entries kept.
 // No names, tasks, memories, tokens or outputs are returned. It changes nothing.
 //
 // Export: the person's own content, for them to take away (store rules: data access). `sync` holds the
@@ -90,6 +91,7 @@ export function createAccountHandler({ env: baseEnv = typeof process !== 'undefi
         sync: syncCounts(doc),
         automations: summarizeAutomations(automations),
         connectors: summarizeConnectors(connectorRecord),
+        policy: exportPolicy(connectorRecord).length,
         audit: Array.isArray(connectorRecord.audit) ? connectorRecord.audit.length : 0,
       },
     });
