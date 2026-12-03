@@ -1850,3 +1850,34 @@ delete removes SCALVS data only; rules section 2 needs an endpoint in infinitum-
 the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion host, tool-policy `allow`/`ask`
 effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and Android `allowBackup` (decision still open).
 Not run here: `plutil -lint` on the plist and `PrivacyInfo.xcprivacy` (needs a Mac shell; run before the next TestFlight build).
+
+### Overnight build round 28 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 413/413, `npm run check` OK (66 files). Brief top priority (Cognito, rules section 0) still removed.
+
+Gap closed (test-only, no app change): the iOS Amplitude config (`mobile/ios/App/App/AmplitudeBoot.swift`) had no test,
+while the Android one (`Analytics.java`) was only partly pinned. The new guard reads both native files and checks, on code
+only (comments stripped):
+- iOS and Android autocapture are the same set: sessions, app lifecycles, screen views.
+- No element, form, replay, frustration or deep-link autocapture on either platform.
+- IP, city, DMA, region, location, ad ID and app-set ID are off; remote config and diagnostics are off; US zone.
+- Both native files use the same public Amplitude key (the value is not printed by the test).
+
+| Change | Where | Tests |
+|---|---|---|
+| Native Amplitude scope drift guard | `tests/native-amplitude-scope.test.js` (new, 5 tests) | itself |
+
+For William (brief hard rule 5, "no autocapture"): both native apps also autocapture app lifecycles
+("Application Opened/Backgrounded"). Round 1 recorded this as the standing rule (sessions, lifecycles, screen views), and
+the web build sends page views and sessions only. Kept as is. If you want native to match the web exactly, drop
+`.appLifecycles` / `APP_LIFECYCLES` in both files; the new test pins the current set, so it must change with them.
+
+Not run here: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` and `Info.plist` (the shell refused it for
+approval again; run it on a Mac before the next TestFlight build).
+
+Still open, unchanged (decisions, credentials, approvals or another repo): the Cumulus ID account-deletion hand-off (in-app
+delete removes SCALVS data only; rules section 2 needs an endpoint in infinitum-nexus), the Google and Apple `provider` hint,
+the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion host, tool-policy `allow`/`ask`
+effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and Android `allowBackup` (decision still open).
+
+Checks: `npm test` 418/418, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
