@@ -1940,3 +1940,33 @@ Checked, nothing to change: the required-reason API declaration (UserDefaults CA
 Checks: `npm test` 424/424, `npm run check` OK (66 files). `npm run build` not re-run (no app source changed).
 
 Still open, unchanged (decisions, credentials, approvals or another repo): the privacy page content and link target (`privacy.html` still says no analytics), the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement (no policy UI exists yet, API only), the iOS external-checkout wiring, ATT, the HRVST consent gate, and whether to keep `allowBackup`.
+
+### Overnight build round 33 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 424/424, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). Working tree clean before this round.
+
+Brief top priority (Cognito, rules section 0): still removed. Checked again this round with a plain `grep` over every file, dotfiles included (the search tool skips hidden files, so it was not enough on its own). Hits are only in `tests/` (the guard `tests/no-cognito.test.js`, which scans dotfiles too, and the tests that name Cognito to check it is refused) and in this log. `package.json`, `mobile/package.json`, `.env.example` and the iOS `Package.swift` carry no Cognito or Amplify entry.
+
+Checked, nothing to change: the Amplitude scope (web `public/amplitude-boot.js`, Android `Analytics.java`, iOS `AmplitudeBoot.swift`) matches the brief (page views and sessions only). `PrivacyInfo.xcprivacy` declares what the app's code collects, and its UserDefaults reason (CA92.1) matches the code.
+
+Why nothing was built: every open store item still needs William (a decision, a credential, another repo, or a UI change). None of them can be closed with a targeted edit that keeps the layout and branding.
+
+Most urgent for William (store review risk, not changed here): the in-app "Privacy policy" link (`src/views/earnings.js`, `#privacy-policy-link`) opens `privacy.html`. That page is the Chrome extension's policy and says "No analytics". The web app loads Amplitude on every page (`index.html`), and Mixpanel when the production build has a token. So the linked policy does not match what the app does. The fix is to publish `docs/privacy-policy-app-DRAFT.md` after William fills its `[brackets]`, then point the link at it. `tests/privacy-no-analytics.test.js` pins `privacy.html` to "no analytics", so it changes with the link. Not changed here because the policy text and its URL are William's call.
+
+Still open, unchanged (decisions, credentials, approvals or another repo): the privacy policy content and link target (above), the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement (API only; no policy UI), the iOS external-checkout wiring (`src/store-payments.js`), ATT, the HRVST consent gate, and whether to keep `android:allowBackup`. Not run here: `plutil -lint` on the iOS plist and privacy manifest (needs a Mac shell). (The off-switch item above is closed for the web Amplitude boot in round 34.)
+
+### Overnight build round 34 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 424/424, `npm run check` OK (66 files). Round 33's log entry was still uncommitted at the start of this round; it is committed with this one.
+
+Gap closed: the web Amplitude boot had no off switch, while the Mixpanel boot already honours Global Privacy Control and `window.__INFINITUM_MIXPANEL_OFF__` (`scripts/mixpanel-vendor/init.mjs`). `public/amplitude-boot.js` now skips `initInfinitumAmplitude` when `navigator.globalPrivacyControl === true` or `window.__INFINITUM_AMPLITUDE_OFF__` is true. Nothing else changed: the vendored SDK, the key, the event scope (page views and sessions) and the native apps are untouched. No layout or copy change, and no UI toggle was added.
+
+| Change | Where | Tests |
+|---|---|---|
+| Web Amplitude honours GPC and an explicit off flag, same as Mixpanel | `public/amplitude-boot.js` | `tests/amplitude-boot-optout.test.js` (new, 6 tests) |
+
+For William: this is a behaviour change for visitors whose browser sends GPC (they no longer send Amplitude sessions or page views). It follows the brief's "no collection without an off switch" and matches Mixpanel. There is still no in-app toggle; if you want one, that is a UI decision. `privacy.html` and the draft policy still need the wording fix listed above.
+
+Checks: `npm test` 430/430, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Still open, unchanged: the privacy policy content and link target, the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement, the iOS external-checkout wiring, ATT (`tests/ios-privacy-manifest.test.js` still pins "no ATT call", so this is William's call), the HRVST consent gate, and whether to keep `android:allowBackup`. Not run here: `plutil -lint` (needs a Mac shell).
