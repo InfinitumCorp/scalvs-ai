@@ -3,6 +3,7 @@
 //   GET    /api/connectors                          catalog, your connections, custom connectors
 //   GET    /api/connectors/writes[?connector=<name>] {count, writes}     the write tools agents may call now: [{connector, tool}]
 //   POST   /api/connectors/writes-off[?connector=<name>] {ok, switched}    switch off every write tool on every connected app, or one app's (read tools stay)
+//   GET    /api/connectors/policy {policy, enforced}   the tool policy rules; POST {rules} saves them (validated; only deny is enforced)
 //   POST   /api/connectors/custom                   {name, url}            add a custom MCP connector
 //   DELETE /api/connectors/custom/:id                                     remove it (and its tokens)
 //   GET    /api/connectors/audit[?connector=&writes=1&failed=1&via=&run=&since=&limit=]  agents' tool-call audit trail (filterable) / DELETE clears it (?connector= clears one connector)
@@ -17,6 +18,7 @@
 //
 // Tokens never reach the browser. See api/_vault.js for storage and api/_oauth.js for sign-in.
 import { CATALOG, findConnector, isReadOnlyTool } from '../src/connectors.js';
+import { evaluateToolPolicy, validateToolPolicy } from '../src/tool-policy.js';
 import { cfg, checkUrl, loadRecord, putPending, randomId, readSession, saveRecord, sessionCookie, takePending } from './_vault.js';
 import { AuthRequired, callTool, listTools } from './_mcp.js';
 import { ownerOf } from './_owner.js';
@@ -299,6 +301,27 @@ export async function handle(request, env) {
       }
     }
 
+    // GET /api/connectors/policy: the person's per-tool rules (src/tool-policy.js). POST { rules } replaces
+    // them after validation; a bad list gets 400 with the problems and saves nothing. Only `deny` is enforced
+    // so far: an agent's write call that matches a deny rule is refused (see agentTools). allow and ask are
+    // stored but change nothing until their default effects are decided.
+    if (parts[0] === 'policy' && parts.length === 1) {
+      if (request.method === 'GET') return withCookie(json({ policy: policyOf(record), enforced: ['deny'] }));
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      if (Array.isArray(body.rules) && body.rules.length > MAX_POLICY_RULES) return withCookie(json({ error: `Up to ${MAX_POLICY_RULES} policy rules.` }, 400));
+      const problems = validateToolPolicy(body.rules);
+      if (problems.length) return withCookie(json({ error: 'Invalid tool policy', problems }, 400));
+      // Keep only the known keys, so extra fields are not stored.
+      record.policy = body.rules.map(({ effect, app, tool, mode }) => ({
+        effect,
+        ...(app !== undefined ? { app } : {}),
+        ...(tool !== undefined ? { tool } : {}),
+        ...(mode !== undefined ? { mode } : {}),
+      }));
+      await saveRecord(env, owner, record);
+      return withCookie(json({ ok: true, policy: record.policy, enforced: ['deny'] }));
+    }
+
     // GET /api/connectors/writes: the write tools that agents may call right now, so the person can see
     // what the writes-off switch would turn off before using it. ?connector=<name> (case-insensitive) keeps one app's.
     if (parts[0] === 'writes' && parts.length === 1) {
@@ -386,6 +409,10 @@ const connectorLabel = (record, conn) => {
   const custom = (record?.custom || []).find((c) => c.id === conn.id);
   return custom?.name || conn.name || conn.id;
 };
+
+// The person's tool policy rules (an array; empty until they save some). Records from before the policy existed have none.
+const MAX_POLICY_RULES = 100;
+const policyOf = (record) => (Array.isArray(record?.policy) ? record.policy : []);
 
 // The write tools currently switched on, across every connection: [{ connector, tool }], by connector
 // name then tool name. Read tools are not listed (they are never switched off by writes-off).
@@ -502,8 +529,11 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
             // or before a pause-all switched off the automation that is running. Check them as they are now,
             // so the switch takes effect on calls still to come.
             if (!isReadOnlyTool(t)) {
-              const current = (await loadRecord(env, owner)).connections[conn.id];
+              const fresh = await loadRecord(env, owner);
+              const current = fresh.connections[conn.id];
               if (!current || !allowed(current, t)) return 'Error: this tool was switched off or disconnected while the run was working, so nothing was changed.';
+              // A deny rule in the person's tool policy refuses the write; allow and ask do not change this check.
+              if (evaluateToolPolicy(policyOf(fresh), { app: conn.id, tool: t.name, mode: 'write' }) === 'deny') return 'Error: a deny rule in the tool policy blocks this tool, so nothing was changed.';
               if (!(await automationStillOn(request))) return 'Error: this automation was switched off or deleted while the run was working, so nothing was changed.';
             }
             const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args));

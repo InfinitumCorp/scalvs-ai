@@ -572,3 +572,39 @@ test('a renamed connected custom connector keeps its write tools under the new n
   assert.deepEqual(await (await call('/api/connectors/writes-off?connector=after%20rename', { method: 'POST', body: {} })).json(), { ok: true, switched: 1, writes: [{ connector: 'After Rename', tool: 'create_note' }] });
   assert.equal((await (await call('/api/connectors/writes?connector=after%20rename')).json()).count, 0);
 });
+
+test('tool policy: POST /api/connectors/policy stores validated rules; a deny rule refuses an agent write, reads still work', async () => {
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Policy App', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  assert.deepEqual(await (await call('/api/connectors/policy')).json(), { policy: [], enforced: ['deny'] });
+  assert.equal((await call('/api/connectors/policy', { method: 'DELETE' })).status, 405);
+  assert.equal((await call('/api/connectors/policy', { method: 'POST', body: { rules: 'nope' } })).status, 400);
+  const bad = await call('/api/connectors/policy', { method: 'POST', body: { rules: [{ effect: 'maybe' }] } });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).problems[0], /expected allow, ask or deny/);
+  const tooMany = Array.from({ length: 101 }, () => ({ effect: 'allow' }));
+  assert.equal((await call('/api/connectors/policy', { method: 'POST', body: { rules: tooMany } })).status, 400);
+  // Unknown keys are dropped; the saved list is what GET returns.
+  const ok = await call('/api/connectors/policy', { method: 'POST', body: { rules: [{ effect: 'deny', app: id, tool: 'create_*', mode: 'write', extra: 1 }] } });
+  assert.equal(ok.status, 200);
+  const saved = [{ effect: 'deny', app: id, tool: 'create_*', mode: 'write' }];
+  assert.deepEqual((await ok.json()).policy, saved);
+  assert.deepEqual((await (await call('/api/connectors/policy')).json()).policy, saved);
+  // The deny rule refuses the agent's write before it reaches the server; the read in the same run works.
+  const started = await agentTools(req('/api/run'), {});
+  const write = started.tools.find((t) => t.label === 'Policy App · create_note');
+  const before = calls.length;
+  assert.match(await write.run({ text: 'blocked' }), /deny rule/);
+  assert.equal(calls.length, before, 'the denied write never reached the server');
+  assert.match(await started.tools.find((t) => t.label === 'Policy App · search_notes').run({ q: 'still on' }), /found: still on/);
+  await started.save();
+  // Clearing the rules lifts the block.
+  await call('/api/connectors/policy', { method: 'POST', body: { rules: [] } });
+  const again = await agentTools(req('/api/run'), {});
+  const beforeAllowed = calls.length;
+  await again.tools.find((t) => t.label === 'Policy App · create_note').run({ text: 'allowed now' });
+  assert.equal(calls.length, beforeAllowed + 1, 'with no deny rule the write goes through');
+  await again.save();
+});

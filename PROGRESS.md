@@ -809,3 +809,22 @@ OpenBot parity, first step of the CEL-style policy language (still listed as not
 Not done, and needs a decision before wiring: the default effect for writes (ask, as above, or deny for unattended automations), where the policy is stored and edited (a Connect-screen control is a UI change for William to approve), and whether the runner checks it before each write call. Still open, unchanged: in-app Delete account (UI), server-side account wipe, app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring (round 47), the `MODIFY_AUDIO_SETTINGS` permission check (needs a device), `plutil -lint` on the privacy manifest (needs a Mac run), and the HRVST consent gate (William's decision). Still not started: per-person browser computer with human takeover, shell workspace, Slack/Teams channels.
 
 Checks: `npm test` 344/344, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+### Overnight build round 51 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Wires the round 50 evaluator in, narrowly. The person's tool policy is stored on their connector record and validated on save; only `deny` is enforced. Defaults are unchanged.
+
+| Change | Where | Tests |
+|---|---|---|
+| `GET /api/connectors/policy` returns `{ policy, enforced: ['deny'] }`. `POST /api/connectors/policy { rules }` validates with `validateToolPolicy` (400 with `problems`, nothing saved), caps at 100 rules, keeps only the known keys (`effect`, `app`, `tool`, `mode`), and returns the saved list. Other methods get 405; owner only, cross-site refused as on the other writes. In an agent run, a write call that matches a `deny` rule (app = connector id, mode = write) is refused before it reaches the server ("nothing was changed") and audited as a failed call. Reads are unaffected | `api/connectors.js` (`policyOf`, route, the write re-check in `agentTools`), `src/tool-policy.js` (unchanged) | `tests/connectors.test.js` (new test: validation, 100-rule cap, key filtering, a deny refusing the write while the read works, clearing the rules lifting the block) |
+
+Checks: `npm test` 345/345, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+What this does not do yet (each is a decision, see round 50):
+- `allow` and `ask` rules are stored but change nothing. Writes still follow the per-tool switches and the existing approval flow.
+- A denied write still shows as "on" in `GET /api/connectors/writes` and the summary, because those count the switches, not the policy. The UI and the list should agree once the policy is shown to the person; deciding that is a UI change for William.
+- The policy is not in the account export (`GET /api/account/export`) yet. The rules are the person's own data, so it should be added with a test that the export shape still matches.
+- Only the agent path checks the policy. The person's own "call" button on the Connect screen does not.
+- No UI change made. A policy editor on the Connect screen would be a UI change for William to approve.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover, shell workspace, Slack/Teams channels.
