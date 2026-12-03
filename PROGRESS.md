@@ -378,3 +378,5 @@ Still open (unchanged, decisions or other repos):
 - AdMob production units, Google Play upload key: William to supply. Builds keep Google TEST IDs.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+Clean checkout (tenth round, `git archive` of 9460721 into an empty folder): `npm ci` OK, `npm run check` OK (70 files), `npm test` 344 pass, 0 fail, 1 skipped (`tests/hrvst.test.js` skips when the sibling HRVST worktree is not on the machine, by design), `npm run build` OK.
