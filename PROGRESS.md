@@ -1027,3 +1027,22 @@ the Apple audio data type, the iOS external-checkout wiring, the web deletion UR
 (William's decision).
 
 Checks: `npm test` 366/366 before this note. No code changed, so no other check was needed.
+
+### Overnight build round 60 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Closes the "Apple audio data type" open item (store rules section 3). Checked first: the app's own code never records
+or uploads audio. Voice input is the WebView's speech recognition (`src/grok.js`), and the app reads only the
+recognised text (`r[0].transcript`), which goes into the composer as ordinary task text, already declared as
+Other User Content. So `PrivacyInfo.xcprivacy` correctly declares no Audio Data, and the Android data-safety doc
+already says the same (with the device check still to do: whether the platform speech service sends audio off
+the device is a platform detail, not something the app controls).
+
+| Change | Where | Tests |
+|---|---|---|
+| Regression guard: the privacy manifest must not declare an audio data type, the voice path must read the transcript, and no source file in the app, `mobile/www`, `src` or `api` may call audio capture (`getUserMedia`, `MediaRecorder`, `AVAudioRecorder`, `AVAudioEngine`, `installTap`, `AudioRecord`). If audio capture is ever added, the manifest and the data-safety doc must change with it. Verified to fail on a planted `getUserMedia` line (file then removed) | `tests/ios-privacy-manifest.test.js` | itself (1 new test) |
+
+Checks: `npm test` 367/367, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Still blocked, not attempted again: the live providers check. The plain `curl` GET of `https://id.cumuluscloud.app/api/auth/providers` was refused by the shell's approval step again this round, so the response shape is still unverified and `src/sign-in-providers.js` keeps its three-shape guess. Needs an approved GET.
+
+Still open, unchanged (UI or William's decision): the in-app Delete account control and the in-app privacy policy link (both UI), the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT decision (no ATT call exists; `NSUserTrackingUsageDescription` is unused), the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` is the canonical host, still a placeholder), and the HRVST consent gate.

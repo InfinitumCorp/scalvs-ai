@@ -90,6 +90,29 @@ test('photos attached in the composer are declared, and the code still sends the
   assert.match(entry, /NSPrivacyCollectedDataTypePurposeAppFunctionality/);
 });
 
+test('no audio is recorded or uploaded by the app, so no Audio Data type is declared', () => {
+  // Voice input is the WebView's speech recognition (src/grok.js): the app reads only the text transcript.
+  // If audio capture is ever added, declare NSPrivacyCollectedDataTypeAudioData here and in docs/play-data-safety.md.
+  assert.doesNotMatch(manifest, /NSPrivacyCollectedDataTypeAudio/);
+  const grok = readFileSync(join(root, 'src/grok.js'), 'utf8');
+  assert.match(grok, /r\[0\]\.transcript/, 'voice input reads the recognised text');
+  const sources = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (name === 'node_modules' || name === 'Pods') continue;
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(swift|m|js|mjs|ts|jsx|tsx|java)$/.test(name)) sources.push(readFileSync(p, 'utf8'));
+    }
+  };
+  walk(appDir);
+  walk(join(root, 'mobile/www'));
+  walk(join(root, 'src'));
+  walk(join(root, 'api'));
+  const capture = /getUserMedia|MediaRecorder|AVAudioRecorder|AVAudioEngine|installTap|AudioRecord\b/;
+  for (const src of sources) assert.doesNotMatch(src, capture);
+});
+
 test('UserDefaults is declared with reason CA92.1', () => {
   assert.match(
     manifest,
