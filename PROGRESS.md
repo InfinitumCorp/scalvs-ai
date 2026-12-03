@@ -281,3 +281,16 @@ Still open (not changed here):
 - Store rule 1, direct Google and Apple buttons: needs the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`. That repo is checked out on another branch (`feat/fabric-teams-clips`) and is shared with other sessions, so it was not edited from this round. Logged for William in `_WILLIAM-6H-QUEUE.md`.
 - Store rule 5, HRVST consent gate: decision pending from William. HRVST collection is unchanged. Store builds (the Android and iOS phone apps) need a consent gate before review.
 - Redeploying id.cumuluscloud.app (Apple credentials, removing the Cognito build) needs William's OK.
+
+### 3 December 2026, 12-hour session (round after 069a232, Claude Code, Haiku 5.5)
+
+Sibling branch check: `origin/feat/scalvs-build-2026-12-03` (another session, commits from 02:41 to 02:44 +0200 on 3 Dec) holds about 20 store-rule commits this branch does not have: `src/sign-in-providers.js` (provider gate for Google and Apple, store rule 1), `src/tool-policy.js` and `src/store-payments.js` (store rules 2 and 4), the server side of account deletion, `account-delete.html`, `docs/play-data-safety.md`, the iOS `PrivacyInfo.xcprivacy` change and the Apple Team ID. A trial merge into this branch gave 17 conflicting hunks in 15 files, most in `api/automations.js`, `worker.js` and `api/connectors.js`, where both sides built the same features in parallel. Resolving them means choosing between two implementations, so the merge was aborted (`git merge --abort`, tree clean) and nothing from that branch was brought in this round. Decision needed: which branch becomes the store-launch line. Logged in `_WILLIAM-6H-QUEUE.md`.
+
+Checks on HEAD (this round, no product code changed):
+- `npm test`: 345/345 pass.
+- `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready.
+- Cognito: only `tests/no-cognito.test.js` and the rejection case in `tests/scalvs-agent.test.js` (store rule 0 unchanged).
+- Android: `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL (`EXIT=0`).
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 22377 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`.
+
+Still open, unchanged from earlier rounds: store rule 1 provider hint (other repo `infinitum-nexus`), Cumulus ID server redeploy (needs William's OK), HRVST consent gate (store rule 5, William's decision), AdMob production units.
