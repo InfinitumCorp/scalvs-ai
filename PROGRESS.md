@@ -794,3 +794,18 @@ Store rules section 2, the data-access side of the account-deletion groundwork. 
 Checks: `npm test` 335/335, `npm run check` OK (64 files), `npm run build` OK (`dist/ ready`).
 
 Not done, as before: the in-app Delete account control (UI, William's approval), the server-side wipe (destructive; the round 4 device re-upload gap still needs a design review), the app privacy policy wording, the Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the wiring of the iOS external-checkout gate (round 47), and the HRVST consent gate. No UI change made. The export is not linked from any screen yet; a "Download my data" control would be a UI change for William to approve.
+
+### Overnight build round 50 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+OpenBot parity, first step of the CEL-style policy language (still listed as not started in rounds 1 to 49). Added the pure per-tool policy rule evaluator only. Nothing calls it yet, so tool calls behave exactly as before.
+
+- A rule is `{ effect, app?, tool?, mode? }`: effect `allow`, `ask` or `deny`; `tool` is an exact name or a prefix ending in `*`; `mode` is `read` or `write`. The first matching rule wins. With no match, writes ask for approval (the existing `awaiting_approval` flow in `src/runner.js`) and reads are allowed. A call with no mode counts as a write, and an unknown effect denies, so bad rules fail closed.
+- `validateToolPolicy` returns a list of problems for a rule list before it is stored.
+
+| Change | Where | Tests |
+|---|---|---|
+| `evaluateToolPolicy`, `validateToolPolicy` (new, pure) | `src/tool-policy.js` | `tests/tool-policy.test.js` (new, 9 tests: defaults, fail-closed mode, first-match order, `*` prefix, mode narrowing, unknown effect, skipped non-object rules, validation messages, non-array policy) |
+
+Not done, and needs a decision before wiring: the default effect for writes (ask, as above, or deny for unattended automations), where the policy is stored and edited (a Connect-screen control is a UI change for William to approve), and whether the runner checks it before each write call. Still open, unchanged: in-app Delete account (UI), server-side account wipe, app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring (round 47), the `MODIFY_AUDIO_SETTINGS` permission check (needs a device), `plutil -lint` on the privacy manifest (needs a Mac run), and the HRVST consent gate (William's decision). Still not started: per-person browser computer with human takeover, shell workspace, Slack/Teams channels.
+
+Checks: `npm test` 344/344, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
