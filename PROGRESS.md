@@ -2,6 +2,17 @@
 
 Times are Europe/Moscow.
 
+## 3 December 2026, fourth round (branch `feat/scalvs-12h-claude-build`)
+
+Round 9 (verification and guard):
+- Store rule 0 (Cognito): re-audited every shipped file type (web, mobile www, Android, iOS, docs, env examples). The only remaining mention is the test that proves a Cognito-issued token is rejected. New guard `tests/no-cognito.test.js` fails if any shipped file names Cognito.
+- HRVST: `public/hrvst-usage.js` matches HRVST's `src/collector/hrvst-usage.js` byte for byte apart from the header line. Collection stays idle until `HRVST_USAGE_URL` is set. No change. Store review gate still applies (see round 7).
+- AdMob: unchanged; existing app and ad unit ids only, debug builds keep Google TEST ids.
+- Android gate on this round: `cap sync android`; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL; debug APK installed on TECNO KM4 (14840705AJ005129), launched, still running after 12 s (pid present), `FATAL EXCEPTION` count 0.
+- Open items that need William, not code: Cumulus ID `provider` hint for direct Google/Apple buttons and the ID server redeploy (Cognito still on the live server build, Apple credentials missing); Apple signing and provisioning; Play upload key; AdMob production units; the HRVST consent gate decision (STORE-LAUNCH-RULES section 5).
+
+Check: `npm test` 343/343 before the guard test, `npm run check`, `npm run build`, `node --test tests/no-cognito.test.js` 2/2.
+
 ## 3 December 2026, third session (branch `feat/scalvs-12h-claude-build`)
 
 Round 8 (3 Dec 2026, store rule 1): the sign-in prompt names Google and Apple only when the issuer's `GET /api/auth/providers` returns them ("Use your Cumulus ID, Google or Apple account."; nothing hard-coded, none shown if the call fails). `src/account.js` (`socialProviders`, `signInHint`, `issuerOrigin` follows the bar's `data-issuer` mirror), `src/views/earnings.js`, test in `tests/account.test.js`. Direct Google/Apple buttons still wait for the authorize `provider` hint in Cumulus ID. Check: `npm test` 343/343, `npm run check`, `npm run build`; `cap sync android`; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected device, running after 12 s, no `FATAL EXCEPTION`.
