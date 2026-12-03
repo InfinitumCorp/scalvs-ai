@@ -451,3 +451,18 @@ Still open (unchanged; already in `_WILLIAM-6H-QUEUE.md`):
 - Which store-launch branch wins: this branch or `origin/feat/scalvs-build-2026-12-03`.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+### 3 December 2026, 12-hour window (fourteenth round, Claude Code, Haiku 5.5)
+
+Changes this round: none to product code. The brief's open items were re-checked against HEAD 0f713d9:
+- Store rule 0 (Cognito): `git grep -i cognito` finds only `tests/no-cognito.test.js` and the rejected-token case in `tests/scalvs-agent.test.js`.
+- Store rule 1: direct Google and Apple buttons still need the `provider=google|apple` hint in `infinitum-nexus` `packages/cid` (another repo) and the ID server redeploy (needs William's OK). Nothing in this repo can close them.
+- Store rule 5: HRVST consent gate is William's decision. Collector unchanged, still idle until `HRVST_USAGE_URL` is set.
+- AdMob, Apple signing, Play upload key and production ad units: William to supply. Builds keep Google TEST ids.
+
+Checks on this round:
+- `npm test`: 345/345 pass, 0 fail, 0 skipped. `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready. `npm audit --omit=dev`: 0 vulnerabilities.
+- Android gate: `npx cap sync android` (mobile) OK, admob 8.3.0 and app 8.1.2. `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest lintDebug` in `mobile/android`: BUILD SUCCESSFUL, `GRADLE_EXIT=0`.
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 24579 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
