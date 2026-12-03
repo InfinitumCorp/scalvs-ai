@@ -717,3 +717,19 @@ Assumption to check: the shape of `/api/auth/providers` is not documented in thi
 Checks: `npm test` 315/315, `npm run check` OK (63 files), `npm run build` OK.
 
 Still open, as in round 43: in-app Delete account (UI), server-side account wipe, app privacy policy, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), HRVST consent gate (William's decision).
+
+### Overnight build round 45 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+No code change this round. Re-checked the store-rules items left for this repo against `~/10h-qwen-free/STORE-LAUNCH-RULES.md`; each one is still a decision, a credential, a UI change or a destructive step, so none was added:
+
+- **In-app Delete account (section 2).** UI change; needs William's approval.
+- **Server-side account wipe.** Destructive; the round 4 gap (a device holding its local copy re-uploads) still needs a design review first.
+- **App privacy policy (section 3).** The repo has no SCALVS app policy text; wording is William's.
+- **Google and Apple sign-in buttons (section 1).** `src/sign-in-providers.js` (round 44, plus the provider gate in `eaebf18`) is not wired to the sign-in screen, which is a UI change. The shape of `GET <issuer>/api/auth/providers` is still unconfirmed, so the parser keeps the buttons hidden until it is checked against the live response.
+- **HRVST consent gate (section 5).** William's decision; unchanged.
+
+Checks run in this round: `npm test` 315/315, `npm run check` OK (63 files), `npm run build` OK (`dist/ ready`).
+
+Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` (the shell refused it for approval, as in rounds 1 and 4; run it on a Mac before the next TestFlight build). A live read of `id.cumuluscloud.app/api/auth/providers` to confirm its response shape was refused for the same reason and was not retried.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover, shell workspace, CEL-style policy language, Slack/Teams channels.
