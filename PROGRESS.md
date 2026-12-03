@@ -2046,3 +2046,16 @@ Re-checked against the code this round, all already in place: in-app ads consent
 Why no build: the remaining items each need William (a decision, a credential, a live-server change, or another repo). The largest store-review risk is unchanged: `privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions (see round 33). The fix is legal text and a link target, so it is not changed here. `android:allowBackup="true"` (store rule 4) is also still a decision.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 40, rerun on 3 December 2026 (branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures, working tree clean at the start. The brief and store rules were read with the Read tool (the shell refuses `cat` on files outside the repo).
+
+Checked, nothing to change:
+- Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+- Amplitude CSP rule (brief): no Content-Security-Policy is set by the web app or the Worker (only `desktop/offline.html` has one, with `default-src 'none'`), so there is no `connect-src` to extend and nothing to add.
+- Placeholder scan (`TODO`, `FIXME`, `placeholder`): the only open placeholder is the web deletion host (`scalvs.app`, in `account-delete.html`, the privacy page and `docs/play-data-safety.md`), which needs William to confirm. The rest are demo copy and i18n strings.
+
+Why no build: each open store item still needs a decision, a credential, a live-server change, or another repo. The list is unchanged from round 39: the privacy policy text and link target (most urgent), the web deletion host, the Cumulus ID deletion hand-off and `provider` hint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`. `plutil -lint` still needs a Mac shell.
+
+Checks: `npm test` 430/430. `npm run check` and `npm run build` were not re-run this round (no source changed).
