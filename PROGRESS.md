@@ -1631,3 +1631,25 @@ Still open: the header sign-in bar (`public/cumulus-bar.js`, vendored from cumul
 | Provider-named sign-in copy on the signed-out prompt, loaded once from the issuer | `src/views/earnings.js` | covered by the `signInHint` tests |
 
 Checks: `npm test` 398/398, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+### Overnight build round 16 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 398/398 on this branch, working tree clean at start.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard; the only other
+mentions are in tests and this log.
+
+Open item from rounds 13 and 14 closed: the in-app privacy link (`privacy.html`, relative) was flagged because
+`mobile/www` does not carry `privacy.html`. It is not a bug. `mobile/capacitor.config.json` has no `server.url`, but the
+native shell (`mobile/www/index.html`) loads the live site from `https://scalvs.app` (or the Cloud Run mirror), so the
+relative link resolves against the deployed site on iOS and Android. No copy step is needed.
+
+Still open, all needing William's decision, a credential, or a UI change (same list as round 80):
+- Google and Apple sign-in buttons, and the sign-in copy in the shared header bar (`public/cumulus-bar.js`). Needs the
+  Cumulus ID `provider` hint and William's approval for the visible change.
+- Live `GET https://id.cumuluscloud.app/api/auth/providers` check (not yet approved).
+- Web deletion URL host (`scalvs.app` in `account-delete.html`): whether that is the final product host.
+- Tool-policy `allow`/`ask` effects (stored, not enforced), Android `allowBackup` (rules section 4, changes restore
+  behaviour), and the HRVST consent gate (rules section 5).
+
+No code changed, so `npm run check` and `npm run build` were not re-run this round.
