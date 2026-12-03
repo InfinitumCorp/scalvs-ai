@@ -2330,3 +2330,15 @@ Not run: `plutil -lint` on `mobile/ios/App/App/Info.plist` and `PrivacyInfo.xcpr
 Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording and link target, the `scalvs.app` deletion host (the Play Console field, `docs/play-data-safety.md` line 55), the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and the live `GET /api/auth/providers` check.
 
 Why no build: same as round 60. No store item is left that a targeted edit can close without a decision, a credential or another repo.
+
+### Overnight build round 62 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). `git status` was clean at the start.
+
+Brief top priority (Cognito removal, store rules section 0): still complete; no code change needed (see rounds 59 and 60).
+
+`plutil -lint` on `mobile/ios/App/App/Info.plist` and `PrivacyInfo.xcprivacy` was refused as "requires approval" again this round (a `plutil` call combined with `git` in one command was refused; the plist was not parsed by another tool). Still open: run it on a Mac with shell access before the next iOS build.
+
+Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording and link target (`privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions, and Mixpanel when `MIXPANEL_PROJECT_TOKEN` is set; the wording is pinned by `tests/privacy-no-analytics.test.js` and is legal text, so it waits for William), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and the live `GET /api/auth/providers` check.
+
+Why no build: same as rounds 59 to 61. The code-side store items are closed or pinned by tests; the rest need a decision, a credential or another repo.
