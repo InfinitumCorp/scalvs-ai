@@ -1165,6 +1165,30 @@ Top priority (Cognito) re-checked: still removed; `tests/no-cognito.test.js` gua
 tried again through the web-fetch helper and refused ("permission not granted" for WebFetch). It was not retried by
 any other route, so the response shape is still unverified and needs one approved GET.
 
+### Overnight build round 68 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), notes only, no code change
+
+Blocked this round: the shell (Bash) tool refused every command, including a plain `git status`, with "requires
+approval". So no tests were run and nothing was committed from this round; this note is the only edit. Someone
+with shell access should run `npm test` and commit it.
+
+Top priority (Cognito) re-checked by search: no Cognito sign-in path, setting or SDK remains outside tests and
+this file. `tests/no-cognito.test.js` guards it. The remaining hits are test fixtures and the provider-list test.
+
+Store-rules items re-checked by search, no change needed: in-app deletion endpoint and web deletion page exist
+(`api/account.js`, `account-delete.html`, `scripts/build-assets.mjs`); the in-app control is still missing (UI);
+Android targetSdk is 36; iOS `ITSAppUsesNonExemptEncryption` and `NSMicrophoneUsageDescription` are in
+`Info.plist`.
+
+Not picked, because each remaining item is a decision or UI change for William, or is in another repo:
+- iOS external checkout: `src/store-payments.js` has the blocked-platform helper, but its own header says wiring it
+  into `startCheckout`/`openPortal` and the Earnings view waits on William (StoreKit or hiding paid plans on iOS).
+- Sign-in copy naming Google and Apple: William's call (round 65).
+- Google and Apple buttons: blocked on the Cumulus ID `provider` hint (infinitum-nexus, outside this clone).
+- Live providers check: needs one approved GET to `https://id.cumuluscloud.app/api/auth/providers`.
+- Tool-policy `allow`/`ask` effects and the HRVST consent gate: decisions (round 66, store rules section 5).
+
+Checks: none run this round (no code changed; shell unavailable).
+
 | Change | Where | Tests |
 |---|---|---|
 | The providers request has a 5 s timeout (`PROVIDERS_TIMEOUT_MS`, overridable). A hung issuer gives an empty list, like any other failure, instead of holding up the caller. The helper has no caller yet, so nothing user-visible changes | `src/sign-in-providers.js` | `tests/sign-in-providers.test.js` (2 new tests: the request carries a timeout signal; a hung request resolves to `[]` within the bound) |
@@ -1175,3 +1199,25 @@ Still open, unchanged (UI, copy, approval or William's decision): the in-app Del
 policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID
 `provider` hint), the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion
 URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 69 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), notes only, no code change
+
+Shell works again this round. Baseline: `npm test` 369/369, `npm run check` OK (65 files), `npm run build` OK
+(`dist/ready`). The round-68 note above was never committed; it is committed now with this one.
+
+Re-checked against `~/10h-qwen-free/STORE-LAUNCH-RULES.md`, no unblocked item left that is not UI, copy, a William
+decision or another repo:
+- Privacy manifest (`mobile/ios/App/App/PrivacyInfo.xcprivacy`): collected data types, tracking off and UserDefaults
+  CA92.1 are declared; matches the code as recorded in round 64.
+- Account deletion: the SCALVS data delete endpoint exists (`api/account.js`, `POST /api/account/delete`). The in-app
+  Delete account control is still missing (UI). The Cumulus ID account itself is deleted at id.cumuluscloud.app, which
+  is outside this repo.
+- Sign-in copy naming Google and Apple: the rules give the copy ("Use your Cumulus ID, Google or Apple account") but
+  adding visible text to the shared sign-in bar (`public/cumulus-bar.js`) is a UI change under "do not change the UI
+  layout", so it is left for William to confirm (round 65).
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID
+`provider` hint), the live providers check (one approved GET to `https://id.cumuluscloud.app/api/auth/providers`), the
+ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy
+`allow`/`ask` effects, and the HRVST consent gate.
