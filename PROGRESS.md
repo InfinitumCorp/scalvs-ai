@@ -2620,3 +2620,16 @@ Checked in files, consistent, no change needed:
 - Section 4 (Android): `targetSdkVersion` is 36 (`mobile/android/variables.gradle`). The manifest declares only INTERNET, ACCESS_NETWORK_STATE and RECORD_AUDIO. `tests/play-data-safety.test.js` ties the manifest permissions, the target SDK and the doc together. The AD_ID permission comes in only with the AdMob SDK merge, and the doc already says to check the merged manifest once ads are on.
 
 Why no product change: the in-app privacy link still opens `privacy.html` (the extension policy). An app policy needs William's approved wording and public host, so none is drafted or linked here. The other open items (HRVST consent gate, ATT, iOS external checkout, production AdMob IDs, the direct Google and Apple buttons that need the `provider` hint in cumulus-id, and the live `/api/auth/providers` check) each need a decision, a change in another repo, or shell approval. No failing test or broken flow was found.
+
+### Overnight build round 26 (store-launch series, 3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` ready (`dist/`). The build was re-run this round, which the last few rounds did not do. The tree was clean at the start.
+
+Checked in files, consistent, no change needed:
+- Store rules section 0 (Cognito): still removed; `tests/no-cognito.test.js` guards it.
+- Section 1 (sign-in): `src/sign-in-providers.js` `signInHint` names Google or Apple only when the issuer's `/api/auth/providers` list returns them, so the copy never claims a provider that is not offered. It is consistent with "never hard-code a provider as available".
+- Section 2 (account deletion): the in-app control and `account-delete.html` are covered by existing tests.
+- Section 4 (`android:allowBackup`): still `true`, paired with `backup_rules.xml` and `data_extraction_rules.xml`. Turning it off changes restore behaviour, so it stays William's decision.
+- Brief's Amplitude rule: the web app has no user-facing off switch yet (only `navigator.globalPrivacyControl` and `window.__INFINITUM_AMPLITUDE_OFF__`). Adding one is a UI change and a decision recorded in `docs/privacy-policy-app-DRAFT.md`, so it is not built here.
+
+Why no product change: every open item still needs William (the app privacy policy wording and public host, the `scalvs.app` deletion host, the Amplitude off switch, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `allowBackup`), a change in cumulus-id or infinitum-nexus (the `provider` hint), or shell approval (the live `/api/auth/providers` check and `plutil -lint`). OpenBot's remaining features (per-person browser computer, shell workspace, CEL policy language, Slack/Teams channels) are each larger than one overnight increment. Run history, the automation summary and the audit trail already have routes and tests. No failing test, failing check or broken flow was found.
