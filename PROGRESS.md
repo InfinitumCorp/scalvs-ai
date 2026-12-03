@@ -1556,3 +1556,22 @@ Store rules section 2 (in-app Delete account). The server route `POST /api/accou
 Still open for store section 2: the Settings > Account control itself (a confirmation dialog and a button that calls `deleteAccountData`). It needs a new Settings section in the UI, so it was not added here, to keep the existing layout unchanged. The web deletion page (`account-delete.html`, with its `scalvs.app` host still pending William's confirmation) is unchanged.
 
 Checks: `npm test` 389/389 (382 before, plus 7). `npm run check` OK (66 files). `npm run build` OK (`dist/ready`).
+
+### Overnight build round 12 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline this round: `npm test` 389/389. `npm run check` and `npm run build` were not re-run, as no code changed.
+
+Checked against the brief and `STORE-LAUNCH-RULES.md`, all already in place:
+- Cognito (brief top priority, rules section 0): no sign-in path, setting or SDK outside `tests/no-cognito.test.js`.
+- Account deletion endpoint and route: `POST /api/account/delete` is routed in `worker.js` and outside the x402 gate; `src/account-data.js` is its client request. The web page is served at `/account/delete/` by `scripts/build-assets.mjs`.
+- Sign-in providers: `src/sign-in-providers.js` shows only the providers `GET <issuer>/api/auth/providers` returns (tested).
+- Android: `targetSdkVersion` is 36 in `mobile/android/variables.gradle` (rule: 35 or higher). `docs/play-data-safety.md` exists and is tested.
+- iOS: `PrivacyInfo.xcprivacy` declares `NSPrivacyTracking` false and the UserDefaults reason; the purpose strings and encryption flag are covered by `tests/ios-privacy-manifest.test.js`.
+
+Still open, none buildable here without a UI change, a decision from William, or a change in another repo:
+- **In-app Delete account control** (rules section 2, Apple 5.1.1(v) and Play). The client request and endpoint are built. The control needs a new Settings > Account section, and this clone has no such screen, so adding one would change the layout. Not added, per the no-layout-change rule. Needs William's OK on where the section goes.
+- Google and Apple buttons on the sign-in screen (rules section 1): the vendored `public/cumulus-bar.js` says to copy it again from cumulus-id, and the direct buttons wait on the Cumulus ID `provider` hint (infinitum-nexus, another repo).
+- Web deletion host: `scalvs.app` in `docs/play-data-safety.md` and the page is still a placeholder, pending William's confirmation. The Play Console field is not filled in.
+- iOS external-checkout gate (`src/store-payments.js`, section 4), tool-policy `allow`/`ask` effects, and the HRVST consent gate (section 5): William's decisions.
+
+No code changed in this round, so there is no new test.
