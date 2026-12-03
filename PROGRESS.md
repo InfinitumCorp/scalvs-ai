@@ -1728,3 +1728,16 @@ re-copy, infinitum-nexus / cumulus-id), the live `GET /api/auth/providers` check
 host, tool-policy `allow`/`ask`, the iOS external-checkout gate, ATT, and the HRVST consent gate.
 
 No code changed, so `npm run check` and `npm run build` were not re-run this round.
+
+### Overnight build round 21 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 401/401, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). Working tree clean before and after the build.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard.
+
+Checked, all already in place (no change needed):
+- In-app privacy policy link: `#privacy-policy-link` (`privacy.html`) on the Earnings & account page (`src/views/earnings.js`), guarded by `tests/account-delete-panel.test.js`.
+- Android auto-backup: `allowBackup` stays on, the WebView folder is excluded by `backup_rules.xml` and `data_extraction_rules.xml`, guarded by `tests/play-data-safety.test.js`.
+- Sign-in copy names only the providers the issuer returns, per platform (rounds 15 and 19), guarded by `tests/sign-in-providers.test.js`.
+
+Why nothing was built: every remaining item needs a decision, a credential, an approval or a change in another repo. The header bar (`public/cumulus-bar.js`) is vendored from cumulus-id, so its sign-in copy should be re-copied there, not hand-edited here. The Google and Apple buttons need the Cumulus ID `provider` hint (infinitum-nexus). The live providers check needs approval. The `scalvs.app` deletion-page host, tool-policy `allow`/`ask` (needs an approval flow and a decision), the iOS external-checkout gate, ATT and the HRVST consent gate need William.
