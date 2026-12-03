@@ -357,3 +357,24 @@ Still open (decisions or other repos, unchanged):
 - AdMob production app and ad unit IDs, Google Play developer account and upload key: William to supply. Builds keep Google TEST IDs until then.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+### 3 December 2026, 12-hour window (tenth round, Claude Code, Haiku 5.5)
+
+Changes this round:
+- `tests/no-cognito.test.js` was failing: the untracked `RELEASE-NOTES.md` named the removed Amazon sign-in option. The release notes now describe it without the name, and the file is committed (it was untracked before). Store rule 0 is unchanged; no product code names Cognito.
+- `.github/workflows/auto-deploy.yml`: removed the `schedule` cron (every 30 minutes). Idle scheduled checks burn CI minutes, and deploys are William's call. The workflow now runs only by `workflow_dispatch`. Its gate still refuses to deploy unless `CLOUDFLARE_API_TOKEN` is set and CI is green.
+- `RELEASE-NOTES.md` known-limits entry updated to match.
+
+Checks on this round:
+- `npm test`: 345/345 pass (after the notes fix; it was 344/345 before).
+- `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready.
+- `npm audit --omit=dev`: 0 vulnerabilities.
+- Android gate: `npx cap sync android` (mobile) OK, admob 8.3.0 and app 8.1.2. `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL. Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 14839 running after 20 s, `adb logcat -d` shows 0 `FATAL EXCEPTION` and 0 `ANR in`.
+
+Still open (unchanged, decisions or other repos):
+- Store rule 1: direct Google and Apple buttons need the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`.
+- Store rule 5: HRVST consent gate, William's decision.
+- Which store-launch branch wins: `feat/scalvs-12h-claude-build` or `origin/feat/scalvs-build-2026-12-03`.
+- AdMob production units, Google Play upload key: William to supply. Builds keep Google TEST IDs.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

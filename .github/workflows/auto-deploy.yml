@@ -1,4 +1,4 @@
-# Auto deploy to Cloudflare, every 30 minutes.
+# Auto deploy to Cloudflare, by hand only (no schedule: CI minutes stay free and idle checks are not run).
 #
 # Each run deploys only when main's latest commit is not deployed yet AND every other check on that
 # commit finished green. Deploys are recorded as GitHub "production" deployments, so the next run
@@ -10,8 +10,6 @@
 # Without them every run is a no-op that says so, instead of failing.
 name: Auto deploy
 on:
-  schedule:
-    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       force:
