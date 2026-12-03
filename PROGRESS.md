@@ -2255,3 +2255,15 @@ Store-rules items re-checked against the repo (no change needed):
 - Amplitude CSP: still no Content-Security-Policy in the web app or the Worker (only `desktop/offline.html`), so nothing to extend.
 
 Not changed: no unblocked item is left that a code change can close without William. The open items are the same as round 54: privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID `provider` hint, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
+
+### Overnight build round 56 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures; `npm run check` OK (66 files). The tree was clean at the start of the round.
+
+Still refused as "requires approval" this round, so not run and not worked around: the read-only `curl` of `https://id.cumuluscloud.app/api/auth/providers` (live providers check, rules section 1) and `plutil -lint` on the iOS `Info.plist` and `PrivacyInfo.xcprivacy`. Both need one approved shell command each.
+
+Checked from the repo, no change needed:
+- `ask`/`allow` tool-policy effects: stored but only `deny` is enforced (`api/connectors.js`, `GET /api/connectors/policy` reports `enforced: ['deny']`). Giving `ask` or `allow` an effect is a product decision for William, so it stays as is.
+- Mixpanel: off unless `MIXPANEL_PROJECT_TOKEN` is set (`scripts/mixpanel-boot.mjs`). The privacy wording must name it only when a token is configured. This is the same open decision as round 54.
+
+Not changed: no store-rules item can be closed by a code change alone. The open items are unchanged from round 55 and each needs William (wording, host, another repo's `provider` hint, checkout choice, ATT, HRVST consent gate, `allowBackup`) or the approved shell commands above.
