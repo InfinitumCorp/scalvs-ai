@@ -2434,3 +2434,11 @@ Checked, no change needed:
 Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), the Cumulus ID account deletion endpoint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live `GET /api/auth/providers` check.
 
 Why no build: as in rounds 59 to 85, every store item a targeted edit can close is closed or pinned by a test. Nothing was changed in product code.
+
+### Overnight build round 86 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Checked again: the Cognito removal (`tests/no-cognito.test.js`), in-app Delete account (`src/views/earnings.js` `deletePanel()`), and the tool-policy evaluator (`src/tool-policy.js`, enforced `deny` only, as documented). No failing test, broken build, or broken flow was found, so there was no fix to make.
+
+Still open, each needs William, another repo, or a live check: the privacy policy wording (`privacy.html` still says "No analytics" while Amplitude page views and sessions run; this is the most urgent item for store review, and the wording is legal text, so it is not edited here), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and deletion endpoint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `android:allowBackup`.
