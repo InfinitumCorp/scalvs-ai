@@ -2103,3 +2103,15 @@ Re-checked against the code, already in place and pinned by tests: the sign-in p
 Why no build: the open store-rules items still need William (the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, a live `GET /api/auth/providers` check that needs shell approval, `ask`/`allow` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`). None is a targeted code fix that keeps the layout and branding.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 46 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures; `npm run check` OK (66 files); `npm run build` OK (`dist/ready`). Working tree clean at the start.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Re-checked the iOS external-checkout gate (rules section 4). `src/store-payments.js` still has no caller. Its header says wiring it into `startCheckout` and `openPortal` (`src/billing.js`) changes behaviour (paid checkout would stop in the iOS build), so it waits on William's choice: StoreKit in-app purchase, or hiding the paid plans in the iOS build. Not wired here.
+
+Why no build: every open store-rules item still needs William (the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, the live `GET /api/auth/providers` check, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `android:allowBackup`). None is a targeted code fix that keeps the layout and branding.
+
+Not run here: `plutil -lint` (needs a Mac shell).
