@@ -2,6 +2,17 @@
 
 Times are Europe/Moscow.
 
+## 3 December 2026, fifth round (branch `feat/scalvs-12h-claude-build`, about 04:15 MSK)
+
+Round 10 (verification, Android gate, store-rule audit):
+- Store rule 0 (Cognito): no Cognito reference in shipped code outside tests; `tests/no-cognito.test.js` still guards it.
+- Store rule 2 (account deletion): `DELETE /api/account`, Earnings > Account > Delete account, public `/account/delete` page; all present and tested (`tests/account.test.js`).
+- Store rule 3/4: `PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption`, targetSdk 36, `docs/play-data-safety.md` present.
+- AdMob: the Android banner id escaping is fixed in `MainActivity.java` (`\` then `'` escaped, so the JS string literal is valid). Existing SCALVS ids only; debug builds use Google TEST units.
+- HRVST: official collector vendored, hook in `src/usage.js` / `src/app.js`, idle until `HRVST_USAGE_URL` is set. No change this round.
+- Still open and not code-only: Cumulus ID `provider` hint for direct Google/Apple buttons (lives in infinitum-nexus `packages/cid`, not in this repo), ID server redeploy, and the HRVST consent gate decision. Each is listed in `_WILLIAM-6H-QUEUE.md`.
+- Check: `npm test` 345/345 pass; `npm run check` syntax OK (70 files); `npm run build` dist ready; `cap sync android`; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL; debug APK installed on TECNO KM4 (14840705AJ005129), launched, pid 9246 running after 12 s, `FATAL EXCEPTION` count 0.
+
 ## 3 December 2026, fourth round (branch `feat/scalvs-12h-claude-build`)
 
 Round 9 (verification and guard):
