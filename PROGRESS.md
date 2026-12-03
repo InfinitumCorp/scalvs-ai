@@ -1755,3 +1755,27 @@ Checked, nothing to change: ATT has no tracking call and `NSUserTrackingUsageDes
 Why nothing was built: every remaining store item is a UI change, a copy change, an approval, a credential, a decision, or a change in the infinitum-nexus repo. The live `GET https://id.cumuluscloud.app/api/auth/providers` check is still waiting for William's approval, so it was not run.
 
 Still open, unchanged: the in-app privacy policy link wording and sign-in copy naming Google and Apple (UI or copy), the Google and Apple buttons (blocked on the Cumulus ID `provider` hint, infinitum-nexus), the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), tool-policy `allow`/`ask` effects, and the HRVST consent gate (William's decision).
+
+### Overnight build round 24 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 401/401, working tree clean at start.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard; no Cognito sign-in path, setting, SDK or doc remains outside the tests and this log.
+
+Gap closed: the AdMob IDs are written in five places (`mobile/www/ads-config.js`, `mobile/android/app/build.gradle`, `mobile/ios/App/App/SceneDelegate.swift`, `mobile/ios/App/App/Info.plist`, `mobile/android/app/src/main/res/values/strings.xml`, plus `mobile/capacitor.config.json`). Only `ads-config.js` was tested, so a change in one native file could leave a debug build on a production unit, or a release build on a test unit, without any test failing. The new test pins them together:
+- iOS banner in `SceneDelegate.swift` (DEBUG branch and release branch) equals `testBannerIos` / `releaseBannerIos`.
+- Android banner in `build.gradle` (debug and release build types) equals `testBannerAndroid` / `releaseBannerAndroid`.
+- Debug values use only Google's test publisher, release values never do.
+- Android and iOS app IDs match across `ads-config.js`, `strings.xml`, `Info.plist` and `capacitor.config.json`.
+
+Nothing in the app changed. Ads stay off (`enabled: false`, `ADS_ENABLED` false in every build type).
+
+| Change | Where | Tests |
+|---|---|---|
+| Drift guard for AdMob IDs across native and web config | `tests/ad-unit-ids-match.test.js` (new, 5 tests) | itself |
+
+For William (store rules section 3): the release configs carry the production AdMob app and unit IDs, while the rules say "keep Google TEST ad unit IDs until production IDs are supplied". The IDs are present but ads are off, so no ad request is made today. Please confirm these are the production units you want, or switch the release values back to the test units before turning ads on.
+
+Still open, unchanged (decisions, credentials, approvals or another repo): the Google and Apple buttons (Cumulus ID `provider` hint, infinitum-nexus), the header bar copy (`public/cumulus-bar.js`, re-copy from cumulus-id), the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion-page host, tool-policy `allow`/`ask`, the iOS external-checkout gate (wiring it would hide paid plans, a UI change), ATT, and the HRVST consent gate (no HRVST code changed).
+
+Checks: `npm test` 406/406, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
