@@ -2001,3 +2001,15 @@ Still open, unchanged: the privacy policy content and link target, the Cumulus I
 the Google and Apple `provider` hint and the Apple buttons (infinitum-nexus), the `scalvs.app` deletion host, `ask`/`allow`
 tool-policy enforcement (no policy UI), the iOS external-checkout wiring (`src/store-payments.js`, not wired), ATT, the HRVST
 consent gate, and whether to keep `android:allowBackup`. Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 36 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430 (run this round, no failures).
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard. The remaining hits in the repo are the guard, the tests that check Cognito is refused, and this log.
+
+Checked the open item "the Connect screen's copy should not imply that `ask` pauses writes" (round 66 note). `src/views/connect.js` has no policy, approval, pause or deny copy at all, so nothing on screen implies that `ask` does anything. `ask` and `allow` are still stored but not enforced (`api/connectors.js` enforces `deny` only). That is unchanged and still William's decision.
+
+Why no build: the remaining open items each need a decision, a credential, a live-server change, or another repo (the privacy policy text and link target, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`). None of them can be closed by a targeted edit that keeps the layout and branding.
+
+Not run here: `plutil -lint` (needs a Mac shell).
