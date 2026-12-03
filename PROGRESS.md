@@ -1653,3 +1653,23 @@ Still open, all needing William's decision, a credential, or a UI change (same l
   behaviour), and the HRVST consent gate (rules section 5).
 
 No code changed, so `npm run check` and `npm run build` were not re-run this round.
+
+### Overnight build round 17, store rules section 3 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 398/398. Brief top priority (Cognito) still holds (`tests/no-cognito.test.js`).
+
+`docs/play-data-safety.md` said the in-app Delete account control was "not built yet" (rules section 3 asks that the
+Play data-safety doc match the code). It has been built since round 13 (commit 09ed368, `#delete-account` on the
+Earnings & account page). The doc now says so in the summary table, the Account deletion section and "Before you
+submit", and no longer tells the reader not to submit the app.
+
+| Change | Where | Tests |
+|---|---|---|
+| Data-safety doc matches the shipped in-app deletion control (built, signed-in only, asks then confirms, same endpoint) | `docs/play-data-safety.md` | `tests/play-data-safety.test.js` (new test: the view has `#delete-account` and `delete-ask`; the doc says "built" and no longer says "not built yet") |
+
+Checks: `npm test` 399/399, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Still open (none buildable here without a decision or credential from William, or a change in another repo): the
+Google and Apple buttons and the `provider` hint (infinitum-nexus), the live providers check, the `scalvs.app`
+deletion-page host, tool-policy `allow`/`ask` effects, the HRVST consent gate (rules section 5), and the iOS
+external-checkout gate.

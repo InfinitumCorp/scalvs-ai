@@ -98,3 +98,15 @@ test('the data extraction rules cover cloud backup and device transfer', () => {
   assert.match(extractionRules, /<cloud-backup>[\s\S]*app_webview\/[\s\S]*<\/cloud-backup>/);
   assert.match(extractionRules, /<device-transfer>[\s\S]*app_webview\/[\s\S]*<\/device-transfer>/);
 });
+
+// Store rules section 2: the in-app Delete account control exists (Earnings & account page). The doc must
+// describe it as built, and must not still say it is missing (it was, before the control shipped).
+const earningsView = read('src/views/earnings.js');
+
+test('the doc says the in-app deletion control is built, and the control exists in the view', () => {
+  assert.match(earningsView, /id="delete-account"/);
+  assert.match(earningsView, /data-action="delete-ask"/);
+  assert.match(doc, /\*\*In-app deletion:\*\* built\./);
+  assert.match(doc, /#delete-account/);
+  assert.doesNotMatch(doc, /not built yet/i);
+});

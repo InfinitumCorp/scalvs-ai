@@ -10,7 +10,7 @@ Sources checked: `mobile/android/app/src/main/AndroidManifest.xml`, `mobile/andr
 |---|---|
 | Does the app collect or share user data? | Yes (collected). Shared only where noted below. |
 | Is all data encrypted in transit? | Yes, as far as the code shows: the app talks to SCALVS servers, Cumulus ID and Amplitude over HTTPS. |
-| Can users request that data is deleted? | Yes, by request (see **Account deletion** below). An in-app control is not built yet. |
+| Can users request that data is deleted? | Yes, in the app and by web request (see **Account deletion** below). |
 | Does the app follow the Families policy? | Not designed for children. Confirm the target audience in Play Console. |
 
 ## Data types
@@ -55,7 +55,7 @@ No location, camera, contacts, storage, phone or notification permissions are de
 - **Web deletion URL:** `https://<SCALVS.ai web host>/account/delete/`. The page is `account-delete.html`, built to `dist/account/delete/index.html`. Put the real host in the Play Console field. It is not set in this repo, so it has not been filled in here.
 - **What a deletion removes:** the data listed on that page (synced agents, teams, Context Vault, Command Center runs and forecasts, automations and their run history, connected-app tokens, connector audit trail). Cumulus ID accounts are not deleted by SCALVS. They are managed at `id.cumuluscloud.app`.
 - **Deletion endpoint:** built. `POST /api/account/delete` with the Cumulus ID token and body `{"confirm":"DELETE"}` removes the account's synced copy, automations and connector record (with its tokens and audit trail). Tested in `tests/account-delete.test.js`. It does not delete the Cumulus ID account. The synced copy is left as an empty tombstone, so a device that still holds it clears it on its next sync and does not upload it again (`tests/sync.test.js`).
-- **In-app deletion:** **the control is not built yet.** The endpoint is the engine for it, but the app has no account or settings screen to put a "Delete account" button on, and adding one is a UI decision that needs William's OK. Play's policy requires an in-app deletion path for apps that let people create accounts, in addition to the web URL. Until the control ships, this declaration cannot be fully true. Do not submit the app as "in-app deletion available" before then.
+- **In-app deletion:** built. On the Earnings & account page (`src/views/earnings.js`, section `#delete-account`, labelled "Delete account data"), shown only while a Cumulus ID is signed in. It asks first, then the person confirms with "Delete my data"; cancel sends nothing. Confirming calls `POST /api/account/delete` (the same client as `src/account-data.js`) and removes the same data as the web page. It does not delete the Cumulus ID account. Tested in `tests/account-delete-panel.test.js`.
 
 ## Security and retention
 
@@ -73,6 +73,6 @@ No location, camera, contacts, storage, phone or notification permissions are de
 
 1. Confirm each row in the data-types table in Play Console, especially **Voice or sound** and the model provider under **Messages**.
 2. Fill in the real web host for the deletion URL.
-3. Decide on the in-app deletion control. (The Android backup exclusion is in place; confirm the restore effect above is acceptable.)
+3. Confirm the in-app deletion control (Earnings & account page, "Delete account data") is visible in the store build, signed in. (The Android backup exclusion is in place; confirm the restore effect above is acceptable.)
 4. Check the merged release manifest for `AD_ID` (only once ads are on).
 5. Confirm the privacy policy link (`privacy.html`) is reachable inside the app and on the Play listing.
