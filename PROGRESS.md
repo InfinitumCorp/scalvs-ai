@@ -4,6 +4,13 @@ Times are Europe/Moscow.
 
 ## Ship checklist (kept current, 3 December 2026)
 
+Round 20 (3 Dec, 12h session, about 16:20 MSK): Android gate run ONLINE, no product code changed.
+- Checks: `npm test` 365/365 pass, `npm run check` syntax OK (71 files), `npm run build` `dist/` ready.
+- Android gate, online (Google Maven now resolves from this PC; the offline workaround in round 18 is no longer needed): `npx cap sync android` (from `mobile/`) OK. `gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL, 235 tasks. Debug APK `install -r` Success on TECNO KM4 (`14840705AJ005129`), `app.scalvs` launched and alive after 15 s, `FATAL EXCEPTION` 0, `ANR in app.scalvs` 0.
+- Store rules re-checked: Cognito only in tests and this file; `PrivacyInfo.xcprivacy` present; `ITSAppUsesNonExemptEncryption` and `NSUserTrackingUsageDescription` present in iOS `Info.plist`; Android `targetSdkVersion` 36; in-app Delete account in `src/views/earnings.js` and `src/account.js`; sign-in providers shown only from `/api/auth/providers` (`src/sign-in-providers.js`).
+- HRVST: `public/hrvst-usage.js` still matches the official collector except the vendored header line. Collection stays idle until `HRVST_USAGE_URL` is set. Store rule 5 (consent gate) is still William's decision.
+- Still open, needs a product call or William (not changed here): "Connections are simulated in this prototype" and "Reset all prototype data?" copy (`src/i18n/catalogs.js`); "Coming soon" tags on FIRM suite tiles (`src/firm/firm-suite.js`); `provider=google|apple` hint in `infinitum-nexus` `packages/cid` and the `id.cumuluscloud.app` redeploy; production AdMob units; Apple signing and the Play upload key; HRVST consent gate.
+
 Round 18 (3 Dec, about 11:20 MSK, 12h session): verification round, no product code changed.
 - Checks: `npm test` 365/365, `npm run check` syntax OK (71 files), `npm run build` `dist/` ready. Working tree clean before this entry.
 - Store rule 0 (Cognito): `git grep -i cognito` finds only `tests/no-cognito.test.js`, `tests/sign-in-providers.test.js`, `tests/no-own-sign-in.test.js`, and the rejected-issuer case in `tests/scalvs-agent.test.js`. No sign-in path or SDK remains.
