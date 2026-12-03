@@ -305,3 +305,22 @@ Checks on HEAD (this round, no product code changed):
 - Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 22377 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`.
 
 Still open, unchanged from earlier rounds: store rule 1 provider hint (other repo `infinitum-nexus`), Cumulus ID server redeploy (needs William's OK), HRVST consent gate (store rule 5, William's decision), AdMob production units.
+
+### 3 December 2026, 12-hour window (seventh round, Claude Code, Haiku 5.5)
+
+Re-audited the brief and STORE-LAUNCH-RULES.md against HEAD 83feefa. No code gap that this session can close without a decision from William or a change in another repo, so no product code changed.
+
+Checks on this round:
+- `npm test`: 345/345 pass. `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready.
+- Cognito: `git grep -i cognito` (excluding PROGRESS.md) finds only `tests/no-cognito.test.js` and the rejected-token case in `tests/scalvs-agent.test.js`.
+- AdMob: release banners from `mobile/www/ads-config.js`; debug builds use Google TEST units. Store artifacts present: `account/delete.html`, `docs/play-data-safety.md`.
+- Android test gate: `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL (`EXIT=0`, tasks up to date).
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 26308 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`.
+
+Still open, unchanged (decisions for William, see `_WILLIAM-6H-QUEUE.md`):
+- Store rule 1: direct Google and Apple buttons need the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`. The sign-in screen names only the providers the issuer returns.
+- Store rule 5: HRVST consent gate. HRVST collection is unchanged; store builds need the gate before review.
+- Two store-launch branches (`feat/scalvs-12h-claude-build` and `origin/feat/scalvs-build-2026-12-03`) still need a decision on which one is the store line.
+- Redeploying id.cumuluscloud.app and the AdMob production units for other apps need William's OK or supply.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
