@@ -49,15 +49,46 @@ test('the record opens with the same CONNECT_SECRET and returns the tokens', asy
   assert.equal(back.audit.length, 1);
 });
 
-test('a different CONNECT_SECRET cannot open the record (it reads as empty)', async () => {
+test('a different CONNECT_SECRET cannot open the record: it is unreadable, never read as empty', async () => {
   const env = makeEnv('secret-one');
   await saveRecord(env, 'cid:cid_seal', {
     connections: { mail: { id: 'mail', name: 'Mail', tools: [], tokens: { access_token: TOKEN } } },
     audit: [],
   });
   const other = { ...env, CONNECT_SECRET: 'secret-two' };
-  const back = await loadRecord(other, 'cid:cid_seal');
-  assert.deepEqual(back.connections, {}, 'no connections readable under another secret');
+  await assert.rejects(loadRecord(other, 'cid:cid_seal'), { code: 'UNREADABLE' });
+  const stored = [...env._m.values()][0];
+  assert.equal(typeof stored, 'string', 'the sealed value is still there, untouched');
+});
+
+test('a missing record still reads as empty (only an unopenable one is UNREADABLE)', async () => {
+  const back = await loadRecord(makeEnv(), 'cid:nobody');
+  assert.deepEqual(back.connections, {});
+  assert.deepEqual(back.custom, []);
+});
+
+test('connector routes answer 503 for an unreadable record and leave it untouched (no overwrite with an empty record)', async () => {
+  const { handle } = await import('../api/connectors.js');
+  const sid = 'A'.repeat(43); // a visitor's cookie session id (readSession accepts 43 url-safe characters)
+  const m = new Map();
+  const kv = { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } };
+  await saveRecord({ CONNECT: kv, CONNECT_SECRET: 'routes-secret-one' }, sid, {
+    connections: { mail: { id: 'mail', name: 'Mail', tools: [], tokens: { access_token: TOKEN } } },
+    custom: [], audit: [],
+  });
+  const stored = [...m.values()][0];
+  const other = { CONNECT: kv, CONNECT_SECRET: 'routes-secret-two' };
+  const cookie = `scalvs_sid=${sid}`;
+
+  const read = await handle(new Request('http://localhost:8788/api/connectors', { headers: { cookie } }), other);
+  assert.equal(read.status, 503, 'a read says the connections cannot be opened, rather than showing none');
+
+  const write = await handle(new Request('http://localhost:8788/api/connectors/custom', {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json', origin: 'http://localhost:8788' },
+    body: JSON.stringify({ name: 'Another', url: 'https://example.com/mcp' }),
+  }), other);
+  assert.equal(write.status, 503, 'a save is refused, not run against an empty record');
+  assert.equal([...m.values()][0], stored, 'the sealed record is not overwritten');
 });
 
 test('rotation: CONNECT_SECRET_PREVIOUS opens a record sealed under the old secret, and the next save re-seals it', async () => {
@@ -85,6 +116,5 @@ test('rotation: a previous secret that does not match still reads as empty', asy
     audit: [],
   });
   const wrong = { ...env, CONNECT_SECRET: 'new-secret', CONNECT_SECRET_PREVIOUS: 'neither-secret' };
-  const back = await loadRecord(wrong, 'cid:cid_rot2');
-  assert.deepEqual(back.connections, {}, 'no connections readable with a wrong previous secret');
+  await assert.rejects(loadRecord(wrong, 'cid:cid_rot2'), { code: 'UNREADABLE' }, 'no connections readable with a wrong previous secret');
 });

@@ -75,6 +75,10 @@ async function loadAccount(env, cid) {
   };
 }
 
+// An automation list or connector record that cannot be opened (UNREADABLE, see api/_vault.js and
+// api/automations.js) answers 503: it is never counted as empty, and the account is not reported as a server error.
+const UNREADABLE_MESSAGE = 'Your saved data cannot be opened right now. Try again later.';
+
 /** The /api/account/summary handler. Options are for tests; production reads process.env. */
 export function createAccountHandler({ env: baseEnv = typeof process !== 'undefined' ? process.env : {}, verify } = {}) {
   let check = verify;
@@ -84,7 +88,12 @@ export function createAccountHandler({ env: baseEnv = typeof process !== 'undefi
     if (!cid) return json({ error: 'Sign in with Cumulus ID to see your account data.' }, 401);
     if (request.method !== 'GET') return json({ error: 'Method Not Allowed' }, 405);
 
-    const { entry, doc, connectorRecord, automations } = await loadAccount(env, cid);
+    let account;
+    try { account = await loadAccount(env, cid); } catch (e) {
+      if (e?.code === 'UNREADABLE') return json({ error: UNREADABLE_MESSAGE }, 503);
+      throw e;
+    }
+    const { entry, doc, connectorRecord, automations } = account;
     return json({
       summary: {
         syncedAt: doc && typeof entry?.updatedAt === 'number' ? entry.updatedAt : null,
@@ -107,7 +116,12 @@ export function createExportHandler({ env: baseEnv = typeof process !== 'undefin
     if (!cid) return json({ error: 'Sign in with Cumulus ID to export your account data.' }, 401);
     if (request.method !== 'GET') return json({ error: 'Method Not Allowed' }, 405);
 
-    const { doc, connectorRecord, automations } = await loadAccount(env, cid);
+    let account;
+    try { account = await loadAccount(env, cid); } catch (e) {
+      if (e?.code === 'UNREADABLE') return json({ error: UNREADABLE_MESSAGE }, 503);
+      throw e;
+    }
+    const { doc, connectorRecord, automations } = account;
     return json({ export: exportAccountData({ doc, automations, connectorRecord }) });
   };
 }

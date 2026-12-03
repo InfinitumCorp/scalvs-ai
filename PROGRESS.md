@@ -1376,3 +1376,23 @@ Still open, not changed here:
   (blocked on the Cumulus ID `provider` hint), the live providers check, the ATT decision, the iOS external-checkout
   wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST
   consent gate. The Android targetSdk is 36 (`mobile/android/variables.gradle`), which meets the 35+ rule.
+
+### Overnight build round 76 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Picked the open item from round 75: a connector save after a `CONNECT_SECRET` rotation (without
+`CONNECT_SECRET_PREVIOUS`) started from an empty record and overwrote the sealed one, losing the connections.
+Same fix as automations (round 73): an unopenable record now throws `UNREADABLE` instead of reading as empty.
+
+| Change | Where | Tests |
+|---|---|---|
+| `loadRecord` throws `UNREADABLE` when a stored record opens under neither secret; a missing record is still empty. Connector routes answer 503 ("nothing was changed"); the OAuth callback reports it as a connect error; a run's write re-check treats it as switched off; the run's save is a no-op (run.js already swallows its errors) | `api/_vault.js`, `api/connectors.js` | `tests/connector-vault-seal.test.js` (updated: wrong secret and wrong previous secret now reject with `UNREADABLE`, plus "missing record reads as empty" and a route test: GET and POST give 503 and the stored value is unchanged) |
+| Account summary and export answer 503 (not 500) when the automation list or connector record cannot be opened | `api/account.js` | none added (existing account tests use one secret and are unaffected by the code path) |
+
+Verified in round 77 (the edits were made in round 76 and left uncommitted): `npm test` 380/380, `npm run check` OK
+(65 files), `npm run build` OK (`dist/ready`). `api/run.js` already catches an `agentTools` failure (the run goes on with
+no connector tools), so an unopenable record there means no connector tools and no writes.
+
+Still open, unchanged: the in-app Delete account control and in-app privacy link (UI), the sign-in copy naming Google and Apple,
+the Google and Apple buttons (blocked on the Cumulus ID `provider` hint), the live providers check, the ATT decision, the iOS
+external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the
+HRVST consent gate. Sync copies (`api/sync.js`) still have no previous-secret fallback; they are re-uploaded, which is harmless.

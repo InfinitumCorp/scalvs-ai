@@ -82,14 +82,21 @@ export async function openWithPrevious(env, text) {
 
 const emptyRecord = () => ({ connections: {}, custom: [] });
 
+/**
+ * Reads a connector record. A record that exists but opens under neither the current secret nor
+ * CONNECT_SECRET_PREVIOUS throws UNREADABLE, and is never read as empty: a save after that would
+ * overwrite the person's connections (and their tokens) with an empty record. Callers answer 503 or
+ * skip the write (see api/connectors.js). A missing record is still empty.
+ */
 export async function loadRecord(env, sid) {
   const raw = await kv(env).get(`sess:${await sha256(sid)}`);
   if (!raw) return emptyRecord();
   try { return { ...emptyRecord(), ...(await open(env, raw)) }; } catch { /* not the current secret: try the previous one */ }
   // Rotation (CONNECT_SECRET_PREVIOUS set): a record sealed under the old secret still opens, and the next
   // saveRecord re-seals it under the current one. Nothing is rewritten on read.
-  try { return { ...emptyRecord(), ...(await openWithPrevious(env, raw)) }; } catch { return emptyRecord(); }
+  try { return { ...emptyRecord(), ...(await openWithPrevious(env, raw)) }; } catch { throw unreadableRecord(); }
 }
+export const unreadableRecord = () => Object.assign(new Error('Saved connections cannot be opened with the current key.'), { code: 'UNREADABLE' });
 export async function saveRecord(env, sid, record) {
   await kv(env).put(`sess:${await sha256(sid)}`, await seal(env, record), { expirationTtl: 60 * 60 * 24 * 365 });
 }

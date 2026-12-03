@@ -165,7 +165,11 @@ async function callback(env, request) {
   const sid = readSession(request);
   if (!sid || sid !== pending.sid) return back({ connect_error: 'Sign-in was started in another browser. Try again here.' });
   const owner = pending.owner || sid; // the Cumulus ID it was started under, or this browser
-  const record = await loadRecord(env, owner);
+  let record;
+  try { record = await loadRecord(env, owner); } catch (e) {
+    if (e?.code === 'UNREADABLE') return back({ connect_error: 'Your saved connections cannot be opened right now. Try again later.' });
+    throw e;
+  }
   const entry = entryFor(record, pending.id);
   if (!entry) return back({ connect_error: 'That connector no longer exists.' });
   if (url.searchParams.get('error')) return back({ connect_error: `${entry.name}: ${url.searchParams.get('error_description') || url.searchParams.get('error')}` });
@@ -403,6 +407,7 @@ export async function handle(request, env) {
     }
     return json({ error: 'Unknown action' }, 404);
   } catch (e) {
+    if (e?.code === 'UNREADABLE') return withCookie(json({ error: 'Your saved connections cannot be opened right now, so nothing was changed. Try again later.' }, 503));
     return withCookie(json({ error: errText(e) }, 400));
   }
 }
@@ -545,8 +550,9 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
             // or before a pause-all switched off the automation that is running. Check them as they are now,
             // so the switch takes effect on calls still to come.
             if (!isReadOnlyTool(t)) {
-              const fresh = await loadRecord(env, owner);
-              const current = fresh.connections[conn.id];
+              // An unreadable record counts as "not switched on": the write is refused, never run.
+              const fresh = await loadRecord(env, owner).catch((e) => { if (e?.code === 'UNREADABLE') return null; throw e; });
+              const current = fresh?.connections[conn.id];
               if (!current || !allowed(current, t)) return 'Error: this tool was switched off or disconnected while the run was working, so nothing was changed.';
               // A deny rule in the person's tool policy refuses the write; allow and ask do not change this check.
               if (evaluateToolPolicy(policyOf(fresh), { app: conn.id, tool: t.name, mode: 'write' }) === 'deny') return 'Error: a deny rule in the tool policy blocks this tool, so nothing was changed.';
