@@ -8,6 +8,7 @@ import {
   BUYERS, CATEGORIES, NEVER_SOLD, EXCHANGE_PRODUCTS, SHARE, SCLV_PER_USD, MIN_COHORT,
   ensureExchange, hasConsent, setConsent, withdrawAll, available, quoteSale, applySale,
 } from '../exchange.js';
+import { deleteAccountData } from '../account-data.js';
 
 // Plans and billing through the Infinitum revenue API (src/billing.js), signed in with Cumulus ID.
 const bill = {
@@ -82,6 +83,47 @@ function checkoutTeam() {
 
 function manageBilling() {
   act('portal', () => openPortal({ origin: location.origin }));
+}
+
+// In-app account data deletion (store rules section 2). Two steps: ask, then confirm.
+// step: 'idle' | 'confirm' | 'busy' | 'done'. Calls the same POST /api/account/delete as src/account-data.js.
+const del = { step: 'idle', error: '' };
+
+async function deleteAccount() {
+  del.step = 'busy';
+  del.error = '';
+  rerender();
+  const out = await deleteAccountData({ token: cidToken() });
+  if (out.ok) {
+    del.step = 'done';
+  } else {
+    del.step = 'confirm';
+    del.error = out.error;
+  }
+  rerender();
+}
+
+function deletePanel() {
+  if (!signedIn()) return '';
+  let body;
+  if (del.step === 'done') {
+    body = '<p class="small" role="status">Your SCALVS.ai data for this Cumulus ID has been deleted.</p>';
+  } else if (del.step === 'confirm' || del.step === 'busy') {
+    body = `
+      <p class="small">This deletes the SCALVS.ai data kept for your Cumulus ID: your synced copy, your automations and your connector settings. It cannot be undone. Your Cumulus ID account itself is managed at id.cumuluscloud.app.</p>
+      <div class="row gap wrap">
+        <button class="btn sm primary" data-action="delete-confirm" ${del.step === 'busy' ? 'disabled' : ''}>${del.step === 'busy' ? 'Deleting…' : 'Delete my data'}</button>
+        <button class="btn ghost sm" data-action="delete-cancel" ${del.step === 'busy' ? 'disabled' : ''}>Cancel</button>
+      </div>`;
+  } else {
+    body = '<button class="btn ghost sm" data-action="delete-ask">Delete account data</button>';
+  }
+  return `
+  <section class="panel" id="delete-account">
+    <div class="panel-head"><h2>Delete account data</h2></div>
+    ${body}
+    ${del.error ? `<p class="small" role="alert">${esc(del.error)}</p>` : ''}
+  </section>`;
 }
 
 function planCard(p, current) {
@@ -254,6 +296,8 @@ export function render() {
 
   ${plansPanel(s)}
 
+  ${deletePanel()}
+
   <p class="center"><button class="btn ghost sm" data-action="reset">Reset prototype data</button></p>`;
 }
 
@@ -325,6 +369,16 @@ export function bind(root) {
       rerender();
     } else if (action === 'plans-retry') {
       loadPlans();
+    } else if (action === 'delete-ask') {
+      del.step = 'confirm';
+      del.error = '';
+      rerender();
+    } else if (action === 'delete-cancel') {
+      del.step = 'idle';
+      del.error = '';
+      rerender();
+    } else if (action === 'delete-confirm') {
+      if (del.step === 'confirm') deleteAccount();
     } else if (action === 'cid-signin') {
       window.CumulusID?.signIn();
     } else if (action === 'cid-create') {

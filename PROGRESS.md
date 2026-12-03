@@ -1575,3 +1575,19 @@ Still open, none buildable here without a UI change, a decision from William, or
 - iOS external-checkout gate (`src/store-payments.js`, section 4), tool-policy `allow`/`ask` effects, and the HRVST consent gate (section 5): William's decisions.
 
 No code changed in this round, so there is no new test.
+
+### Overnight build round 13 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline before the change: `npm test` 389/389. Brief top priority (Cognito) still holds: `tests/no-cognito.test.js` is the only guard.
+
+Store rules section 2, in-app Delete account. The client request from round 11 (`src/account-data.js`) had no control yet. This round adds one, on the existing Earnings & account page (the page the sidebar account link opens, `src/views/earnings.js`). It is a new panel at the bottom of that page, above the reset line; no existing panel, style or layout is changed:
+- Shown only when a Cumulus ID is signed in. The button is "Delete account data", and it opens a confirm step that says what is deleted (the synced copy, automations and connector settings), that it cannot be undone, and that the Cumulus ID account itself is managed at id.cumuluscloud.app.
+- Nothing is sent until "Delete my data" is pressed. Cancel returns to the idle state. The request is `deleteAccountData({ token: cidToken() })` from `src/account-data.js`, the same POST `/api/account/delete` with `{"confirm":"DELETE"}`.
+- Success shows "Your SCALVS.ai data for this Cumulus ID has been deleted." A refusal or network failure shows the server's message and keeps the confirm step.
+- Placement is my choice, not William's. If he wants it under a separate Settings screen, move the `deletePanel()` call; the logic does not change.
+
+Tests: `tests/account-delete-panel.test.js` (5 tests). Hidden when signed out; asking and cancelling send nothing; confirming sends one bearer-authenticated delete and shows the result; a refusal keeps the confirm step; confirm without asking does nothing.
+
+Still open: the web deletion-page host (`scalvs.app` placeholder), the Google and Apple sign-in copy and buttons (`public/cumulus-bar.js`, and the Cumulus ID `provider` hint), the live providers check, the ATT decision, the iOS external-checkout gate, the tool-policy `allow`/`ask` effects and the HRVST consent gate (rules section 5).
+
+Checks: `npm test` 394/394, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
