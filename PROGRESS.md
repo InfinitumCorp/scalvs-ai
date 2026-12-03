@@ -4,6 +4,10 @@ Times are Europe/Moscow.
 
 ## Ship checklist (kept current, 3 December 2026)
 
+Round 15 (3 Dec, 12h session): brought `src/sign-in-providers.js` and its tests (`tests/sign-in-providers.test.js`, `tests/no-own-sign-in.test.js`) from `origin/feat/scalvs-build-2026-12-03`. The module only decides which social buttons and which hint sentence to show, from `GET <issuer>/api/auth/providers`; it is not yet wired into the sign-in screen (the screen change is next). Checks: `npm test` 362/362, `npm run check` OK (71 files), `npm run build` OK; Android `assembleDebug` and `testDebugUnitTest` BUILD SUCCESSFUL, APK installed and launched on device 14840705AJ005129 with no `FATAL EXCEPTION`.
+
+Open for William (see `_WILLIAM-6H-QUEUE.md`): redeploy of id.cumuluscloud.app (Cognito still on the live build, Apple credentials), the HRVST consent-gate decision (STORE-LAUNCH-RULES section 5), and production AdMob units.
+
 Done and verified on `feat/scalvs-12h-claude-build`:
 - Clean build: `npm test` 345/345, `npm run check` (70 files), `npm run build` (`dist/`), `npm audit --omit=dev` 0 vulnerabilities.
 - Android: `npx cap sync android`, then `assembleDebug` and `testDebugUnitTest` in `mobile/android`; debug APK installed and launched on the TECNO KM4 with no `FATAL EXCEPTION` (logged per round below).
