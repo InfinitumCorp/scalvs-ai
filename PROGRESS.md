@@ -675,3 +675,18 @@ Store consent-gate answer for this repo (section 5 asks for it):
 - **SCALVS builds:** no HRVST collection, so no HRVST consent gate is needed in this repo. The open consent item here is Amplitude page views and sessions (round 3 note), which has no consent gate.
 - **HRVST app builds (`hrvst-ref`):** the "always on, no opt-in" collection needs a disclosure, a consent gate and ATT before store review. Not changed here, per the rule, and that repo is out of scope for this build.
 - **Decision still pending from William** (section 5): whether to remove or gate HRVST collection. Nothing in this round removed or weakened any HRVST code.
+
+### Overnight build round 43 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+No code change this round. The brief asks for one increment, and the open store-rule items left for this repo are each blocked on a decision or a credential, or would be destructive. Checked against `~/10h-qwen-free/STORE-LAUNCH-RULES.md`:
+
+- **In-app Delete account (section 2).** Still missing. It is a UI change, so it needs William's approval. Not added.
+- **Server-side account wipe.** Still not built. It deletes user data, and the round 4 note says it needs review first (a device holding its local copy would re-upload). Not added.
+- **Privacy policy link (section 3).** `privacy.html` is the Chrome extension's policy ("Chrome extension privacy policy"), not a SCALVS app policy. The repo has no SCALVS app or web privacy policy page, so the app cannot link one and the store listings have no URL to point to. The text is a legal document, so it needs William's decision and wording. Not drafted here.
+- **Google and Apple sign-in buttons (section 1).** Blocked on the Cumulus ID `provider` hint (infinitum-nexus repo) and on Apple credentials.
+- **HRVST consent gate (section 5).** Pending William's decision. Unchanged.
+
+Checks: `npm test` 305/305 at the start of this round (no code changed). `npm run check` and `npm run build` were not re-run for this docs-only round.
+
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.
