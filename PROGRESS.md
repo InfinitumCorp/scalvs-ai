@@ -690,3 +690,16 @@ Checks: `npm test` 305/305 at the start of this round (no code changed). `npm ru
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Store launch, round 6 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Item from `~/10h-qwen-free/STORE-LAUNCH-RULES.md` (credentials section): the Apple Team ID the rules say to set. The App target had no `DEVELOPMENT_TEAM`; both its Debug and Release configurations now set `DEVELOPMENT_TEAM = WBD4HHG5RP` (the Team ID is not secret, per the rules). Nothing else in the project changed.
+
+| Change | Where | Tests |
+|---|---|---|
+| `DEVELOPMENT_TEAM = WBD4HHG5RP` on both App-target configurations | `mobile/ios/App/App.xcodeproj/project.pbxproj` | `tests/ios-signing-team.test.js` (new, 3 tests: App target has Debug and Release; both set the team; it is the only team value in the project) |
+
+Checks: `npm test` 308/308, `npm run check` OK (62 files), `npm run build` OK.
+
+Not done here: signing still needs the certificates and provisioning profiles for TestFlight and the App Store (William's Apple account, rules credentials section). Automatic signing is already set, so Xcode will fetch profiles once it is signed in with the team. Not verified on a Mac in this session.
+Still open, as in round 43: in-app Delete account (UI), server-side account wipe, privacy policy for the apps, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), HRVST consent gate (William's decision).
