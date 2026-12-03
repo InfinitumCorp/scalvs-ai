@@ -1881,3 +1881,18 @@ the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` dele
 effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and Android `allowBackup` (decision still open).
 
 Checks: `npm test` 418/418, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+### Overnight build round 29 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 418/418, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). Working tree clean before this round.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard; the only other mentions are in tests.
+
+Checked and found nothing to change:
+- Store rules section 1: the sign-in copy names Google and Apple only when `GET <issuer>/api/auth/providers` returns them (`src/views/earnings.js` `signInHint`, `src/sign-in-providers.js`). Nothing hard-coded.
+- Store rules section 2: the in-app "Delete account data" control and `POST /api/account/delete` exist with tests. The gap is unchanged: they remove SCALVS data only, not the Cumulus ID account. `infinitum-nexus` is not in this workspace, so no Cumulus ID deletion endpoint could be checked here.
+- `api/account.js` read through for the delete, summary and export paths: no defect found.
+
+Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` and `Info.plist`. The shell refused it for approval this round (as in earlier rounds). Run it on a Mac before the next TestFlight build.
+
+Still open, unchanged (decisions, credentials, approvals or another repo): the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the live `GET /api/auth/providers` check, the `scalvs.app` deletion host, tool-policy `allow`/`ask` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and Android `allowBackup`.
