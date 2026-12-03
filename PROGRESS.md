@@ -566,3 +566,14 @@ Checks: `npm test` 277/277, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (an edit control on the Connect screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 41 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Fixed round 40: renaming a connected custom connector left its write tools listed under the old name, so `GET /api/connectors/writes?connector=<new name>` came back empty and `POST /api/connectors/writes-off?connector=<new name>` switched nothing (the kill switch missed that app). A connection now takes its label from the custom connector's current name, in the write-tools list and the per-app switch. Pre-existing renamed connections are fixed too, as the name is read at request time | `api/connectors.js` (`connectorLabel`, `writesOn`, `writes-off`) | `tests/connectors.test.js` (new test: fails before the fix, passes after) |
+
+Checks: `npm test` 278/278, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made. Considered and not done: a 404 for `DELETE /api/connectors/custom/:id` on an unknown id; the Connect screen would then throw on a stale tab's second delete. Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

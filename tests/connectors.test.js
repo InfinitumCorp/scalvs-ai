@@ -554,3 +554,19 @@ test('POST /api/connectors/custom/:id renames a connector; a new URL drops its c
   const listed = (await (await call('/api/connectors')).json()).custom.find((c) => c.id === id);
   assert.deepEqual([listed.name, listed.url], ['Renamed', `${base}/mcp`]);
 });
+
+test('a renamed connected custom connector keeps its write tools under the new name (writes list and per-app switch)', async () => {
+  const added = (await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Before Rename', url: `${base}/open-mcp` } })).json()).custom;
+  const id = added.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  assert.equal((await (await call('/api/connectors/writes?connector=before%20rename')).json()).count, 1);
+
+  await call(`/api/connectors/custom/${id}`, { method: 'POST', body: { name: 'After Rename' } });
+  // The list, and the per-app switch, use the connector's current name (not the name it had when connected).
+  const listed = await (await call('/api/connectors/writes?connector=after%20rename')).json();
+  assert.deepEqual(listed.writes, [{ connector: 'After Rename', tool: 'create_note' }]);
+  assert.deepEqual(await (await call('/api/connectors/writes?connector=before%20rename')).json(), { count: 0, writes: [] });
+  assert.deepEqual(await (await call('/api/connectors/writes-off?connector=after%20rename', { method: 'POST', body: {} })).json(), { ok: true, switched: 1 });
+  assert.equal((await (await call('/api/connectors/writes?connector=after%20rename')).json()).count, 0);
+});

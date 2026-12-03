@@ -323,7 +323,7 @@ export async function handle(request, env) {
       const only = new URL(request.url).searchParams.get('connector')?.trim().toLowerCase();
       let switched = 0;
       for (const conn of Object.values(record.connections)) {
-        if (only && (conn.name || conn.id).toLowerCase() !== only) continue;
+        if (only && connectorLabel(record, conn).toLowerCase() !== only) continue;
         for (const t of conn.tools || []) {
           if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
           conn.perms = { ...(conn.perms || {}), [t.name]: false };
@@ -377,6 +377,13 @@ export async function handle(request, env) {
   }
 }
 
+// The name a connection is listed under: a custom connector's current name (renames don't touch the
+// connection's copy), otherwise the name it was connected with.
+const connectorLabel = (record, conn) => {
+  const custom = (record?.custom || []).find((c) => c.id === conn.id);
+  return custom?.name || conn.name || conn.id;
+};
+
 // The write tools currently switched on, across every connection: [{ connector, tool }], by connector
 // name then tool name. Read tools are not listed (they are never switched off by writes-off).
 export function writesOn(record) {
@@ -384,7 +391,7 @@ export function writesOn(record) {
   for (const conn of Object.values(record?.connections || {})) {
     for (const t of conn.tools || []) {
       if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
-      out.push({ connector: conn.name || conn.id, tool: t.name });
+      out.push({ connector: connectorLabel(record, conn), tool: t.name });
     }
   }
   return out.sort((a, b) => a.connector.localeCompare(b.connector) || a.tool.localeCompare(b.tool));
