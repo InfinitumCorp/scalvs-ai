@@ -1544,3 +1544,15 @@ Still open, none buildable in this clone without a UI change, a decision from Wi
 - Web deletion-page host (`scalvs.app` placeholder, pending confirmation); the iOS external-checkout gate (`src/store-payments.js`), not wired until StoreKit or hiding paid plans is chosen; the tool-policy `allow`/`ask` effects; the HRVST consent gate (rules section 5).
 
 No code changed, so there is no new test.
+
+### Overnight build round 11 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline before the change: `npm test` 382/382. Brief top priority (Cognito) still holds: `tests/no-cognito.test.js` is the only guard, and no sign-in path, setting or SDK remains outside tests.
+
+Store rules section 2 (in-app Delete account). The server route `POST /api/account/delete` already existed (`api/account.js`), but no client called it. This round adds the client request, as a new module with no UI attached:
+- `src/account-data.js`: `deleteAccountData({ token })` sends the bearer-authenticated `POST /api/account/delete` with `{"confirm":"DELETE"}`. It refuses without a token or without the explicit confirmation (no request is sent), and it reports HTTP, network and parse failures as `{ ok: false, status, error }` instead of throwing.
+- `tests/account-data.test.js`: 7 tests. Request shape, refusals with nothing sent, server refusal and network failure messages, and two end-to-end checks against the real delete handler (deletes the account's connector record; an invalid Cumulus ID removes nothing).
+
+Still open for store section 2: the Settings > Account control itself (a confirmation dialog and a button that calls `deleteAccountData`). It needs a new Settings section in the UI, so it was not added here, to keep the existing layout unchanged. The web deletion page (`account-delete.html`, with its `scalvs.app` host still pending William's confirmation) is unchanged.
+
+Checks: `npm test` 389/389 (382 before, plus 7). `npm run check` OK (66 files). `npm run build` OK (`dist/ready`).
