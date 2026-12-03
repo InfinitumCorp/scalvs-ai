@@ -36,6 +36,15 @@
         return info;
       })
       .then(function (info) {
+        if (!info || !info.canRequestAds) return info;
+        // iOS App Tracking Transparency, after Google's consent form. Declined or restricted: Google
+        // gets no advertising identifier and serves non-personalized ads, so ads still show.
+        if (platform !== 'ios' || !AdMob.trackingAuthorizationStatus || !AdMob.requestTrackingAuthorization) return info;
+        return AdMob.trackingAuthorizationStatus().then(function (t) {
+          return t && t.status === 'notDetermined' ? AdMob.requestTrackingAuthorization() : null;
+        }).then(function () { return info; }, function () { return info; });
+      })
+      .then(function (info) {
         if (!info || !info.canRequestAds) return false;
         return AdMob.initialize({ initializeForTesting: !!debug }).then(function () {
           return AdMob.showBanner({

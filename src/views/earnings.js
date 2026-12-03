@@ -1,4 +1,5 @@
 import { getState, update, addLedger, reset } from '../store.js';
+import { deleteServerData, wipeLocal, CUMULUS_ID_ACCOUNT_URL } from '../account.js';
 import { PLANS, DATASETS, REWARD_RULES } from '../data.js';
 import { esc, fmt, ago, toast } from '../ui.js';
 import {
@@ -149,6 +150,37 @@ function plansPanel(s) {
   </section>`;
 }
 
+// Account: privacy policy and in-app account deletion (store rules). Deleting erases the server copy
+// for this Cumulus ID, then this device; closing the Cumulus ID itself is one step further at Cumulus ID.
+const acct = { busy: false, error: '', done: false };
+function accountPanel() {
+  return `
+  <section class="panel" id="account">
+    <div class="panel-head"><h2>Account</h2></div>
+    <p class="small"><a href="/app-privacy" target="_blank" rel="noopener">Privacy policy</a></p>
+    ${acct.done ? `<p class="small" role="status">Your SCALVS.ai data is deleted. To close your Cumulus ID too, <a href="${CUMULUS_ID_ACCOUNT_URL}" target="_blank" rel="noopener">open Cumulus ID</a>.</p>`
+    : signedIn() ? `
+    <p class="small">Delete your account data: synced agents, teams and memory, connected apps, automations and their history, and this device's copy. This cannot be undone.</p>
+    <div class="row gap wrap"><button class="btn sm" data-action="delete-account" ${acct.busy ? 'disabled' : ''}>${acct.busy ? 'Deleting…' : 'Delete account'}</button></div>`
+    : '<p class="small muted">Sign in with Cumulus ID to delete your account data.</p>'}
+    ${acct.error ? `<p class="small" role="alert">${esc(acct.error)}</p>` : ''}
+  </section>`;
+}
+async function deleteAccount() {
+  if (acct.busy || !confirm('Delete your SCALVS.ai account data? Agents, teams, memory, connected apps and automations are erased for good.')) return;
+  acct.busy = true; acct.error = ''; rerender();
+  try {
+    await deleteServerData({ token: cidToken() });
+    wipeLocal();
+    reset();
+    acct.done = true;
+    toast('Account data deleted');
+    // Signed out last: a signed-in tab would sync a fresh record straight back.
+    setTimeout(() => window.CumulusID?.signOut?.(), 1500);
+  } catch (err) { acct.error = err.message; }
+  acct.busy = false; rerender();
+}
+
 // Global Privacy Control: a legally recognized "do not sell" signal.
 const gpc = () => typeof navigator !== 'undefined' && navigator.globalPrivacyControl === true;
 let saleBuyer = 'ads';
@@ -254,6 +286,8 @@ export function render() {
 
   ${plansPanel(s)}
 
+  ${accountPanel()}
+
   <p class="center"><button class="btn ghost sm" data-action="reset">Reset prototype data</button></p>`;
 }
 
@@ -329,6 +363,8 @@ export function bind(root) {
       window.CumulusID?.signIn();
     } else if (action === 'cid-create') {
       window.CumulusID?.create();
+    } else if (action === 'delete-account') {
+      deleteAccount();
     } else if (action === 'reset') {
       if (confirm('Reset all prototype data?')) { reset(); toast('Prototype reset'); }
     }

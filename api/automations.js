@@ -87,6 +87,14 @@ async function getJson(env, key) {
 }
 const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
+// Account deletion (api/account.js): every automation of the owner goes, with its webhook ids and
+// run history. The owner stays in the cron index; runDue skips an empty list.
+export async function deleteOwner(env, owner) {
+  const list = await load(env, owner);
+  for (const a of list) if (a?.hook) await kv(env).delete(`hook:${a.hook}`);
+  await kv(env).delete(`auto:${owner}`);
+  return list.length;
+}
 async function addToIndex(env, owner) {
   const idx = (await getJson(env, INDEX)) || [];
   if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }

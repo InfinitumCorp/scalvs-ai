@@ -138,3 +138,31 @@ test('ads.js: one start at a time, and a failure can be retried', async () => {
   assert.equal(await a, false);
   assert.notEqual(w.startScalvsAds(), a, 'a failed start is not cached');
 });
+
+test('ads.js: iOS asks for tracking permission once, after consent and before ads; Android never', async () => {
+  let asked = 0;
+  const ios = fakeAdMob({ platform: 'ios' });
+  ios.Capacitor.Plugins.AdMob.trackingAuthorizationStatus = async () => { ios.calls.push(['att-status']); return { status: 'notDetermined' }; };
+  ios.Capacitor.Plugins.AdMob.requestTrackingAuthorization = async () => { asked++; ios.calls.push(['att']); };
+  assert.equal(await loadAds({ Capacitor: ios.Capacitor }).startScalvsAds(), true);
+  assert.deepEqual(ios.calls.map((c) => c[0]), ['consent', 'att-status', 'att', 'init', 'banner']);
+  assert.equal(asked, 1);
+
+  const decided = fakeAdMob({ platform: 'ios' });
+  decided.Capacitor.Plugins.AdMob.trackingAuthorizationStatus = async () => ({ status: 'denied' });
+  decided.Capacitor.Plugins.AdMob.requestTrackingAuthorization = async () => { throw new Error('must not ask again'); };
+  assert.equal(await loadAds({ Capacitor: decided.Capacitor }).startScalvsAds(), true, 'denied tracking still shows (non-personalized) ads');
+
+  const android = fakeAdMob();
+  android.Capacitor.Plugins.AdMob.trackingAuthorizationStatus = async () => { throw new Error('iOS only'); };
+  assert.equal(await loadAds({ Capacitor: android.Capacitor }).startScalvsAds(), true);
+});
+
+test('store rules: no app-data backup on Android; iOS privacy manifest declared and bundled', () => {
+  assert.match(read('mobile/android/app/src/main/AndroidManifest.xml'), /android:allowBackup="false"/);
+  const p = read('mobile/ios/App/App/PrivacyInfo.xcprivacy');
+  assert.match(p, /NSPrivacyTracking<\/key>\s*<true\/>/);
+  for (const reason of ['CA92.1', 'C617.1', '35F9.1', 'E174.1']) assert.ok(p.includes(reason), reason);
+  assert.match(read('mobile/ios/App/App.xcodeproj/project.pbxproj'), /PrivacyInfo\.xcprivacy in Resources/);
+  assert.match(read('mobile/ios/App/App.xcodeproj/project.pbxproj'), /DEVELOPMENT_TEAM = WBD4HHG5RP/);
+});

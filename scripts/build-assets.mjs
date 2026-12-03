@@ -10,6 +10,9 @@ rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 cpSync('index.html', 'dist/index.html');
 cpSync('privacy.html', 'dist/privacy.html');
+// App privacy policy and the public account-deletion page (store rules): /app-privacy, /account/delete.
+cpSync('app-privacy.html', 'dist/app-privacy.html');
+cpSync('account', 'dist/account', { recursive: true });
 cpSync('manifest.webmanifest', 'dist/manifest.webmanifest');
 cpSync('sw.js', 'dist/sw.js');
 cpSync('src', 'dist/src', { recursive: true });

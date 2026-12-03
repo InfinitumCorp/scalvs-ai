@@ -2,6 +2,7 @@
 //
 //   read(key)                -> { version, epoch, updatedAt, sealed } | null
 //   write(key, base, entry)  -> { ok: true } | { ok: false, current }   (saves only if the stored version is `base`)
+//   remove(key)              -> erases the record (account deletion)
 //
 // With the SYNC_RECORD Durable Object bound (wrangler.jsonc), each account has one object that
 // does the version check and the write as a single step, so two devices saving at once can't
@@ -29,6 +30,7 @@ export function kvSyncStore(env) {
       await store.put(key, JSON.stringify(entry));
       return { ok: true };
     },
+    async remove(key) { await store.delete(key); },
   };
 }
 
@@ -43,6 +45,7 @@ export function durableSyncStore(namespace) {
     atomic: true,
     read: async (key) => (await call(key, { op: 'read' })).current ?? null,
     write: (key, base, entry) => call(key, { op: 'write', base, entry }),
+    remove: async (key) => { await call(key, { op: 'delete' }); },
   };
 }
 
@@ -63,6 +66,7 @@ export class SyncRecord {
     try { body = await request.json(); } catch { return Response.json({ error: 'bad request' }, { status: 400 }); }
     const current = (await this.storage.get('record')) ?? null;
     if (body?.op === 'read') return Response.json({ current });
+    if (body?.op === 'delete') { await this.storage.deleteAll(); return Response.json({ ok: true }); }
     if (body?.op === 'write' && valid(body.entry) && (body.base === null || typeof body.base === 'string')) {
       if ((current?.version ?? null) !== body.base) return Response.json({ ok: false, current });
       await this.storage.put('record', body.entry);

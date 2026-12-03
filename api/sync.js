@@ -27,7 +27,7 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra },
 });
 
-const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
+export const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
 
 // The stored entry and its readable copy. A copy that can't be opened (CONNECT_SECRET changed)
 // counts as no copy: devices upload theirs again over it.
