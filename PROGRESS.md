@@ -335,3 +335,25 @@ Still open, unchanged (decisions for William, see `_WILLIAM-6H-QUEUE.md`):
 - Redeploying id.cumuluscloud.app and the AdMob production units for other apps need William's OK or supply.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+### 3 December 2026, ninth round of the 12-hour window (Claude Code, Haiku 5.5)
+
+Re-audited the brief, STORE-LAUNCH-RULES.md and the `_WILLIAM-6H-QUEUE.md` entries against HEAD 7eaa61a. No product code gap that this session can close alone, so no product code changed in this round.
+
+- AdMob: release banners from `mobile/www/ads-config.js`, debug builds use Google TEST units. Unchanged.
+- HRVST: collector `public/hrvst-usage.js` unchanged, app id `scalvs`, `HRVST_USAGE_URL` unset means idle. Store rule 5 says keep HRVST code as is, so no further tracking was added.
+- Cognito: `git grep -i cognito` finds only `tests/no-cognito.test.js` and the rejected-token case in `tests/scalvs-agent.test.js`.
+- Store rules 2–4: account deletion page and control, `PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption`, `GADApplicationIdentifier`, `NSUserTrackingUsageDescription`, and `allowBackup="false"` in the Android manifest are present.
+
+Checks on this round:
+- `npm test`: 345/345 pass. `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready.
+- Android test gate: `npx cap sync android` (mobile) OK, admob 8.3.0 and app 8.1.2 detected. `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL (`EXIT=0`).
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 7298 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`. The device reported no network connection, so the check covers launch and stability only.
+
+Still open (decisions or other repos, unchanged):
+- Store rule 1: direct Google and Apple buttons need the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`. The sign-in screen names only the providers the issuer returns. The live ID server was redeployed by another session (see the queue), which still needs the hint for direct buttons.
+- Store rule 5: HRVST consent gate, William's decision (a) add a gate or (b) leave HRVST out of store builds.
+- Two store-launch branches (`feat/scalvs-12h-claude-build` and `origin/feat/scalvs-build-2026-12-03`) still need a decision on which one is the store line.
+- AdMob production app and ad unit IDs, Google Play developer account and upload key: William to supply. Builds keep Google TEST IDs until then.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
