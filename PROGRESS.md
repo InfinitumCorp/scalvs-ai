@@ -1424,3 +1424,29 @@ Still open, unchanged (UI, copy or William's decision): the in-app Delete accoun
 the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint), the live
 providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
 the tool-policy `allow`/`ask` effects (stored, not enforced; a design decision), and the HRVST consent gate.
+
+### Overnight build round 78 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 382/382. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Picked the last data-loss gap in the rotation chain: a sync copy that could not be opened under either secret
+read as "no copy", so the next save from any device (base `null`) overwrote the other devices' agents, teams,
+Context Vault, runs and forecasts. Automations (round 73) and connectors (round 76) already answer 503 in that case.
+
+Policy change, made on purpose: round 42 (and the round 77 note) had kept "a copy under the wrong secret is
+replaced by the next save". That is reversed here so sync follows the same rule as the other stores. Consequence:
+an account whose copy was sealed under a secret that is neither current nor previous now gets 503 on sync until
+the secret is restored (or the copy is deleted with the account). The device keeps its local copy and retries with
+backoff, so nothing is lost on the person's side. If William would rather accept the overwrite, this is the one
+place to change back: `readRecord` in `api/sync.js`.
+
+| Change | Where | Tests |
+|---|---|---|
+| `readRecord` throws `UNREADABLE` when a stored copy opens under neither secret (a missing or deleted copy is still empty). `GET` and `POST /api/sync` answer 503 with "Nothing was changed" and write nothing. Account summary and export already answer 503 for `UNREADABLE` (`api/account.js`), so they follow. Account deletion does not read the copy and still works | `api/sync.js` | `tests/sync.test.js`: the two tests that pinned the old replacement behaviour now assert 503, a refused save, and that the copy opens again with the old secret; the "neither secret" test also checks a POST with base `null` gets 503 |
+
+Checks: `npm test` 382/382, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Still open, unchanged (UI, copy or William's decision): the in-app Delete account control and in-app privacy policy link,
+the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint), the live
+providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
+the tool-policy `allow`/`ask` effects (stored, not enforced; a design decision), and the HRVST consent gate.

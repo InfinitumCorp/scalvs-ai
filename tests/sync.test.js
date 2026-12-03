@@ -257,17 +257,21 @@ test('with the SYNC_RECORD Durable Object: the version check and write are one s
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
 });
 
-test('a record that can no longer be opened (secret changed) is replaced by the next save', async () => {
+test('a copy that can no longer be opened (secret changed) is never overwritten: 503, nothing written, and it opens again with the old secret', async () => {
   const env = makeEnv();
   const handler = createSyncHandler({ verify });
+  const original = env.CONNECT_SECRET;
   const laptop = device(handler, env, 'cid_s', [agent('a1', 'Kept')]);
   await laptop.s.pull();
   env.CONNECT_SECRET = 'rotated';
+  const get = await handler(new Request(`${ORIGIN}/api/sync`, { headers: { authorization: `Bearer ${tokenFor('cid_s')}` } }), env);
+  assert.equal(get.status, 503);
   laptop.edit((st) => { st.agents.push(agent('a2', 'New')); });
-  assert.equal(await laptop.s.flush(), 'synced');
+  assert.notEqual(await laptop.s.flush(), 'synced');
+  env.CONNECT_SECRET = original;
   const phone = device(handler, env, 'cid_s', []);
   await phone.s.pull();
-  assert.deepEqual(phone.state.agents.map((x) => x.name), ['Kept', 'New']);
+  assert.deepEqual(phone.state.agents.map((x) => x.name), ['Kept']);
 });
 
 test('a copy sealed under the previous CONNECT_SECRET opens during a rotation, and the next save re-seals it', async () => {
@@ -289,16 +293,27 @@ test('a copy sealed under the previous CONNECT_SECRET opens during a rotation, a
   assert.deepEqual(after.state.agents.map((x) => x.name), ['Kept', 'New']);
 });
 
-test('a copy sealed under a secret that is neither current nor previous still counts as no copy', async () => {
+test('a copy sealed under a secret that is neither current nor previous is never read as empty or overwritten', async () => {
   const env = makeEnv();
   const handler = createSyncHandler({ verify });
-  const laptop = device(handler, env, 'cid_q', [agent('a1', 'Lost')]);
+  const laptop = device(handler, env, 'cid_q', [agent('a1', 'Kept')]);
   await laptop.s.pull();
   env.CONNECT_SECRET = 'rotated';
   env.CONNECT_SECRET_PREVIOUS = 'some-other-secret';
+  const headers = { authorization: `Bearer ${tokenFor('cid_q')}`, 'content-type': 'application/json' };
+  const get = await handler(new Request(`${ORIGIN}/api/sync`, { headers }), env);
+  assert.equal(get.status, 503);
+  assert.equal((await get.json()).doc, undefined);
+  const post = await handler(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers, body: JSON.stringify({ doc: { agents: [agent('x', 'X')] }, base: null }) }), env);
+  assert.equal(post.status, 503);
   const phone = device(handler, env, 'cid_q', []);
-  await phone.s.pull();
+  assert.notEqual(await phone.s.pull(), 'synced');
   assert.deepEqual(phone.state.agents, []);
+  env.CONNECT_SECRET = 'test-secret';
+  delete env.CONNECT_SECRET_PREVIOUS;
+  const back = device(handler, env, 'cid_q', []);
+  await back.s.pull();
+  assert.deepEqual(back.state.agents.map((x) => x.name), ['Kept']);
 });
 
 const runOf = (id, createdAt, extra = {}) =>({ id, title: 'Atlas', task: `Task ${id}`, status: 'completed', createdAt, finishedAt: createdAt + 5, current: 1, steps: [{ agentId: 'a1', name: 'Atlas', status: 'done', output: `Answer ${id}`, mode: 'live', thinking: 'not synced' }], attached: [], ...extra });

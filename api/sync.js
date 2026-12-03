@@ -18,7 +18,7 @@
 //
 // Only settings people make are synced. Runs, the simulated wallet, plan and billing are not:
 // the plan comes from the Cumulus ID entitlement, and the prototype wallet stays per browser.
-import { seal, open, openWithPrevious, sha256, randomId } from './_vault.js';
+import { seal, open, openWithPrevious, sha256, randomId, unreadableRecord } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
 import { sanitizeDoc, MAX_BYTES } from '../src/sync-doc.js';
 import { syncStore } from './_sync-store.js';
@@ -37,13 +37,14 @@ const openCopy = async (env, sealed) => {
   try { return await open(env, sealed); } catch { return openWithPrevious(env, sealed); }
 };
 
-// The stored entry and its readable copy. A copy that can't be opened under either secret counts as
-// no copy: devices upload theirs again over it. (Exported for api/account.js.)
+// The stored entry and its readable copy. A copy that can't be opened under either secret throws UNREADABLE:
+// it is never read as no copy, because a save from a device would then overwrite the other devices' items
+// (same rule as automations and connectors). The handler answers 503 and writes nothing. (Exported for api/account.js.)
 export async function readRecord(env, store, key) {
   const entry = await store.read(key);
   if (!entry) return { entry: null, doc: null };
   if (entry.deleted) return { entry, doc: null };
-  try { return { entry, doc: sanitizeDoc(await openCopy(env, entry.sealed)) }; } catch { return { entry, doc: null }; }
+  try { return { entry, doc: sanitizeDoc(await openCopy(env, entry.sealed)) }; } catch { throw unreadableRecord(); }
 }
 
 /** The /api/sync handler. Options are for tests; production reads process.env. */
@@ -72,7 +73,12 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
     const store = syncStore(env);
     const key = await recordKey(cid);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const { entry, doc } = await readRecord(env, store, key);
+      let read;
+      try { read = await readRecord(env, store, key); } catch (e) {
+        if (e?.code === 'UNREADABLE') return json({ error: 'Your synced data cannot be opened right now. Nothing was changed. Try again later.' }, 503);
+        throw e;
+      }
+      const { entry, doc } = read;
       // A deleted account (tombstone) has no version, so a save from a device that holds nothing starts over,
       // and a device holding an older copy gets `deleted` back. Its epoch is the one the copy had.
       const deleted = Boolean(entry?.deleted);
