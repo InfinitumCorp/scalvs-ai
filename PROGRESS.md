@@ -760,3 +760,25 @@ Not done, and needs William's decision before wiring:
 - Once decided, wire the gate into `startCheckout` and `openPortal` (or the Earnings buttons), and add a test for the chosen path.
 
 Checks: `npm test` 320/320, `npm run check` OK (64 files), `npm run build` OK (`dist/ ready`).
+
+### Overnight build round 48 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 3 (AdMob consent). Checked the store items again: `targetSdk` is already 36 (`mobile/android/variables.gradle`), `ITSAppUsesNonExemptEncryption` is set, and `docs/play-data-safety.md` exists. The remaining items are decisions or credentials, so no code was changed for them.
+
+This round adds a behavioural test for the optional AdMob banner in `mobile/www/ads.js`, with no change to `ads.js`. It runs the real file in a sandbox with a fake AdMob plugin and checks that:
+
+- ads are off in the shipped config, and nothing reaches the plugin while they are off, on web, or when the plugin is missing;
+- the UMP consent check runs first, and a required consent form is shown before `initialize`;
+- a declined consent form means no banner;
+- a failed consent check returns false and can be retried;
+- debug builds use the Google test units and are flagged as testing, and release builds use the production unit.
+
+| Change | Where | Tests |
+|---|---|---|
+| Regression guard for the existing ads and UMP flow (test only) | `tests/ads-consent-gate.test.js` (new, 10 tests) | itself |
+
+**Conflict left open for William (not changed):** `tests/ios-privacy-manifest.test.js` requires that the app never calls `requestTrackingAuthorization` and that the manifest says `NSPrivacyTracking` is false. The AdMob banner can serve personalised ads, and store rules section 3 says an app that tracks must request ATT first, or serve only non-personalised ads. The current design avoids ATT by claiming no tracking. Either the no-tracking claim is correct (the ads are non-personalised without ATT, which needs confirming against the AdMob iOS setup), or ATT and a non-personalised fallback need adding. That is a policy decision, so it was not made here.
+
+Checks: `npm test` 330/330, `npm run check` OK (64 files), `npm run build` OK (`dist/ ready`).
+
+Still open, unchanged: in-app Delete account (UI, needs approval), server-side account wipe, app privacy policy wording, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), the ATT question above, the Apple audio data type, the wiring of the iOS external-checkout gate (round 47), and the HRVST consent gate (William's decision).
