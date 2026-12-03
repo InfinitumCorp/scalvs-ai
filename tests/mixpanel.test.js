@@ -36,3 +36,16 @@ test('vendored SDK keeps autocapture, replay and IP geolocation off', () => {
   assert.match(vendor, /initInfinitumMixpanel/);
   assert.match(vendor, /record_sessions_percent:0/);
 });
+
+test('native apps never start Mixpanel: the init and the shipped bundle both defer to native', () => {
+  // The Android and iOS WebViews load this same web app. Mixpanel must stay off there,
+  // as scripts/mixpanel-vendor/init.mjs intends (store-rule section 3, docs/play-data-safety.md).
+  const init = readFileSync(new URL('../scripts/mixpanel-vendor/init.mjs', import.meta.url), 'utf8');
+  const vendor = readFileSync(new URL('../public/mixpanel.vendor.js', import.meta.url), 'utf8');
+  for (const src of [init, vendor]) {
+    assert.match(src, /__INFINITUM_ANALYTICS_NATIVE__/);
+    assert.match(src, /__INFINITUM_AMPLITUDE_NATIVE__/);
+    assert.match(src, /Capacitor/);
+    assert.match(src, /appassets\.androidplatform\.net/);
+  }
+});

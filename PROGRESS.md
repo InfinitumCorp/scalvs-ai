@@ -2267,3 +2267,19 @@ Checked from the repo, no change needed:
 - Mixpanel: off unless `MIXPANEL_PROJECT_TOKEN` is set (`scripts/mixpanel-boot.mjs`). The privacy wording must name it only when a token is configured. This is the same open decision as round 54.
 
 Not changed: no store-rules item can be closed by a code change alone. The open items are unchanged from round 55 and each needs William (wording, host, another repo's `provider` hint, checkout choice, ATT, HRVST consent gate, `allowBackup`) or the approved shell commands above.
+
+### Overnight build round 57 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), test added, no product code change
+
+Baseline: `npm test` 430/430, `npm run check` OK (66 files). `git status` was refused as "requires approval" this round, so the
+tree state was checked from the test and file reads only.
+
+Mixpanel in native apps (store rule 3, `docs/play-data-safety.md`): `scripts/mixpanel-vendor/init.mjs` returns before `mixpanel.init` when
+`__INFINITUM_ANALYTICS_NATIVE__` or `__INFINITUM_AMPLITUDE_NATIVE__` is set, when `window.Capacitor` reports a non-web platform,
+or on the `appassets.androidplatform.net` host. The Android and iOS WebViews load this same web app, so the native shells never start Mixpanel.
+This was true in the code but untested. New test in `tests/mixpanel.test.js` pins those checks in both the source and the shipped
+`public/mixpanel.vendor.js`, so a rebuild cannot drop them. Test-only; no behaviour change.
+
+Still open, unchanged from round 56 (each needs William, another repo, or an approved shell command): privacy policy wording and link
+target (the draft and `privacy.html` say "No analytics", the web app loads Amplitude and Mixpanel page views and sessions when configured),
+the `scalvs.app` deletion host, the Cumulus ID `provider` hint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout
+choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
