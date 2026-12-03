@@ -1591,3 +1591,25 @@ Tests: `tests/account-delete-panel.test.js` (5 tests). Hidden when signed out; a
 Still open: the web deletion-page host (`scalvs.app` placeholder), the Google and Apple sign-in copy and buttons (`public/cumulus-bar.js`, and the Cumulus ID `provider` hint), the live providers check, the ATT decision, the iOS external-checkout gate, the tool-policy `allow`/`ask` effects and the HRVST consent gate (rules section 5).
 
 Checks: `npm test` 394/394, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+### Overnight build round 14 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 394/394. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Store rules section 3: "Every app links its privacy policy inside the app (Settings or About)". No in-app link existed
+(searched `src/`, `index.html`, `public/`). Added one line on the Earnings & account page, the same page as the
+in-app Delete account panel (round 13), above the reset line. It links the SCALVS privacy page `privacy.html`
+(relative, so it resolves on the web app and the `dist/` build), always shown, signed in or out. No existing panel,
+style or layout is changed.
+
+| Change | Where | Tests |
+|---|---|---|
+| "Privacy policy" link on the Earnings & account page (`#privacy-policy-link`, opens `privacy.html` in a new tab) | `src/views/earnings.js` | `tests/account-delete-panel.test.js` (new test: link present with no Cumulus ID signed in) |
+
+Checks: `npm test` 395/395, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Open, for William: (1) the store listing URL and whether the privacy link should also point at a `scalvs.app` absolute
+URL for the Play listing and the mobile bundle (the mobile `www` bundle may not carry `privacy.html`, so check the
+native build before relying on the relative link there); (2) the Google and Apple sign-in copy and buttons, the live
+providers check, the web deletion-page host, the ATT decision, the iOS external-checkout gate, the tool-policy
+`allow`/`ask` effects and the HRVST consent gate, as listed in round 13.

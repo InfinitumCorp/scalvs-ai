@@ -298,6 +298,8 @@ export function render() {
 
   ${deletePanel()}
 
+  <p class="center small"><a href="privacy.html" target="_blank" rel="noopener" id="privacy-policy-link">Privacy policy</a></p>
+
   <p class="center"><button class="btn ghost sm" data-action="reset">Reset prototype data</button></p>`;
 }
 

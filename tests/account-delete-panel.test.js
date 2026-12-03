@@ -33,6 +33,16 @@ const deleteCalls = (calls) => calls.filter((c) => (c.url ?? c) === '/api/accoun
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+test('the privacy policy is linked inside the account page, signed in or out (store rules section 3)', () => {
+  const prev = globalThis.window;
+  delete globalThis.window;
+  try {
+    assert.match(render(), /<a href="privacy\.html"[^>]*id="privacy-policy-link"[^>]*>Privacy policy<\/a>/);
+  } finally {
+    if (prev !== undefined) globalThis.window = prev;
+  }
+});
+
 test('signed out: no delete control is shown', () => {
   const prev = globalThis.window;
   delete globalThis.window;
