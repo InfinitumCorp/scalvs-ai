@@ -1450,3 +1450,21 @@ Still open, unchanged (UI, copy or William's decision): the in-app Delete accoun
 the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint), the live
 providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
 the tool-policy `allow`/`ask` effects (stored, not enforced; a design decision), and the HRVST consent gate.
+
+### Overnight build round 79 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 382/382, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`), all run on this branch.
+
+Checked against the brief and `STORE-LAUNCH-RULES.md`:
+- Cognito (brief top priority, rules section 0): no Cognito sign-in path, setting, SDK or doc outside the tests. `tests/no-cognito.test.js` guards it.
+- Amplitude CSP (brief): the web app sets no Content-Security-Policy (the only CSP is in `desktop/offline.html`), so there is no `connect-src` to extend.
+- Android: `targetSdkVersion` 36 (`mobile/android/variables.gradle`), above the Play minimum of 35.
+- iOS: `PrivacyInfo.xcprivacy` is present and `Info.plist` has the purpose strings for the protected resources in use, plus `ITSAppUsesNonExemptEncryption`.
+- `docs/play-data-safety.md` exists and matches the code; its open items are the same as the list above.
+
+No unblocked store item is left that can be built without a visible UI change or a decision from William. The two that
+block review are both UI and need his approval:
+- In-app Delete account control (rules section 2, Apple 5.1.1(v) and Play). The endpoint `POST /api/account/delete` is built and tested, but SCALVS has no account or settings screen to put the button on.
+- Visible sign-in copy that names Google and Apple (rules section 1). The copy is in the shared sign-in bar, `public/cumulus-bar.js`.
+
+Both need William's go-ahead before they are built. Outside this repo: the Cumulus ID `provider` hint and the live providers check (infinitum-nexus), and the Apple credentials on the ID server at deploy.
