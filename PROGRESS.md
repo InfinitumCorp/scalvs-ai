@@ -2608,3 +2608,15 @@ Checked in files, consistent, no change needed:
 - Section 3 (iOS privacy manifest): `mobile/ios/App/App/PrivacyInfo.xcprivacy` declares the collected data types, `NSPrivacyTracking` false, and the UserDefaults reason `CA92.1`. `Info.plist` has purpose strings for microphone, camera and photo library, and an ATT string (`NSUserTrackingUsageDescription`). The app does not call ATT, so the manifest stays accurate.
 
 Why no product change: the in-app privacy link still opens `privacy.html` (the Chrome extension policy). The app policy draft in `docs/privacy-policy-app-DRAFT.md` is unpublished until William approves the wording, fills the brackets and decides the **DECISION** items. The other open store items are unchanged (HRVST consent gate, ATT, iOS external checkout, production AdMob IDs, the live `/api/auth/providers` check, and the direct Google and Apple buttons, which need the `provider` hint in cumulus-id). No failing test or broken flow was found.
+
+### Overnight build round 25 (store-launch series, 3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). The tree was clean at the start. `npm run build` was not re-run (no source change).
+
+Checked in files, consistent, no change needed:
+- Store rules section 0 (Cognito): still removed; `tests/no-cognito.test.js` guards it.
+- Section 1 (sign-in): the only sign-in prompt is `src/views/earnings.js`. It names Google or Apple only when `src/sign-in-providers.js` gets them from `<issuer origin>/api/auth/providers`, and `socialButtonsFor` keeps Google off iOS and macOS unless Sign in with Apple is offered too. Tested in `tests/sign-in-providers.test.js`.
+- Section 3 (AdMob and UMP): `mobile/www/ads.js` runs `requestConsentInfo` and the consent form before `initialize`. Ads are off in the shipped config. `tests/ads-consent-gate.test.js` and `tests/ad-unit-ids-match.test.js` cover this.
+- Section 4 (Android): `targetSdkVersion` is 36 (`mobile/android/variables.gradle`). The manifest declares only INTERNET, ACCESS_NETWORK_STATE and RECORD_AUDIO. `tests/play-data-safety.test.js` ties the manifest permissions, the target SDK and the doc together. The AD_ID permission comes in only with the AdMob SDK merge, and the doc already says to check the merged manifest once ads are on.
+
+Why no product change: the in-app privacy link still opens `privacy.html` (the extension policy). An app policy needs William's approved wording and public host, so none is drafted or linked here. The other open items (HRVST consent gate, ATT, iOS external checkout, production AdMob IDs, the direct Google and Apple buttons that need the `provider` hint in cumulus-id, and the live `/api/auth/providers` check) each need a decision, a change in another repo, or shell approval. No failing test or broken flow was found.
