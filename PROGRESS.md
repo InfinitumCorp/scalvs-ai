@@ -2198,3 +2198,60 @@ Not changed, and why: the highest-impact open item remains `privacy.html` and `d
 Shell: `git status` was refused as "requires approval" in this session, so this entry could not be checked against the tree, and the commit step depends on an approved `git` run.
 
 Not run: `plutil -lint` on the iOS plists (needs a Mac shell; not worked around).
+
+### Overnight build round 53 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no code change
+
+Every Bash call was refused as "requires approval" this round, including a plain `git -C <repo> status --short`. So
+`npm test`, `npm run check`, `npm run build`, `git status` and `git commit` could not run. This entry is the only edit,
+left uncommitted for an approved `git` run. No code was changed, because a change I cannot test would break the
+"tests pass" rule.
+
+Brief top priority (Cognito, rules section 0): still removed. The only mentions are the guards `tests/no-cognito.test.js`,
+`tests/no-own-sign-in.test.js`, `tests/sign-in-providers.test.js` and the refused-issuer case in `tests/scalvs-agent.test.js`.
+Read-only check, from file search.
+
+Open items, unchanged from round 52: the privacy policy wording and link target (`privacy.html` and
+`docs/privacy-policy-app-DRAFT.md` say "No analytics" while the web app loads Amplitude page views and sessions),
+the in-app Delete account control (UI, needs approval), the `scalvs.app` deletion host, the Cumulus ID `provider` hint
+(infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate,
+`android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
+
+Next step once shell approval is granted: `npm test`, `npm run check`, `npm run build`, then commit rounds 48 to 53 with
+the trailer `Co-Authored-By: Claude Haiku <noreply@anthropic.com>`.
+
+### Overnight build round 54 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures (this round's shell accepted `npm test` with a `--prefix` flag).
+`git` commands were refused as "requires approval" again (a plain `git -C <repo> status --short` and `git log`), so
+the tree state and commit could not be checked from the shell this round. Rounds 48 to 54 need one approved `git` run.
+
+Corrections to the round 52 and 53 notes, from a file search:
+- The in-app Delete account control is already present: `src/views/earnings.js`, `api/account.js`, `src/account-data.js`,
+  pinned by `tests/account-delete-panel.test.js`, `tests/account-delete.test.js` and `tests/account-delete-page.test.js`.
+  It is not an open item.
+- The sign-in hint copy for Google and Apple (store rules section 1) is in `src/sign-in-providers.js` (`signInHint`),
+  naming only the providers the issuer returns.
+- iOS purpose strings present in `mobile/ios/App/App/Info.plist`: microphone, camera, photo library, tracking (unused).
+- Android `targetSdkVersion` 36 and the UMP consent gate in `mobile/www/ads.js` are unchanged from round 51.
+
+Found, not changed (needs William): the repo also contains Mixpanel (`scripts/mixpanel-boot.mjs`, `public/mixpanel-boot.js`,
+`docs/MIXPANEL.md`, `tests/mixpanel.test.js`) next to Amplitude. The brief and the privacy drafts name only Amplitude.
+Any policy wording fix must name every vendor the web app actually loads, so the vendor list has to be confirmed first.
+
+Open items, unchanged: privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID `provider`
+hint (infinitum-nexus, another repo), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST
+consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
+
+### Overnight build round 55 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures; `npm run check` OK (66 files); `npm run build` OK (`dist/ready`). `git` ran this round.
+
+Brief top priority (Cognito, rules section 0): still removed. A search across the repo finds the word only in the guard tests (`tests/no-cognito.test.js`, `tests/no-own-sign-in.test.js`, `tests/sign-in-providers.test.js`, the refused-issuer case in `tests/scalvs-agent.test.js`) and in this file. No Cognito code, SDK, COGNITO_* setting or sign-in path remains.
+
+Store-rules items re-checked against the repo (no change needed):
+- Rule 1: the sign-in prompt in `src/views/earnings.js` shows "Sign in with Cumulus ID" and "Create a Cumulus ID". Direct Google and Apple buttons still wait for the Cumulus ID `provider` hint in infinitum-nexus (another repo), as rule 1 requires.
+- Rule 2: `POST /api/account/delete` and the in-app delete panel exist, and `account-delete.html` is served at `/account/delete/`.
+- Rule 3: `mobile/ios/App/App/PrivacyInfo.xcprivacy` declares tracking off, the data types the code sends (user ID, user content, photos, Amplitude product interaction and device ID) and the UserDefaults reason CA92.1. `tests/ios-privacy-manifest.test.js` pins it. Mixpanel is not in `mobile/`, so the iOS manifest does not need a Mixpanel entry. The in-app privacy link is `#privacy-policy-link` in `src/views/earnings.js`.
+- Amplitude CSP: still no Content-Security-Policy in the web app or the Worker (only `desktop/offline.html`), so nothing to extend.
+
+Not changed: no unblocked item is left that a code change can close without William. The open items are the same as round 54: privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID `provider` hint, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
