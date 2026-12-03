@@ -703,3 +703,17 @@ Checks: `npm test` 308/308, `npm run check` OK (62 files), `npm run build` OK.
 
 Not done here: signing still needs the certificates and provisioning profiles for TestFlight and the App Store (William's Apple account, rules credentials section). Automatic signing is already set, so Xcode will fetch profiles once it is signed in with the team. Not verified on a Mac in this session.
 Still open, as in round 43: in-app Delete account (UI), server-side account wipe, privacy policy for the apps, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), HRVST consent gate (William's decision).
+
+### Overnight build round 44 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 1, the part that does not wait on Cumulus ID: deciding which social sign-in buttons an app may show. Pure logic, no DOM and no UI change. Nothing calls it yet; wiring it into the sign-in screen is the UI change, and the direct Google and Apple buttons still wait on the Cumulus ID `provider` hint.
+
+| Change | Where | Tests |
+|---|---|---|
+| `parseProviders` (keeps only `google`/`apple` from an id list, object list or `providers` array), `loadSignInProviders` (GET `<issuer origin>/api/auth/providers`; any failure gives an empty list), `socialButtonsFor` (shows only what the issuer lists; on iOS/macOS hides Google unless Apple is also offered, Guideline 4.8) | `src/sign-in-providers.js` (new) | `tests/sign-in-providers.test.js` (new, 7 tests) |
+
+Assumption to check: the shape of `/api/auth/providers` is not documented in this repo. The parser accepts three plausible shapes and treats anything else as "no providers", so the buttons stay hidden until the real response is confirmed.
+
+Checks: `npm test` 315/315, `npm run check` OK (63 files), `npm run build` OK.
+
+Still open, as in round 43: in-app Delete account (UI), server-side account wipe, app privacy policy, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), HRVST consent gate (William's decision).
