@@ -2554,3 +2554,14 @@ Store rules checked in files, consistent, no change needed:
 - Section 4 (targetSdk): 36 in `mobile/android/variables.gradle`, pinned by `tests/play-data-safety.test.js`.
 
 Why no product change: the open store items are unchanged from rounds 15 to 18 and each needs William's decision (the app privacy policy wording and host, the Amplitude off switch, the tool-policy `allow`/`ask` defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in infinitum-nexus (the Cumulus ID `provider` hint, direct Google and Apple buttons), or a live check. The live `GET https://id.cumuluscloud.app/api/auth/providers` check was not run (it needs shell approval). No failing test or broken flow was found.
+
+### Overnight run 14 (store-launch series, 3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). `npm run build` was not re-run (no source change).
+
+Store rules checked in files, consistent, no change needed:
+- Section 4 (Android): `AndroidManifest.xml` declares INTERNET, ACCESS_NETWORK_STATE and RECORD_AUDIO (the composer mic in the WebView). `backup_rules.xml` and `data_extraction_rules.xml` exclude `app_webview/` (the Cumulus ID session and localStorage). CI runs `assembleRelease bundleRelease` (`.github/workflows/mobile.yml`).
+- Section 4 (iOS): `ITSAppUsesNonExemptEncryption` is `false`. The AppIcon set has the single 1024 universal icon that current Xcode generates from.
+- Amplitude CSP rule: still no Content-Security-Policy in the web app or the Worker, so there is no `connect-src` to extend (see round 31 and earlier notes).
+
+Why no product change: the only open in-repo store blocker is the in-app privacy link, which opens the Chrome extension policy (`privacy.html`), not the app's policy (round 13). Publishing the app policy needs William's approval of the wording, the filled brackets and the public host. The other open items are unchanged from round 19 (decisions, infinitum-nexus, or the live provider check). No failing test or broken flow was found.
