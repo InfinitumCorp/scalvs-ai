@@ -1908,3 +1908,19 @@ Checked, nothing to change:
 Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` and `Info.plist`. The shell refused it for approval again. Run it on a Mac before the next TestFlight build.
 
 Why nothing was built: every remaining store-rules item still needs a decision, a credential, another repo or a UI change (the Cumulus ID account-deletion hand-off and its endpoint in infinitum-nexus, the Google and Apple `provider` hint, the live `GET /api/auth/providers` check, the `scalvs.app` deletion host, `ask`/`allow` enforcement, the iOS external-checkout wiring, ATT, the HRVST consent gate, and whether to keep `allowBackup`). No host or endpoint was invented.
+
+### Overnight build round 31 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 418/418. Brief top priority (Cognito) still holds: no sign-in path, setting, SDK or doc outside `tests/no-cognito.test.js`. Store items checked again and already in place: targetSdk 36, the Android permissions (RECORD_AUDIO is used by the composer's voice input), the in-app privacy link, the deletion page, and the in-app delete panel.
+
+Finding: `privacy.html` is the Chrome extension's policy ("No analytics, no advertising, no tracking"). The in-app "Privacy policy" link (`src/views/earnings.js`) points at it, and the store listings would need a URL. The web app contradicts it: `index.html` always loads Amplitude (page views and sessions), and Mixpanel is on whenever the production build has `MIXPANEL_PROJECT_TOKEN` (`.github/workflows/auto-deploy.yml`). Not changed here: the fix is wording and a link target, which William decides.
+
+| Change | Where | Tests |
+|---|---|---|
+| Draft app privacy policy for William's review, sourced from the code. Marked as not published; not copied into `dist/`; not linked. Holds `[brackets]` for facts only William can supply (contact, provider name, deletion host, children's age, ads, store data) | `docs/privacy-policy-app-DRAFT.md` (new) | `tests/privacy-app-draft.test.js` (new, 4 tests) |
+
+Open decision (flagged in the draft): the web app has Amplitude on with no switch to turn it off, and no switch for Mixpanel either. The internal store rules and the brief both require an off switch or a recorded reason. Adding one is a consent/UI decision for William.
+
+Checks: `npm test` 422/422, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Still open, unchanged (decisions, credentials or another repo): the privacy page content and link target (above), the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement, the iOS external-checkout wiring, ATT, the HRVST consent gate, and whether to keep `allowBackup`. Not run here: `plutil -lint` on the iOS plist and privacy manifest (needs a Mac shell).
