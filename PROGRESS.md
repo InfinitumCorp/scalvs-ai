@@ -1741,3 +1741,17 @@ Checked, all already in place (no change needed):
 - Sign-in copy names only the providers the issuer returns, per platform (rounds 15 and 19), guarded by `tests/sign-in-providers.test.js`.
 
 Why nothing was built: every remaining item needs a decision, a credential, an approval or a change in another repo. The header bar (`public/cumulus-bar.js`) is vendored from cumulus-id, so its sign-in copy should be re-copied there, not hand-edited here. The Google and Apple buttons need the Cumulus ID `provider` hint (infinitum-nexus). The live providers check needs approval. The `scalvs.app` deletion-page host, tool-policy `allow`/`ask` (needs an approval flow and a decision), the iOS external-checkout gate, ATT and the HRVST consent gate need William.
+
+### Overnight build round 22 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 401/401, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). Working tree clean before the build.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` is the guard; the only other mentions are in tests and this log.
+
+Stale open item corrected: the round 62 to 77 notes said sync copies (`api/sync.js`) have no previous-secret fallback. They do: a copy sealed under `CONNECT_SECRET_PREVIOUS` still opens and the next save re-seals it (`api/sync.js`, rotation note at its top). Nothing to build.
+
+Checked, nothing to change: ATT has no tracking call and `NSUserTrackingUsageDescription` is unused (whether AdMob personalises ads is still William's call); the iOS external-checkout gate is a helper in `src/store-payments.js` that is not wired (StoreKit versus hiding paid plans is William's choice, and hiding them would change the UI).
+
+Why nothing was built: every remaining store item is a UI change, a copy change, an approval, a credential, a decision, or a change in the infinitum-nexus repo. The live `GET https://id.cumuluscloud.app/api/auth/providers` check is still waiting for William's approval, so it was not run.
+
+Still open, unchanged: the in-app privacy policy link wording and sign-in copy naming Google and Apple (UI or copy), the Google and Apple buttons (blocked on the Cumulus ID `provider` hint, infinitum-nexus), the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), tool-policy `allow`/`ask` effects, and the HRVST consent gate (William's decision).
