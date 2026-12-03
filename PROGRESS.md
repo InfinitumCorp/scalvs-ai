@@ -4,6 +4,13 @@ Times are Europe/Moscow.
 
 ## Ship checklist (kept current, 3 December 2026)
 
+Round 18 (3 Dec, about 11:20 MSK, 12h session): verification round, no product code changed.
+- Checks: `npm test` 365/365, `npm run check` syntax OK (71 files), `npm run build` `dist/` ready. Working tree clean before this entry.
+- Store rule 0 (Cognito): `git grep -i cognito` finds only `tests/no-cognito.test.js`, `tests/sign-in-providers.test.js`, `tests/no-own-sign-in.test.js`, and the rejected-issuer case in `tests/scalvs-agent.test.js`. No sign-in path or SDK remains.
+- HRVST: `public/hrvst-usage.js` is the official collector (diff shows only the vendored header line). `scripts/hrvst-boot.mjs` starts it as app `scalvs` only when `HRVST_USAGE_URL` is an https `/v1/usage` URL; the variable is unset here, so nothing is sent and no production host is invented. `src/usage.js` queues `track`/`screen`/`feature` calls from `src/runner.js`, `src/forecaster.js` and `src/app.js` until the collector is up. Store rule 5 (consent gate) is still William's decision.
+- Android gate (TECNO KM4, `14840705AJ005129`): `npx cap sync android` (from `mobile/`) OK. `gradlew assembleDebug testDebugUnitTest lintDebug` with the default network FAILED at `:app:checkDebugAarMetadata`: this sandbox cannot resolve `dl.google.com` (DNS "No such host"), so `play-services-ads` could not be listed. Re-run with `--offline` against the Gradle cache: BUILD SUCCESSFUL (GRADLE_EXIT 0, 235 tasks). Debug APK `install -r` Success, `app.scalvs` launched, pid 12982 after 15 s, `FATAL EXCEPTION` 0, `ANR in app.scalvs` 0. Re-run the online build on a machine with Google Maven access before release.
+- Open ship items found this round (copy and UI decisions, not changed here because they alter shipped text or tiles): the Accounts screen copy says "Connections are simulated in this prototype" and the reset dialog says "Reset all prototype data?" (`src/i18n/catalogs.js`, `src/i18n/locales/*.json`); the FIRM suite shows "Coming soon" tags on tiles (`src/firm/firm-suite.js`). Each needs a product call before release.
+
 Round 17 (3 Dec, 06:52 MSK, 12h session): verification and branch review, no product code changed.
 - Checks: `npm test` 365/365 pass, `npm run check` syntax OK (71 files), `npm run build` `dist/` ready. Working tree clean; branch equal to `origin/feat/scalvs-12h-claude-build` before this entry.
 - Android gate (TECNO KM4, `14840705AJ005129`): `npx cap sync android` OK (admob 8.3.0, app 8.1.2). `gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL, GRADLE_EXIT 0. Debug APK `install -r` Success, `app.scalvs` launched, pid 30414 after 15 s, `FATAL EXCEPTION` 0, `ANR in app.scalvs` 0, versionName 1.0.
