@@ -39,6 +39,10 @@ const memoryKv = {
 export const kv = (env) => env?.CONNECT || memoryKv;
 
 let devKey;
+async function aesKeyFor(secret) {
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode(`scalvs-connect:${secret}`));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
 async function key(env) {
   const secret = cfg(env, 'CONNECT_SECRET');
   if (!secret) {
@@ -47,8 +51,7 @@ async function key(env) {
     devKey ??= crypto.getRandomValues(new Uint8Array(32));
     return crypto.subtle.importKey('raw', devKey, 'AES-GCM', false, ['encrypt', 'decrypt']);
   }
-  const raw = await crypto.subtle.digest('SHA-256', enc.encode(`scalvs-connect:${secret}`));
-  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return aesKeyFor(secret);
 }
 
 export async function seal(env, obj) {
@@ -58,10 +61,23 @@ export async function seal(env, obj) {
   out.set(iv); out.set(ct, iv.length);
   return b64url(out);
 }
-export async function open(env, text) {
+async function decryptWith(cryptoKey, text) {
   const data = unb64url(text);
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, await key(env), data.slice(12));
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, cryptoKey, data.slice(12));
   return JSON.parse(dec.decode(pt));
+}
+export async function open(env, text) {
+  return decryptWith(await key(env), text);
+}
+/**
+ * Opens a value sealed under the previous CONNECT_SECRET (CONNECT_SECRET_PREVIOUS), during a rotation.
+ * Throws when no previous secret is configured or the value does not open with it. The caller re-seals
+ * the value under the current secret on its next save.
+ */
+export async function openWithPrevious(env, text) {
+  const previous = cfg(env, 'CONNECT_SECRET_PREVIOUS');
+  if (!previous) throw new Error('CONNECT_SECRET_PREVIOUS is not set');
+  return decryptWith(await aesKeyFor(previous), text);
 }
 
 const emptyRecord = () => ({ connections: {}, custom: [] });

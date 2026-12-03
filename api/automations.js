@@ -26,7 +26,7 @@
 // automations follow them to every device; the first signed-in request moves this browser's
 // cookie-owned automations over. Without one, the browser's HttpOnly session cookie.
 
-import { kv, open, randomId, readSession, seal, sessionCookie, sha256 } from './_vault.js';
+import { kv, open, openWithPrevious, randomId, readSession, seal, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
 import { actFor } from './_internal.js';
 import { skillById } from '../src/skills.js';
@@ -80,7 +80,8 @@ async function load(env, owner) {
   if (!v) return [];
   if (typeof v !== 'string') return Array.isArray(v) ? v : [];
   let list;
-  try { list = v.startsWith('[') ? JSON.parse(v) : await open(env, v); } catch { throw unreadableError(); }
+  if (v.startsWith('[')) { try { list = JSON.parse(v); } catch { throw unreadableError(); } }
+  else list = await openOwnerList(env, v);
   return Array.isArray(list) ? list : [];
 }
 /** An automation as the person sees it: the server's bookkeeping (cid, fromBrowser, streaks, marks) removed. */
@@ -96,7 +97,14 @@ const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, await seal
 // read as empty: a save after that would silently replace the person's automations. So load throws UNREADABLE
 // (handle() answers 503; the cron skips the owner). Every save follows a load of the same owner, so none can
 // overwrite it. Account deletion removes the key directly (clearAutomations).
+// Rotation: while CONNECT_SECRET_PREVIOUS is set, a list sealed under the old secret still opens here, and the
+// save that follows it re-seals the list under the current secret. Once every list has been saved again, the
+// previous secret can be removed from the environment.
 const unreadableError = () => Object.assign(new Error('Saved automations cannot be opened with the current key.'), { code: 'UNREADABLE' });
+async function openOwnerList(env, text) {
+  try { return await open(env, text); } catch { /* not the current secret: try the previous one */ }
+  try { return await openWithPrevious(env, text); } catch { throw unreadableError(); }
+}
 /** The owner id a signed-in Cumulus ID's automations are stored under (hashed; see cidOwner). */
 export const automationOwner = (cid) => sha256(`auto:cid:${cid}`);
 /** Deletes an owner's automations (account deletion). Removes the key itself, so an unreadable list goes too. runDue skips an empty list, so the index can stay. */

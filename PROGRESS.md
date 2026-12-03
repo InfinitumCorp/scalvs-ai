@@ -1322,3 +1322,29 @@ Still open, unchanged (UI, copy, approval or William's decision): the in-app Del
 policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
 the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
 the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 74 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 375/375. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Picked the rotation plan that round 73 said was still needed before `CONNECT_SECRET` changes in production. A list
+sealed under the old secret now opens while `CONNECT_SECRET_PREVIOUS` holds that old secret, and the next save
+re-seals it under the current `CONNECT_SECRET`. Nothing is rewritten on read. Once every list has been saved again,
+the previous secret can be removed. Without `CONNECT_SECRET_PREVIOUS`, behaviour is as in round 73 (503, nothing
+overwritten).
+
+| Change | Where | Tests |
+|---|---|---|
+| `openWithPrevious` opens a value under `CONNECT_SECRET_PREVIOUS`; the owner-list loader tries the current secret, then the previous one, and only then throws `UNREADABLE`. The key derivation is shared with `seal` and `open` (same key as before) | `api/_vault.js`, `api/automations.js` (`openOwnerList`) | `tests/automations.test.js` (new test: old secret opens while configured, the next save re-seals under the new secret, a non-matching previous secret still gives 503) |
+| Env table and data-safety doc describe the rotation steps instead of "needs a plan" | `README.md`, `docs/play-data-safety.md` | none needed (text) |
+
+Checks: `npm test` 376/376, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Scope: this covers automation lists only. Connector records and sync copies still read as none after a rotation (as
+before), so the same previous-secret fallback is a separate item if those need it. The rotation itself (setting
+`CONNECT_SECRET_PREVIOUS` in production) is William's step; nothing was deployed or set here.
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
+the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
+the tool-policy `allow`/`ask` effects, and the HRVST consent gate.

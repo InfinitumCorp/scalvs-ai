@@ -792,6 +792,24 @@ test('owner lists are sealed at rest: no task or name in KV, a list stored as pl
   assert.deepEqual(after.data.automations.map((a) => a.task).sort(), ['New one', 'Old plain task']);
 });
 
+test('secret rotation: CONNECT_SECRET_PREVIOUS opens a list sealed under the old secret, and the next save re-seals it under the new one', async () => {
+  const env = makeEnv(); // sealed under 'test-automations-secret'
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('W'), body: { task: 'Rotate me', every: 'day' } });
+  const rotated = { ...env, CONNECT_SECRET: 'rotated-new-secret', CONNECT_SECRET_PREVIOUS: 'test-automations-secret' };
+  const read = await call(rotated, '/api/automations', { cookie: sid('W') });
+  assert.equal(read.res.status, 200, 'the old secret still opens the list while it is configured');
+  assert.equal(read.data.automations[0].task, 'Rotate me');
+  const ownerKey = ownerKeys(env)[0];
+  assert.equal(await open({ CONNECT_SECRET: 'rotated-new-secret' }, env._m.get(ownerKey)).then(() => false, () => true), true, 'not yet re-sealed by a read');
+  await call(rotated, '/api/automations', { method: 'POST', cookie: sid('W'), body: { task: 'After rotation', every: 'day' } });
+  const resealed = await open({ CONNECT_SECRET: 'rotated-new-secret' }, env._m.get(ownerKey));
+  assert.deepEqual(resealed.map((a) => a.task).sort(), ['After rotation', 'Rotate me'], 'the next save seals under the new secret');
+  const stillOld = await call({ ...env, CONNECT_SECRET: 'rotated-new-secret' }, '/api/automations', { cookie: sid('W') });
+  assert.equal(stillOld.res.status, 200, 'with the new secret alone it opens');
+  const wrongPrevious = await call({ ...env, CONNECT_SECRET: 'third-secret', CONNECT_SECRET_PREVIOUS: 'not-the-old-one' }, '/api/automations', { cookie: sid('W') });
+  assert.equal(wrongPrevious.res.status, 503, 'a previous secret that does not match is still unreadable, not empty');
+});
+
 test('a list that cannot be opened is never read as empty or overwritten: 503 on read and write, the stored value is untouched; account deletion still removes it', async () => {
   const env = makeEnv();
   await call(env, '/api/automations', { method: 'POST', cookie: sid('U'), body: { task: 'Kept task', every: 'day' } });
