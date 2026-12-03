@@ -1511,3 +1511,15 @@ Checked the tool-policy `allow`/`ask` open item again. It is a deliberate, docum
 Still open, same list as round 81, none buildable without a UI change or a decision: the in-app Delete account control and Settings/Account screen, the Google and Apple sign-in copy and buttons (`public/cumulus-bar.js`; the buttons also need the Cumulus ID `provider` hint), the live providers check, the `scalvs.app` deletion-page host (the repo uses `scalvs.app` as its canonical host everywhere, still pending William's confirmation), and the HRVST consent gate.
 
 No code changed in this round, so there is no new test. The only change is this log entry, committed together with the round 81 entry that was left uncommitted.
+
+### Overnight build round 9 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline, all run on this branch: `npm test` 382/382, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Brief top priority (Cognito, `STORE-LAUNCH-RULES.md` section 0): still done. Only `tests/no-cognito.test.js` and the other guard tests mention Cognito in the code tree.
+
+Checked the iOS external-checkout gate (`src/store-payments.js`, rules section 4). It is pure logic and still not called. Wiring it into `startCheckout` and `openPortal` (`src/billing.js`) would stop paid checkout in the iOS build, which is a behaviour change. The file says it waits on William's choice between StoreKit and hiding paid plans, so it is not wired here.
+
+Still open, same list as round 82, none buildable without a UI change, a live request or William's decision: the in-app Delete account control and Settings/Account screen, the Google and Apple sign-in copy and buttons (`public/cumulus-bar.js`, and the `provider` hint on the Cumulus ID side), the live `GET /api/auth/providers` check (the shell refused the request, so the response shape is still unverified), the `scalvs.app` deletion-page host, the ATT decision, the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+No code changed in this round, so there is no new test.
