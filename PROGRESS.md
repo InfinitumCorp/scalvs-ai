@@ -2127,3 +2127,62 @@ Live providers check (rules section 1): a read-only GET of `https://id.cumuluscl
 Why no build: the open store-rules items still need William (the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, the live providers check above, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `android:allowBackup`). None is a targeted code fix that keeps the layout and branding.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 48 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no code change
+
+The shell refused every Bash call this round, including a single `git -C <repo> status --short` with no compound
+parts, so `npm test`, `npm run check`, `npm run build` and `git commit` could not be run. Nothing was committed.
+The only edit is this entry, left uncommitted in the working tree so it can be committed with the next approved run.
+
+Brief top priority (Cognito, rules section 0): not re-checked this round; the guard is `tests/no-cognito.test.js` (round 7).
+
+Open items, unchanged from round 47: the live `GET /api/auth/providers` check (needs one approved GET), the
+privacy policy wording and link target (`privacy.html` still says "No analytics" while the web app loads Amplitude
+page views and sessions), the `scalvs.app` deletion host, `ask`/`allow` tool-policy effects, the iOS external-checkout
+choice, ATT, the HRVST consent gate, and `android:allowBackup`. Each needs William's decision, a credential, or a UI
+change he has to approve.
+
+Next step once Bash is approved: run `npm test`, `npm run check` and `npm run build`, then commit this entry and the
+live providers check result (pin its shape in `tests/sign-in-providers.test.js`).
+
+### Overnight build round 49 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no code change
+
+The shell refused every Bash call again this round, including a plain `git -C <repo> status --short` (answer: "requires
+approval"). So `npm test`, `npm run check`, `npm run build` and `git commit` could not be run, and no code was changed.
+The only edit is this entry, left uncommitted with the round 48 entry, so one approved run can test and commit both.
+
+Brief top priority (Cognito, rules section 0): not re-checked this round (no shell); the guard is `tests/no-cognito.test.js`.
+
+Open items, unchanged from round 48. Each needs William's decision, a credential, a live-server change or an approved
+shell command; none can be closed by a read-only edit that keeps the layout and branding:
+- Approve one shell session, then: `npm test`, `npm run check`, `npm run build`, one read-only GET of
+  `https://id.cumuluscloud.app/api/auth/providers` (pin its shape in `tests/sign-in-providers.test.js`), `plutil -lint` on the iOS plists.
+- Privacy policy wording and link target (`privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions).
+- `scalvs.app` deletion host, Cumulus ID deletion hand-off and `provider` hint (infinitum-nexus).
+- `ask`/`allow` tool-policy effects, iOS external-checkout choice (`src/store-payments.js`), ATT, HRVST consent gate, `android:allowBackup`.
+
+### Overnight build round 50 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), tests green, no new code
+
+Partial shell this round. `npm test` 430/430, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). These ran because they match approved prefixes.
+
+Refused as "requires approval" in this session, so not run: the one read-only `curl` GET of `https://id.cumuluscloud.app/api/auth/providers` (the live providers check, rules section 1), `plutil -lint` on `Info.plist` and `PrivacyInfo.xcprivacy`, and every `git` command (`git status`, `git -C ... status`). The `git` refusal means rounds 48 to 50 cannot be committed from this session. The round 48, 49 and 50 entries stay uncommitted in `PROGRESS.md` until an approved `git` run.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard. The sign-in hint is wired into the plans sign-in prompt (`src/views/earnings.js`, via `signInHint` and `loadSignInProviders`), pinned by `tests/sign-in-providers.test.js`.
+
+Why no build: no unblocked store-rules item is left that a code change can close without William. The open items are unchanged from round 49. I did not try to get around the shell approval (for example by re-wrapping the `curl`).
+
+Next step once shell approval is granted: `curl -sS -i https://id.cumuluscloud.app/api/auth/providers` (read-only), pin its shape in `tests/sign-in-providers.test.js`, `plutil -lint` both iOS plists, then `git add PROGRESS.md` and commit rounds 48 to 50 with the trailer `Co-Authored-By: Claude Haiku <noreply@anthropic.com>`.
+
+### Overnight build round 51 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures; `npm run check` OK (66 files); `npm run build` OK (`dist/ready`). The shell accepted these because they match approved prefixes. `git` commands ran this round, so rounds 48 to 50 are committed with this entry.
+
+Store-rules items re-checked against the repo:
+- Rule 4, Android targetSdk: `mobile/android/variables.gradle` sets `targetSdkVersion = 36` (above the 35 floor), pinned by `tests/play-data-safety.test.js`. Done.
+- Rule 4, iOS `ITSAppUsesNonExemptEncryption`: `mobile/ios/App/App/Info.plist` sets `<false/>`. Done.
+- Rule 0, Cognito: no Amplify or Cognito SDK, COGNITO_* setting or sign-in path left outside the guard tests (`tests/no-cognito.test.js`, `tests/no-own-sign-in.test.js`, the refused-issuer case in `tests/scalvs-agent.test.js`).
+- Amplitude CSP: no Content-Security-Policy is set by the web app or the Worker, so there is no `connect-src` to extend (round 31 note stands).
+
+Not run: `plutil -lint` on the iOS plists (the shell refused it as "requires approval"; not worked around). The live `GET /api/auth/providers` check is still pending for the same reason.
+
+Still open, and each needs William: the privacy policy wording and link target (`privacy.html` "No analytics" vs Amplitude page views and sessions), the `scalvs.app` deletion host, the Cumulus ID `provider` hint in infinitum-nexus, `ask`/`allow` tool-policy effects, the iOS external-checkout choice (`src/store-payments.js`), ATT, the HRVST consent gate, and `android:allowBackup="true"` (rule 4: back up only non-secret data; a change to backup behaviour is a decision).
