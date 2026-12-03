@@ -2069,3 +2069,13 @@ Round 41 fix is in the code: `connectorLabel` in `api/connectors.js` is used by 
 Why no build: every open store-rules item still needs a decision, a credential, an approval or another repo: the privacy policy content and link target (`privacy.html` still says no analytics while the web app loads Amplitude), the Cumulus ID deletion hand-off and `provider` hint (infinitum-nexus), the live `GET /api/auth/providers` check, the `scalvs.app` deletion host, tool-policy `allow`/`ask` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`. Sign-in copy naming Google and Apple, the in-app Delete account data control, `targetSdkVersion` 36 and the iOS privacy keys are already in place and tested.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 43 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: working tree clean at the start; `npm test` 430/430, no failures. `npm run check` and `npm run build` were not re-run (no source changed this round).
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Why no build: the open store-rules items are unchanged from round 42 and each still needs a decision, a credential, a live-server change or another repo. The most urgent is `privacy.html` (and `docs/privacy-policy-app-DRAFT.md`) saying "No analytics" while the web app loads Amplitude page views and sessions; correcting it is legal text plus a link target, pinned by `tests/privacy-no-analytics.test.js`, so it stays with William. `android:allowBackup="true"` (rule 4) and the `ask`/`allow` policy effects are also decisions.
+
+Not run here: `plutil -lint` (needs a Mac shell).
