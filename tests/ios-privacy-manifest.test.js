@@ -17,6 +17,7 @@ const KNOWN_DATA_TYPES = new Set([
   'NSPrivacyCollectedDataTypeProductInteraction', 'NSPrivacyCollectedDataTypeDeviceID',
   'NSPrivacyCollectedDataTypeEmailAddress', 'NSPrivacyCollectedDataTypeName',
   'NSPrivacyCollectedDataTypeCrashData', 'NSPrivacyCollectedDataTypePerformanceData',
+  'NSPrivacyCollectedDataTypePhotosorVideos',
 ]);
 const KNOWN_PURPOSES = new Set([
   'NSPrivacyCollectedDataTypePurposeAppFunctionality', 'NSPrivacyCollectedDataTypePurposeAnalytics',
@@ -74,6 +75,19 @@ test('every collected data type declares linked, tracking and purposes', () => {
     assert.match(e, /NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/);
     assert.match(e, /NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>\s*<string>NSPrivacyCollectedDataTypePurpose/);
   }
+});
+
+test('photos attached in the composer are declared, and the code still sends them to the server', () => {
+  // The composer's attach control accepts images; they travel in the /api/run body (src/runner.js).
+  const grok = readFileSync(join(root, 'src/grok.js'), 'utf8');
+  const runner = readFileSync(join(root, 'src/runner.js'), 'utf8');
+  assert.match(grok, /accept="image\/\*/, 'attach control accepts images');
+  assert.match(runner, /images: opts\.images,/, 'images are sent with the run');
+  const entry = manifest.split('<dict>').find((e) => e.includes('NSPrivacyCollectedDataTypePhotosorVideos'));
+  assert.ok(entry, 'photos or videos are declared');
+  assert.match(entry, /NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/);
+  assert.match(entry, /NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/);
+  assert.match(entry, /NSPrivacyCollectedDataTypePurposeAppFunctionality/);
 });
 
 test('UserDefaults is declared with reason CA92.1', () => {

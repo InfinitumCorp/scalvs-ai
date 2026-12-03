@@ -733,3 +733,15 @@ Checks run in this round: `npm test` 315/315, `npm run check` OK (63 files), `np
 Not run: `plutil -lint` on `mobile/ios/App/App/PrivacyInfo.xcprivacy` (the shell refused it for approval, as in rounds 1 and 4; run it on a Mac before the next TestFlight build). A live read of `id.cumuluscloud.app/api/auth/providers` to confirm its response shape was refused for the same reason and was not retried.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover, shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 46 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 3 (iOS privacy manifest), a gap left by round 1. The composer's attach control accepts images (`accept="image/*"`, `src/grok.js`), and those images go to the server in the `/api/run` body (`src/runner.js`), but `PrivacyInfo.xcprivacy` did not declare Photos or Videos. Added that data type: linked to the user, not tracking, purpose app functionality. The UserID and user-content entries are unchanged. Re-checked the other manifest and Info.plist items against the code: microphone (voice input) and camera purpose strings are present, but the microphone's audio never reaches this app's server (the WebView's speech recognition does the work), so no audio type was added. That stays open (see round 3).
+
+| Change | Where | Tests |
+|---|---|---|
+| `NSPrivacyCollectedDataTypePhotosorVideos` declared (linked, no tracking, app functionality) | `mobile/ios/App/App/PrivacyInfo.xcprivacy` | `tests/ios-privacy-manifest.test.js` (new test: attach control accepts images, images are sent with the run, and the manifest declares them; type added to the known-types list) |
+
+Checks: `npm test` 316/316, `npm run check` OK (63 files), `npm run build` OK (`dist/ ready`). `plutil -lint` was not run (shell approval, as in earlier rounds); run it on a Mac before the next TestFlight build.
+
+Still open, unchanged: the Apple audio type (voice input, pending a device check of the platform speech service), in-app Delete account (UI), server-side account wipe, app privacy policy, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), HRVST consent gate (William's decision).
