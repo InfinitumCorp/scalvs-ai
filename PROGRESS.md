@@ -1970,3 +1970,34 @@ For William: this is a behaviour change for visitors whose browser sends GPC (th
 Checks: `npm test` 430/430, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
 
 Still open, unchanged: the privacy policy content and link target, the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement, the iOS external-checkout wiring, ATT (`tests/ios-privacy-manifest.test.js` still pins "no ATT call", so this is William's call), the HRVST consent gate, and whether to keep `android:allowBackup`. Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 35 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), status reconciled, no code change
+
+Baseline: `npm test` 430/430 (run this round, no failures). Working tree clean at the start.
+
+Why this round: several earlier notes in this file still list the in-app Delete account control as missing. It is built.
+Checked against the code, not the log:
+- `src/views/earnings.js` has the `#delete-account` panel ("Delete account data"), shown only while a Cumulus ID is signed in.
+  Nothing is sent until "Delete my data" is pressed; cancel sends nothing. It calls `deleteAccountData` in `src/account-data.js`.
+- `worker.js` routes `POST /api/account/delete` to `api/account.js`, outside the x402 gate.
+- Tests exist for the request (`tests/account-data.test.js`) and the panel (`tests/account-delete-panel.test.js`).
+- `docs/play-data-safety.md` already says so.
+
+So the in-app Delete account item (store rules section 2) is closed for SCALVS data. The part still open is the Cumulus ID
+account itself, which is deleted at id.cumuluscloud.app and is outside this repo.
+
+Also corrected: the sign-in copy naming Google and Apple is in place. `src/sign-in-providers.js` names only the providers that
+`GET <issuer>/api/auth/providers` returns, and `src/views/earnings.js` uses that list for the sign-in prompt. Earlier notes that
+call this open are out of date.
+
+Not changed, and why:
+- The in-app privacy link (`src/views/earnings.js`, `#privacy-policy-link`) still opens `privacy.html`, which says "No analytics"
+  while the web app loads Amplitude page views and sessions. `tests/privacy-no-analytics.test.js` pins that wording. Fixing it
+  means rewriting legal text and choosing the link target, which is William's call. It remains the most urgent store-review
+  item in this file.
+- Nothing else in the open list is a code-only change. The rest are UI, copy, another repo, a credential, or a decision.
+
+Still open, unchanged: the privacy policy content and link target, the Cumulus ID account-deletion hand-off (infinitum-nexus),
+the Google and Apple `provider` hint and the Apple buttons (infinitum-nexus), the `scalvs.app` deletion host, `ask`/`allow`
+tool-policy enforcement (no policy UI), the iOS external-checkout wiring (`src/store-payments.js`, not wired), ATT, the HRVST
+consent gate, and whether to keep `android:allowBackup`. Not run here: `plutil -lint` (needs a Mac shell).
