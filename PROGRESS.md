@@ -931,3 +931,24 @@ WebView storage holds).
 
 Checks: `npm test` 357/357, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`). The Android build was not run
 here (no Gradle in this session); run `bundleRelease` on a Mac to confirm the manifest merges.
+
+### Store launch, round 9: deleted accounts stay deleted on every device (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Closes the known gap from round 56 (store rules section 2). `POST /api/account/delete` removed the synced copy, so a signed-in device that still held it uploaded it again on its next save, and the deletion did not hold. Now the copy is left as a tombstone: no content, the same epoch, `deleted: true`. Devices learn from it:
+- A device that held that copy (same epoch) clears its synced data: agents, teams, Context Vault and synced run and forecast history. Running and private runs stay on the device, as they never synced. It then shows the starter items, as for a new account. Its unsaved edits from the deleted account go too.
+- A device that never held it keeps its own items and starts the account from them, so the deleted items never come back.
+- A save from an older copy gets 409 with `deleted: true` and nothing is merged back. A new save over a tombstone starts a record under the same epoch, so devices that held the old copy merge against their last agreed copy and the deleted items drop out.
+
+No UI change. The in-app Delete account control is still missing (round 53).
+
+| Change | Where | Tests |
+|---|---|---|
+| Account deletion leaves a tombstone (`tombstoneOf`, `forget` on both stores; the Durable Object's `delete` op is now `forget`). `GET` and the 409 answer carry `deleted: true` and the epoch. A save over a tombstone is accepted and keeps its epoch. Client: `forgetSynced` clears the held copy on a pull or a refused save, and a device that never held it starts over with its own items | `api/_sync-store.js`, `api/sync.js`, `api/account.js`, `src/sync.js`, `docs/play-data-safety.md` | `tests/sync.test.js` (4 new: KV and Durable Object runs of the full scenario, a device that never held the copy, a stale save refused with `deleted`). Checked: with the client's clear step disabled, the two scenario tests fail |
+
+Checks: `npm test` 361/361, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+Judgment calls to confirm:
+- A device that held the copy loses its unsaved edits made after the deletion, not only the synced items. That is the intended reading of deletion, but say so if you want the device to keep them.
+- Records deleted before this change were removed outright, so they have no tombstone. A device that held one of those copies still re-uploads it once, as before; this applies to deletions from now on.
+
+Still open, unchanged: the in-app Delete account control (UI), the web deletion URL host in `docs/play-data-safety.md` (the repo's canonical host is `scalvs.app`; left as a placeholder for William to confirm), the app privacy policy wording, the Google and Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, `android:allowBackup`, and the HRVST consent gate (William's decision).

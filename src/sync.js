@@ -76,6 +76,26 @@ export function createSync({
   const save = (meta) => { writeMeta({ cid: meta.cid, version: meta.version, epoch: meta.epoch ?? null, base: meta.base }); return meta; };
   // The last agreed copy is only a valid merge base against the same server record (epoch).
   const baseFor = (meta, data) => (meta.version && meta.epoch && data.epoch === meta.epoch ? meta.base : null);
+  // The account's copy was deleted on the server (a tombstone with its epoch). This device held that copy
+  // when it last agreed with the server on the same epoch.
+  const heldHere = (meta, data) => Boolean(meta.epoch) && data.epoch === meta.epoch;
+
+  // Clears what the deleted copy put on this device: agents, teams and the vault, and the synced history.
+  // Running and private runs stay (they were never synced). Then the starter items, as for a new account.
+  function forgetSynced() {
+    applying = true;
+    try {
+      update((st) => {
+        for (const k of COLLECTIONS) {
+          const isSynced = SYNCED[k];
+          st[k] = isSynced ? (Array.isArray(st[k]) ? st[k] : []).filter((r) => r && !isSynced(r)) : [];
+        }
+      });
+    } finally {
+      applying = false;
+    }
+    apply(starter());
+  }
 
   function apply(doc) {
     const clean = sanitizeDoc(doc);
@@ -135,6 +155,16 @@ export function createSync({
         // Another account was signed in here before: show this account's own copy, never a mix.
         apply(data.doc || starter());
         meta = save({ cid: who.cid, version: data.doc ? data.version : null, epoch: data.doc ? data.epoch : null, base: data.doc ? sanitizeDoc(data.doc) : null });
+      } else if (data.deleted) {
+        // Deleted on the server. A device that held that copy clears it and has nothing to upload; one that
+        // never had it keeps its own items and starts the account again from them (nothing comes back).
+        if (heldHere(meta, data)) {
+          forgetSynced();
+          meta = save({ cid: who.cid, version: null, epoch: null, base: null });
+          status = 'synced';
+          return status;
+        }
+        meta = save({ cid: who.cid, version: null, epoch: null, base: null });
       } else if (data.doc && data.version !== meta.version) {
         apply(mergeDocs(pick(getState()), data.doc, baseFor(meta, data), { isSeed }));
         meta = save({ cid: who.cid, version: data.version, epoch: data.epoch, base: sanitizeDoc(data.doc) });
@@ -153,6 +183,13 @@ export function createSync({
         return status;
       }
       if (code !== 409) { status = code === 401 ? 'signed-out' : 'error'; return status; }
+      if (data.deleted) {
+        // The copy this save was based on was deleted on the server (see the pull above).
+        const held = heldHere(meta, data);
+        meta = save({ cid: who.cid, version: null, epoch: null, base: null });
+        if (held) { forgetSynced(); status = 'synced'; return status; }
+        continue;
+      }
       if (!data.doc) {
         // The server lost its copy (or never had one): this device's copy becomes it.
         meta = save({ cid: who.cid, version: null, epoch: null, base: null });

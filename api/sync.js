@@ -3,6 +3,8 @@
 //
 //   GET  /api/sync                        -> { doc, version, epoch, updatedAt }   (doc and version null before the first save)
 //   POST /api/sync { doc, base }          -> { doc, version, updatedAt }   or 409 { doc, version, updatedAt }
+//   After the account was deleted (api/account.js) both add `deleted: true`, with the epoch of the deleted copy:
+//   a device that held that copy clears it instead of uploading it again (src/sync.js).
 //
 // Both need a Cumulus://ID access token (Authorization: Bearer <token>), verified like
 // /api/openclaw (JWKS + userinfo); the verified `sub` owns the record. Records are keyed by
@@ -34,6 +36,7 @@ export const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
 export async function readRecord(env, store, key) {
   const entry = await store.read(key);
   if (!entry) return { entry: null, doc: null };
+  if (entry.deleted) return { entry, doc: null };
   try { return { entry, doc: sanitizeDoc(await open(env, entry.sealed)) }; } catch { return { entry, doc: null }; }
 }
 
@@ -64,11 +67,15 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
     const key = await recordKey(cid);
     for (let attempt = 0; attempt < 2; attempt++) {
       const { entry, doc } = await readRecord(env, store, key);
+      // A deleted account (tombstone) has no version, so a save from a device that holds nothing starts over,
+      // and a device holding an older copy gets `deleted` back. Its epoch is the one the copy had.
+      const deleted = Boolean(entry?.deleted);
       const version = doc ? entry.version : null;
-      const epoch = doc && typeof entry.epoch === 'string' ? entry.epoch : null;
-      const updatedAt = doc ? entry.updatedAt ?? null : null;
-      if (request.method === 'GET') return json({ doc, version, epoch, updatedAt });
-      if (body.base !== version) return json({ error: 'Changed on another device.', doc, version, epoch, updatedAt }, 409);
+      const epoch = (doc || deleted) && typeof entry.epoch === 'string' ? entry.epoch : null;
+      const updatedAt = doc || deleted ? entry.updatedAt ?? null : null;
+      const flag = deleted ? { deleted: true } : {};
+      if (request.method === 'GET') return json({ doc, version, epoch, updatedAt, ...flag });
+      if (body.base !== version) return json({ error: 'Changed on another device.', doc, version, epoch, updatedAt, ...flag }, 409);
 
       // A fresh random version per save, so a record that is lost and started again can never be mistaken
       // for the copy a device last saw. The epoch names the record itself (kept across saves): a device

@@ -414,3 +414,93 @@ test('automation run history never enters the sync document (clear-history on th
   assert.equal('automations' in doc, false, 'no automations collection in the sync document');
   assert.equal(JSON.stringify(doc).includes('automation-run-output'), false, 'automation run output is not synced');
 });
+
+// Deleting the account (api/account.js) leaves a tombstone, and devices react to it. Store rules section 2:
+// a device that still holds the deleted copy must not upload it again. Runs on the KV store and the Durable Object.
+async function deletedAccountScenario(env) {
+  const { syncStore, tombstoneOf } = await import('../api/_sync-store.js');
+  const { recordKey } = await import('../api/sync.js');
+  const handler = createSyncHandler({ verify });
+  const get = async () => (await handler(new Request(`${ORIGIN}/api/sync`, { headers: { authorization: `Bearer ${tokenFor('cid_x')}` } }), env)).json();
+
+  const laptop = device(handler, env, 'cid_x', [agent('a1', 'Atlas')]);
+  await laptop.s.pull();
+  const phone = device(handler, env, 'cid_x', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((a) => a.name), ['Atlas']);
+
+  // The server deletes the account (same step as POST /api/account/delete).
+  await syncStore(env).forget(await recordKey('cid_x'));
+  const tomb = await get();
+  assert.equal(tomb.doc, null);
+  assert.equal(tomb.deleted, true);
+  assert.equal(tomb.version, null);
+  assert.equal(typeof tomb.epoch, 'string', 'the tombstone keeps the deleted copy\'s epoch');
+  assert.equal(JSON.stringify(tomb).includes('Atlas'), false, 'the tombstone holds no content');
+  // Forgetting again changes nothing (no new version, same tombstone).
+  await syncStore(env).forget(await recordKey('cid_x'));
+  assert.deepEqual(await get(), tomb);
+  assert.ok(tombstoneOf(null).deleted === true && tombstoneOf({ epoch: 'e1' }).epoch === 'e1');
+
+  // The phone still holds the copy: its late edit is refused as deleted, and it clears the copy instead.
+  phone.edit((st) => { st.agents.push(agent('p9', 'Phone late')); });
+  assert.equal(await phone.s.flush(), 'synced');
+  assert.deepEqual(phone.state.agents, []);
+
+  // The laptop pulls the deletion too and clears its copy.
+  assert.equal(await laptop.s.pull(), 'synced');
+  assert.deepEqual(laptop.state.agents, []);
+
+  // A new save after the deletion starts the account again, and the deleted agent does not come back.
+  laptop.edit((st) => { st.agents.push(agent('n1', 'Fresh')); });
+  assert.equal(await laptop.s.flush(), 'synced');
+  assert.equal((await get()).deleted, undefined);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((a) => a.name), ['Fresh']);
+}
+
+test('a deleted account: devices that held the copy clear it, and it does not come back (KV)', async () => {
+  await deletedAccountScenario(makeEnv());
+});
+
+test('a deleted account: the same, with the SYNC_RECORD Durable Object', async () => {
+  await deletedAccountScenario(await durableEnv());
+});
+
+test('a device that never held the deleted copy keeps its own items and starts the account from them', async () => {
+  const env = makeEnv();
+  const { syncStore } = await import('../api/_sync-store.js');
+  const { recordKey } = await import('../api/sync.js');
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_y', [agent('a1', 'Atlas')]);
+  await laptop.s.pull();
+  await syncStore(env).forget(await recordKey('cid_y'));
+
+  // A device that signed in only after the deletion: nothing synced here before.
+  const other = device(handler, env, 'cid_y', [agent('o1', 'Typed while signed out')]);
+  assert.equal(await other.s.pull(), 'synced');
+  assert.deepEqual(other.state.agents.map((a) => a.name), ['Typed while signed out']);
+  // The old laptop (which held the deleted copy) sees only the new account's items.
+  await laptop.s.pull();
+  assert.deepEqual(laptop.state.agents.map((a) => a.name), ['Typed while signed out']);
+});
+
+test('a save from a device holding an older copy is refused with deleted, not merged back', async () => {
+  const env = makeEnv();
+  const { syncStore } = await import('../api/_sync-store.js');
+  const { recordKey } = await import('../api/sync.js');
+  const handler = createSyncHandler({ verify });
+  const save = (base, doc) => handler(new Request(`${ORIGIN}/api/sync`, {
+    method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_z')}`, 'content-type': 'application/json' }, body: JSON.stringify({ base, doc }),
+  }), env).then(async (r) => ({ status: r.status, data: await r.json() }));
+  const first = await save(null, { agents: [agent('a1', 'Old')], teams: [], vault: [] });
+  await syncStore(env).forget(await recordKey('cid_z'));
+  const stale = await save(first.data.version, { agents: [agent('a1', 'Old'), agent('x', 'Stale edit')], teams: [], vault: [] });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.data.deleted, true);
+  assert.equal(stale.data.doc, null);
+  assert.equal(stale.data.epoch, first.data.epoch, 'the tombstone keeps the epoch of the copy it replaced');
+  const fresh = await save(null, { agents: [agent('n1', 'New')], teams: [], vault: [] });
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.data.epoch, first.data.epoch, 'a new record after a deletion reuses the epoch');
+});

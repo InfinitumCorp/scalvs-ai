@@ -124,7 +124,8 @@ export function createDeleteHandler({ env: baseEnv = typeof process !== 'undefin
     const body = await request.json().catch(() => null);
     if (body?.confirm !== 'DELETE') return json({ error: 'Send {"confirm":"DELETE"} to delete your SCALVS.ai account data.' }, 400);
 
-    await syncStore(env).remove(await recordKey(cid));
+    // The synced copy becomes a tombstone (no content), so devices that still hold it clear it on their next sync.
+    await syncStore(env).forget(await recordKey(cid));
     await clearAutomations(env, await automationOwner(cid));
     await deleteRecord(env, `cid:${cid}`);
     return json({ deleted: { sync: true, automations: true, connectors: true } });
