@@ -2115,3 +2115,15 @@ Re-checked the iOS external-checkout gate (rules section 4). `src/store-payments
 Why no build: every open store-rules item still needs William (the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, the live `GET /api/auth/providers` check, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `android:allowBackup`). None is a targeted code fix that keeps the layout and branding.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 47 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: working tree clean at the start; `npm test` 430/430, no failures.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard. The only Cognito mentions outside this log are in the guard, tests that assert it is refused, and the `cognito-idp` issuer case in `tests/scalvs-agent.test.js`.
+
+Live providers check (rules section 1): a read-only GET of `https://id.cumuluscloud.app/api/auth/providers` was refused by the shell's approval step, so `src/sign-in-providers.js` still rests on its shape guess. Needs one approved GET, then a pinned test.
+
+Why no build: the open store-rules items still need William (the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, the live providers check above, `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and `android:allowBackup`). None is a targeted code fix that keeps the layout and branding.
+
+Not run here: `plutil -lint` (needs a Mac shell).
