@@ -1221,3 +1221,24 @@ policy link, the sign-in copy naming Google and Apple, the Google and Apple butt
 `provider` hint), the live providers check (one approved GET to `https://id.cumuluscloud.app/api/auth/providers`), the
 ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy
 `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 70 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 369/369. Brief top priority (Cognito) re-checked by search: no Cognito path, setting, SDK or doc
+outside `tests/no-cognito.test.js`, which guards it.
+
+Checked the iOS purpose strings against the code (store rules section 4): the only protected-resource UI is the
+composer's image and file picker (`src/grok.js`, `accept="image/*,..."`). `Info.plist` has `NSCameraUsageDescription`,
+`NSPhotoLibraryUsageDescription` and `NSMicrophoneUsageDescription`, so nothing is missing. Android `uses-permission`
+is INTERNET, ACCESS_NETWORK_STATE and RECORD_AUDIO; RECORD_AUDIO is used by voice input (round 64). Not changed:
+`ACCESS_NETWORK_STATE` has no direct use found in `src/`, but it may be pulled in by the ad or WebView libraries, so
+removing it needs a build check on the Android side first.
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple (`public/cumulus-bar.js` is a canonical copy from the
+cumulus-id repo and must not be edited here), the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
+the live providers check (one approved GET to `https://id.cumuluscloud.app/api/auth/providers`), the ATT decision, the
+iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask`
+effects, and the HRVST consent gate.
+
+Checks: no code changed, so no test run is needed beyond the baseline above.
