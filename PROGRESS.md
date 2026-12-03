@@ -2186,3 +2186,15 @@ Store-rules items re-checked against the repo:
 Not run: `plutil -lint` on the iOS plists (the shell refused it as "requires approval"; not worked around). The live `GET /api/auth/providers` check is still pending for the same reason.
 
 Still open, and each needs William: the privacy policy wording and link target (`privacy.html` "No analytics" vs Amplitude page views and sessions), the `scalvs.app` deletion host, the Cumulus ID `provider` hint in infinitum-nexus, `ask`/`allow` tool-policy effects, the iOS external-checkout choice (`src/store-payments.js`), ATT, the HRVST consent gate, and `android:allowBackup="true"` (rule 4: back up only non-secret data; a change to backup behaviour is a decision).
+
+### Overnight build round 52 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430, no failures; `npm run check` OK (66 files). `npm run build` not re-run this round (no source changed).
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Not changed, and why: the highest-impact open item remains `privacy.html` and `docs/privacy-policy-app-DRAFT.md` saying "No analytics" while the web app loads Amplitude page views and sessions. The draft marks the policy text as a DECISION for William, and `tests/privacy-no-analytics.test.js` pins the current wording, so the fix waits for his approval of the wording. The other open items (deletion host, Cumulus ID hand-off and `provider` hint, `ask`/`allow` effects, iOS external checkout, ATT, HRVST consent gate, `allowBackup`) each need a decision, a credential or another repo.
+
+Shell: `git status` was refused as "requires approval" in this session, so this entry could not be checked against the tree, and the commit step depends on an approved `git` run.
+
+Not run: `plutil -lint` on the iOS plists (needs a Mac shell; not worked around).
