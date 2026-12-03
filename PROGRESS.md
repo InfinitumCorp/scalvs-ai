@@ -2376,3 +2376,17 @@ Brief top priority (Cognito removal, store rules section 0): still complete. The
 Sign-in providers (store rules section 1), checked in code: `src/sign-in-providers.js` shows Google and Apple only when the issuer's `GET /api/auth/providers` returns them, and `socialButtonsFor` hides Google on iOS/macOS unless Apple is also offered (Guideline 4.8). `src/views/earnings.js` uses it for the sign-in prompt. The shared header bar (`public/cumulus-bar.js`) names no provider. Changing its copy is a UI change, so it waits for William.
 
 Why no build: every item still open needs a decision, a credential, a live check or another repo (the privacy wording, the `scalvs.app` deletion host, the Cumulus ID `provider` hint, tool-policy `allow`/`ask` effects, the iOS external-checkout gate, ATT, the HRVST consent gate, and the live providers check). None can be closed by a targeted code edit in this clone.
+
+### Overnight build round 85 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean before and after the checks. (The run brief called this "round 5"; this file's numbering continues from round 84.)
+
+Brief top priority (Cognito removal, store rules section 0): still complete; `tests/no-cognito.test.js` guards it.
+
+Store rules re-read against `STORE-LAUNCH-RULES.md` (sections 0 to 5). Every item that a code edit could close is already closed or pinned by a test. The remaining items are decisions or external work:
+- Section 1: the Cumulus ID `provider` hint and the direct Google and Apple buttons need `infinitum-nexus`, and the live ID server needs a redeploy with William's OK.
+- Section 3: the privacy wording (`privacy.html` says "No analytics") is legal text, so it waits for William. The in-app privacy link is in place.
+- Section 4: the iOS external-checkout choice is open.
+- Section 5 and the credentials list: HRVST consent gate, ATT, UMP and production AdMob IDs, and signing and Play Console access need William.
+
+Why no build: no store item can be closed by a targeted edit here without a decision or another repo. No failing test or broken build was found, so there was no fix to make.
