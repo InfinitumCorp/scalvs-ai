@@ -1064,3 +1064,15 @@ Checks: `npm test` 367/367, `npm run check` OK (65 files), `npm run build` OK (`
 Still blocked, not attempted again: the live providers check. The plain `curl` GET of `https://id.cumuluscloud.app/api/auth/providers` was refused by the shell's approval step again this round, so the response shape is still unverified and `src/sign-in-providers.js` keeps its three-shape guess. Needs an approved GET.
 
 Still open, unchanged (UI or William's decision): the in-app Delete account control and the in-app privacy policy link (both UI), the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT decision (no ATT call exists; `NSUserTrackingUsageDescription` is unused), the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` is the canonical host, still a placeholder), and the HRVST consent gate.
+
+### Overnight build round 62 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no code change
+
+Checked at the start: the branch is clean and on `feat/scalvs-build-2026-12-03`; `npm test` 367/367 (baseline). Bash
+accepts simple commands, but the one step that could close an open item was refused again: a plain
+`curl -sS -i -H 'accept: application/json' https://id.cumuluscloud.app/api/auth/providers` returned "requires approval".
+Not retried through another route. The live providers check is still unverified, so `src/sign-in-providers.js` keeps its
+three-shape guess. Approve that single GET and pin the response shape in `tests/sign-in-providers.test.js`.
+
+Cognito removal (store rules section 0) still holds: `tests/no-cognito.test.js` guards it. Every other open item is a UI change or
+William's decision (in-app Delete account, in-app privacy link, Google and Apple buttons, ATT, iOS external checkout, web
+deletion host, HRVST consent gate), so nothing else was started. Notes-only commit.
