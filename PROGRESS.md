@@ -745,3 +745,18 @@ Store rules section 3 (iOS privacy manifest), a gap left by round 1. The compose
 Checks: `npm test` 316/316, `npm run check` OK (63 files), `npm run build` OK (`dist/ ready`). `plutil -lint` was not run (shell approval, as in earlier rounds); run it on a Mac before the next TestFlight build.
 
 Still open, unchanged: the Apple audio type (voice input, pending a device check of the platform speech service), in-app Delete account (UI), server-side account wipe, app privacy policy, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), HRVST consent gate (William's decision).
+
+### Overnight build round 47 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 4: no external payment links for digital goods inside iOS apps. This repo's paid plans go to Stripe Checkout and the Stripe portal (`src/billing.js`: `startCheckout`, `openPortal`, used by `src/views/earnings.js`). Apple's rules do not allow that for digital subscriptions in an iOS build, so iOS needs a gate. Added the pure decision only; nothing calls it yet.
+
+| Change | Where | Tests |
+|---|---|---|
+| `externalCheckoutAllowed(platform)`: false for `ios` (the iOS and Mac build), true for web and Android, true for an unknown platform | `src/store-payments.js` (new) | `tests/store-payments.test.js` (new, 4 tests: iOS blocked, web and Android allowed, missing platform treated as web, billing still exports `startCheckout` and `openPortal`) |
+
+Not done, and needs William's decision before wiring:
+- **Which iOS path.** Either (a) StoreKit in-app purchase for the paid plans (a second billing system, and Apple takes its cut), or (b) hide the paid plans and checkout in the iOS build. Both change behaviour on the Earnings view, so this round does not change it.
+- **Platform detection.** `src/` has no native-shell check today. The iOS wrapper has to supply its platform to the app before the gate can read it.
+- Once decided, wire the gate into `startCheckout` and `openPortal` (or the Earnings buttons), and add a test for the chosen path.
+
+Checks: `npm test` 320/320, `npm run check` OK (64 files), `npm run build` OK (`dist/ ready`).
