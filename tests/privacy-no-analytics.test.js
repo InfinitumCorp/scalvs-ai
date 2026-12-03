@@ -17,7 +17,7 @@ test('privacy.html loads no analytics', () => {
 test('the build copies privacy.html without adding analytics', () => {
   const dir = mkdtempSync(join(tmpdir(), 'scalvs-build-'));
   try {
-    for (const f of ['index.html', 'privacy.html', 'manifest.webmanifest', 'sw.js', 'package.json']) cpSync(join(root, f), join(dir, f));
+    for (const f of ['index.html', 'privacy.html', 'account-delete.html', 'manifest.webmanifest', 'sw.js', 'package.json']) cpSync(join(root, f), join(dir, f));
     for (const d of ['src', 'public', 'scripts']) cpSync(join(root, d), join(dir, d), { recursive: true });
     execFileSync(process.execPath, ['scripts/build-assets.mjs'], { cwd: dir, env: { ...process.env, MIXPANEL_PROJECT_TOKEN: '0123456789abcdef0123456789abcdef' }, stdio: 'ignore' });
     assert.doesNotMatch(readFileSync(join(dir, 'dist', 'privacy.html'), 'utf8'), ANALYTICS);

@@ -605,3 +605,19 @@ Needs William to confirm (the manifest is a reading of the code, not a store-ver
 - **AdMob / UMP.** Google's SDK ships its own manifest. `mobile/www/ads.js` calls `requestConsentInfo` and `showConsentForm` through the AdMob plugin before showing a banner, which is the UMP flow. Whether that covers the EEA/UK rule in practice needs a check on a real device with a test ad unit.
 - **Other data the app may send.** Microphone speech (task dictation), photos attached to a task, and file timestamp or disk-space APIs are not declared because the code path was not confirmed. Add them if they are used.
 - **Store rules not started here (need William or a bigger round):** in-app Delete account and the `/account/delete` web page (rules section 2); Google/Apple buttons on the sign-in screen (section 1; needs the Cumulus ID `provider` hint first); `docs/play-data-safety.md` (section 3, Android). Round 2 can take the Delete account web page if William wants that next.
+
+### Store launch, round 2 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Item from `~/10h-qwen-free/STORE-LAUNCH-RULES.md` section 2: the public account-deletion web page that Google Play asks for. Served at `/account/delete/` (built from `account-delete.html`, copied to `dist/account/delete/index.html`). It lists what a deletion removes (synced agents, teams, Context Vault, Command Center runs and forecasts, automations and their runs, connected-app tokens, connector audit trail), says that the Cumulus ID account itself is not deleted, and gives the request route (email). No scripts or remote stylesheets. The page's own noindex keeps it out of search.
+
+| Change | Where | Tests |
+|---|---|---|
+| Account-deletion web page at `/account/delete/`; build copies it. The existing build-copy test lists the new file | `account-delete.html` (new), `scripts/build-assets.mjs`, `tests/privacy-no-analytics.test.js` | `tests/account-delete-page.test.js` (new, 6 tests) |
+
+Checks: `npm test` 291/291, `npm run check` OK (61 files), `npm run build` OK (`dist/account/delete/index.html` present).
+
+Not done, and needs William's decision:
+- **The in-app "Delete account" control** (Settings, then Account) is still missing. It is a UI change, so it was not added. The page therefore describes the email route only, and does not claim an in-app control.
+- **No server-side wipe yet.** Deletion by email is a manual process. A `POST /api/account/delete` that clears the signed-in account's sync record, automations, connector record and audit trail would be the next step, and it is destructive, so it needs a review first.
+- **Process and turnaround are a placeholder.** The page promises a confirmation email once data is deleted; William should confirm that this is the real process, and the contact address (`info@theinfinitumcorporation.ai`, same as `privacy.html`).
+- **Cumulus ID account deletion** happens on the Cumulus ID side (`id.cumuluscloud.app`); SCALVS cannot delete it from here.

@@ -9,6 +9,9 @@ rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 cpSync('index.html', 'dist/index.html');
 cpSync('privacy.html', 'dist/privacy.html');
+// Store rules (account deletion web URL): served at /account/delete/.
+mkdirSync('dist/account/delete', { recursive: true });
+cpSync('account-delete.html', 'dist/account/delete/index.html');
 cpSync('manifest.webmanifest', 'dist/manifest.webmanifest');
 cpSync('sw.js', 'dist/sw.js');
 cpSync('src', 'dist/src', { recursive: true });
