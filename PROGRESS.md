@@ -840,3 +840,19 @@ Closes the round 51 gap: the person's tool policy rules are now in the account e
 Checks: `npm test` 345/345, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
 
 No UI change made. Still open, unchanged from round 51: `allow`/`ask` rules change nothing, the policy is not shown in the UI, and the person's own "call" button on the Connect screen does not check the policy. Also still open from rounds 43 to 50: in-app Delete account (UI), server-side account wipe, app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision).
+
+### Overnight build round 53 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 2 (account deletion): the server side of in-app deletion. `POST /api/account/delete` with the Cumulus ID token and body `{"confirm":"DELETE"}` removes what SCALVS holds for that account: its synced copy (new `remove` on both sync stores; the Durable Object handles a `delete` op), its automations (emptied; the cron index keeps the owner, as before) and its connector record (connected-app tokens and the audit trail). Another account is untouched; a signed-out browser's own data is not touched. It does not delete the Cumulus ID account.
+
+Bug fixed on the way: `GET /api/account/summary` and `/export` read the automations from `auto:cid:<cid>`, but the automations API stores them under a hashed owner (`auto:<sha256("auto:cid:<cid>")>`). Signed-in automations therefore showed as zero in the summary and export. Both now use the same `automationOwner(cid)` helper; the tests write through the real handler, so the regression test fails without the fix.
+
+| Change | Where | Tests |
+|---|---|---|
+| `POST /api/account/delete` (401 without a Cumulus ID, 405 for other methods, 400 without `confirm: "DELETE"`); route added to `worker.js` and kept outside the x402 gate like the other account routes. Helpers: `deleteRecord`, `clearAutomations`, `automationOwner`, `remove` on the sync stores | `api/account.js`, `api/_vault.js`, `api/_sync-store.js`, `api/automations.js`, `worker.js` | `tests/account-delete.test.js` (new, 6 tests) |
+| Summary and export find the account's automations under the key the automations API writes | `api/account.js`, `api/automations.js` | `tests/account.test.js` (seed keys now come from `automationOwner`), `tests/account-delete.test.js` (regression) |
+| Play data-safety doc: deletion endpoint built; the in-app control is still not built | `docs/play-data-safety.md` | — |
+
+Checks: `npm test` 351/351, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+Still open for store review: the in-app **Delete account** button. SCALVS has no account or settings screen (the account menu is the shared Cumulus://ID bar, `public/cumulus-bar.js`, which has only "Manage your Cumulus://ID" and "Sign out"). The button needs a screen and wording, which is a UI decision for William. The web page (`account-delete.html`) still describes the email route; once the button exists it can point to the in-app path too. Deleting the Cumulus ID itself still needs the ID server (`id.cumuluscloud.app`).

@@ -15,12 +15,18 @@
 // `connectors` the apps and tools with their on/off state and custom connector names and URLs, `policy`
 // the person's tool policy rules, and `audit` the connector audit trail. Tokens, client secrets and OAuth details are never included. It
 // changes nothing: deletion is a separate step.
-import { loadRecord } from './_vault.js';
+//
+//   POST /api/account/delete   (same token; body {"confirm":"DELETE"})
+//     -> { deleted: { sync, automations, connectors } }
+// Deletes what SCALVS holds for the account: its synced copy, its automations and its connector record
+// (connected-app tokens and the audit trail). It does not delete the Cumulus ID account itself (that is
+// managed at id.cumuluscloud.app), and it does not touch this browser's signed-out data.
+import { deleteRecord, loadRecord } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
 import { syncStore } from './_sync-store.js';
 import { COLLECTIONS } from '../src/sync-doc.js';
 import { recordKey, readRecord } from './sync.js';
-import { loadAutomations, publicAutomation, summarizeAutomations } from './automations.js';
+import { automationOwner, clearAutomations, loadAutomations, publicAutomation, summarizeAutomations } from './automations.js';
 import { exportConnections, exportPolicy, summarizeConnectors } from './connectors.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -59,13 +65,12 @@ function signedInCid(request, env, check) {
 
 /** Loads what one account holds: its synced copy, automations and connector record. */
 async function loadAccount(env, cid) {
-  const owner = `cid:${cid}`;
   const { entry, doc } = await readRecord(env, syncStore(env), await recordKey(cid));
   return {
     entry,
     doc,
-    connectorRecord: await loadRecord(env, owner),
-    automations: await loadAutomations(env, owner),
+    connectorRecord: await loadRecord(env, `cid:${cid}`),
+    automations: await loadAutomations(env, await automationOwner(cid)),
   };
 }
 
@@ -105,9 +110,32 @@ export function createExportHandler({ env: baseEnv = typeof process !== 'undefin
   };
 }
 
+/** The /api/account/delete handler. Options are for tests; production reads process.env. */
+export function createDeleteHandler({ env: baseEnv = typeof process !== 'undefined' ? process.env : {}, verify } = {}) {
+  let check = verify;
+  return async function handle(request, env = baseEnv) {
+    check ??= createCidVerifier({ issuer: env?.CID_ISSUER || baseEnv?.CID_ISSUER || undefined });
+    const cid = await signedInCid(request, env, check);
+    if (!cid) return json({ error: 'Sign in with Cumulus ID to delete your account data.' }, 401);
+    if (request.method !== 'POST') return json({ error: 'Method Not Allowed' }, 405);
+    // A deliberate second step: the body must say DELETE, so an accidental POST can't wipe data.
+    const body = await request.json().catch(() => null);
+    if (body?.confirm !== 'DELETE') return json({ error: 'Send {"confirm":"DELETE"} to delete your SCALVS.ai account data.' }, 400);
+
+    await syncStore(env).remove(await recordKey(cid));
+    await clearAutomations(env, await automationOwner(cid));
+    await deleteRecord(env, `cid:${cid}`);
+    return json({ deleted: { sync: true, automations: true, connectors: true } });
+  };
+}
+
 let shared;
 const handler = (request, env) => (shared ??= createAccountHandler())(request, env);
 export const GET = handler;
+
+let sharedDelete;
+/** Worker route for POST /api/account/delete. */
+export const deleteAccountData = (request, env) => (sharedDelete ??= createDeleteHandler())(request, env);
 
 let sharedExport;
 /** Worker route for GET /api/account/export. */

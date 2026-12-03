@@ -1,15 +1,19 @@
 // /api/account/summary: counts of what SCALVS holds for a signed-in Cumulus ID, never the content.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccountHandler, createExportHandler, exportAccountData, syncCounts } from '../api/account.js';
+import { createAccountHandler, createDeleteHandler, createExportHandler, exportAccountData, syncCounts } from '../api/account.js';
 import { createSyncHandler } from '../api/sync.js';
-import { saveRecord } from '../api/_vault.js';
+import { loadRecord, saveRecord } from '../api/_vault.js';
+import { automationOwner } from '../api/automations.js';
 import { tokenSubject } from '../src/sync.js';
 
+const auto = await import('../api/automations.js');
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const tokenFor = (sub) => `${b64({ alg: 'ES256' })}.${b64({ sub })}.sig`;
 const verify = async (t) => tokenSubject(t); // the real verifier is covered in scalvs-agent.test.js
 const ORIGIN = 'https://scalvs.test';
+// Where an account's automations are stored (the same hashed owner api/automations.js uses).
+const autoKey = async (cid) => `auto:${await automationOwner(cid)}`;
 
 function makeEnv() {
   const m = new Map();
@@ -56,7 +60,7 @@ test('counts what is held and leaks no names, tasks, memories or tokens', async 
   }), env);
   assert.equal(save.status, 200);
 
-  await env.CONNECT.put('auto:cid:cid_a', JSON.stringify([{
+  await env.CONNECT.put(await autoKey('cid_a'), JSON.stringify([{
     id: 'auto_1', name: 'Morning digest', task: 'Summarise my private inbox', enabled: true,
     next: Date.now() + 3_600_000, runs: [{ at: Date.now() - 60_000, ok: true, output: 'secret output' }],
   }]));
@@ -84,7 +88,7 @@ test('counts what is held and leaks no names, tasks, memories or tokens', async 
 
 test('one account never sees another account\'s counts', async () => {
   const env = makeEnv();
-  await env.CONNECT.put('auto:cid:cid_a', JSON.stringify([{ id: 'x', name: 'A', task: 't', enabled: true, runs: [] }]));
+  await env.CONNECT.put(await autoKey('cid_a'), JSON.stringify([{ id: 'x', name: 'A', task: 't', enabled: true, runs: [] }]));
   const handle = createAccountHandler({ verify });
   const { summary } = JSON.parse((await summaryFor(handle, env, 'cid_b')).text);
   assert.equal(summary.automations.total, 0);
@@ -125,7 +129,7 @@ test('export holds the person\'s own content and never tokens or bookkeeping', a
     method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_a')}`, 'content-type': 'application/json' },
     body: JSON.stringify({ base: null, doc: { agents: [agent('agt_1', 'Atlas Export Name')], teams: [], vault: [{ id: 'mem_1', text: 'Exported memory text', products: [] }] } }),
   }), env);
-  await env.CONNECT.put('auto:cid:cid_a', JSON.stringify([{
+  await env.CONNECT.put(await autoKey('cid_a'), JSON.stringify([{
     id: 'auto_1', name: 'Exported digest', task: 'Export this task', enabled: true, cid: 'cid_a', fromBrowser: false,
     failStreak: 2, pausedAll: false, next: Date.now() + 3_600_000, runs: [{ at: Date.now() - 60_000, ok: true, output: 'kept output' }],
   }]));

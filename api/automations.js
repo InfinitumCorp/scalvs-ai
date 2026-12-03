@@ -82,6 +82,10 @@ export function publicAutomation(a) {
 /** One owner's automations (for api/account.js). */
 export const loadAutomations = (env, owner) => load(env, owner);
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
+/** The owner id a signed-in Cumulus ID's automations are stored under (hashed; see cidOwner). */
+export const automationOwner = (cid) => sha256(`auto:cid:${cid}`);
+/** Deletes an owner's automations (account deletion). runDue skips an empty list, so the index can stay. */
+export const clearAutomations = (env, owner) => save(env, owner, []);
 async function addToIndex(env, owner) {
   const idx = (await getJson(env, INDEX)) || [];
   if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
@@ -281,7 +285,7 @@ const cidVerifier = (env) => (verifier ??= createCidVerifier({ issuer: env?.CID_
 
 // The signed-in person's list, with this browser's cookie-owned automations moved in once.
 async function cidOwner(env, cid, cookieOwner) {
-  const owner = await sha256(`auto:cid:${cid}`);
+  const owner = await automationOwner(cid);
   const list = await load(env, owner);
   const legacy = await load(env, cookieOwner);
   // Once per browser: after the first move, later signed-out automations stay with the browser (on a

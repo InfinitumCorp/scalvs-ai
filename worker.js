@@ -30,7 +30,7 @@ const withBudget = (env, ctx) => {
   return tracer ? { ...out, AI: tracedAI(out.AI, tracer, { waitUntil: ctx?.waitUntil?.bind(ctx) }) } : out;
 };
 
-const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/account/summary': account, '/api/account/export': { GET: account.exportAccount } };
+const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync, '/api/account/summary': account, '/api/account/export': { GET: account.exportAccount }, '/api/account/delete': { POST: account.deleteAccountData } };
 // Constant-time string comparison (the mirror key is a secret).
 function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
@@ -66,7 +66,7 @@ export default {
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
     const isAutomations = pathname.startsWith('/api/automations');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
-    const isAccount = ['/api/account/summary', '/api/account/export'].includes(pathname.replace(/\/$/, ''));
+    const isAccount = ['/api/account/summary', '/api/account/export', '/api/account/delete'].includes(pathname.replace(/\/$/, ''));
     const api = isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
@@ -94,7 +94,7 @@ export default {
     };
     // x402: AI agents and scripts pay per request (default $0.001 USDC on Base); people on
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
-    // OAuth, automations, sync and the account summary and export are signed-in site features and are never gated.
+    // OAuth, automations, sync and the account summary, export and delete are signed-in site features and are never gated.
     const response = isConnectors || isAutomations || isSync || isAccount ? await call() : await withX402(request, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);

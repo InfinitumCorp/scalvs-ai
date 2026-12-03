@@ -55,7 +55,8 @@ No location, camera, contacts, storage, phone or notification permissions are de
 
 - **Web deletion URL:** `https://<SCALVS.ai web host>/account/delete/`. The page is `account-delete.html`, built to `dist/account/delete/index.html`. Put the real host in the Play Console field. It is not set in this repo, so it has not been filled in here.
 - **What a deletion removes:** the data listed on that page (synced agents, teams, Context Vault, Command Center runs and forecasts, automations and their run history, connected-app tokens, connector audit trail). Cumulus ID accounts are not deleted by SCALVS. They are managed at `id.cumuluscloud.app`.
-- **In-app deletion:** **not built yet.** Play's policy requires an in-app deletion path for apps that let people create accounts, in addition to the web URL. That control needs William's decision, as the store rules say. Until it is built, this declaration cannot be fully true. Do not submit the app as "in-app deletion available" before then.
+- **Deletion endpoint:** built. `POST /api/account/delete` with the Cumulus ID token and body `{"confirm":"DELETE"}` removes the account's synced copy, automations and connector record (with its tokens and audit trail). Tested in `tests/account-delete.test.js`. It does not delete the Cumulus ID account.
+- **In-app deletion:** **the control is not built yet.** The endpoint is the engine for it, but the app has no account or settings screen to put a "Delete account" button on, and adding one is a UI decision that needs William's OK. Play's policy requires an in-app deletion path for apps that let people create accounts, in addition to the web URL. Until the control ships, this declaration cannot be fully true. Do not submit the app as "in-app deletion available" before then.
 
 ## Security and retention
 

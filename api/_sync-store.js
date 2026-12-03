@@ -29,6 +29,7 @@ export function kvSyncStore(env) {
       await store.put(key, JSON.stringify(entry));
       return { ok: true };
     },
+    remove: async (key) => { await store.delete(key); },
   };
 }
 
@@ -43,6 +44,7 @@ export function durableSyncStore(namespace) {
     atomic: true,
     read: async (key) => (await call(key, { op: 'read' })).current ?? null,
     write: (key, base, entry) => call(key, { op: 'write', base, entry }),
+    remove: async (key) => { await call(key, { op: 'delete' }); },
   };
 }
 
@@ -63,6 +65,10 @@ export class SyncRecord {
     try { body = await request.json(); } catch { return Response.json({ error: 'bad request' }, { status: 400 }); }
     const current = (await this.storage.get('record')) ?? null;
     if (body?.op === 'read') return Response.json({ current });
+    if (body?.op === 'delete') {
+      await this.storage.delete('record');
+      return Response.json({ ok: true });
+    }
     if (body?.op === 'write' && valid(body.entry) && (body.base === null || typeof body.base === 'string')) {
       if ((current?.version ?? null) !== body.base) return Response.json({ ok: false, current });
       await this.storage.put('record', body.entry);

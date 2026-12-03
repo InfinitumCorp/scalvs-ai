@@ -74,6 +74,10 @@ export async function loadRecord(env, sid) {
 export async function saveRecord(env, sid, record) {
   await kv(env).put(`sess:${await sha256(sid)}`, await seal(env, record), { expirationTtl: 60 * 60 * 24 * 365 });
 }
+/** Removes a record and the stored tokens in it (account deletion, api/account.js). */
+export async function deleteRecord(env, sid) {
+  await kv(env).delete(`sess:${await sha256(sid)}`);
+}
 
 // Pending OAuth sign-ins, keyed by the `state` parameter; single use, 10 minutes.
 export async function putPending(env, state, data) {
