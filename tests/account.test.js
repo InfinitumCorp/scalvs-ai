@@ -89,3 +89,15 @@ test('the Account panel and the public pages exist', () => {
   assert.match(readFileSync(new URL('../account/delete.html', import.meta.url), 'utf8'), /Delete account/);
   assert.match(readFileSync(new URL('../app-privacy.html', import.meta.url), 'utf8'), /AdMob/);
 });
+
+import { socialProviders, signInHint } from '../src/account.js';
+
+test('sign-in hint names only the providers Cumulus ID returns', async () => {
+  const f = (body, ok = true) => async () => ({ ok, json: async () => body });
+  assert.deepEqual(await socialProviders({ issuer: 'https://id.example', fetch: f({ providers: [{ id: 'google' }, { id: 'amazon' }] }) }), ['Google']);
+  assert.deepEqual(await socialProviders({ issuer: 'https://id.example', fetch: f(['apple', 'google']) }), ['Google', 'Apple']);
+  assert.deepEqual(await socialProviders({ issuer: 'https://id.example', fetch: f({}, false) }), []);
+  assert.deepEqual(await socialProviders({ issuer: 'https://id.example', fetch: async () => { throw new Error('x'); } }), []);
+  assert.equal(signInHint([]), 'Use your Cumulus ID account.');
+  assert.equal(signInHint(['Google', 'Apple']), 'Use your Cumulus ID, Google or Apple account.');
+});

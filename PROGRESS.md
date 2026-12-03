@@ -4,6 +4,8 @@ Times are Europe/Moscow.
 
 ## 3 December 2026, third session (branch `feat/scalvs-12h-claude-build`)
 
+Round 8 (3 Dec 2026, store rule 1): the sign-in prompt names Google and Apple only when the issuer's `GET /api/auth/providers` returns them ("Use your Cumulus ID, Google or Apple account."; nothing hard-coded, none shown if the call fails). `src/account.js` (`socialProviders`, `signInHint`, `issuerOrigin` follows the bar's `data-issuer` mirror), `src/views/earnings.js`, test in `tests/account.test.js`. Direct Google/Apple buttons still wait for the authorize `provider` hint in Cumulus ID. Check: `npm test` 343/343, `npm run check`, `npm run build`; `cap sync android`; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected device, running after 12 s, no `FATAL EXCEPTION`.
+
 Round 7 (3 Dec 2026, store launch rules, `STORE-LAUNCH-RULES.md`):
 
 | Change | Where | Tests |

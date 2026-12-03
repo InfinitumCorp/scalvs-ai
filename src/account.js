@@ -23,3 +23,31 @@ export function wipeLocal(storage = typeof localStorage !== 'undefined' ? localS
   keys.forEach((k) => storage.removeItem(k));
   return keys.length;
 }
+
+// Sign-in hint (store rule: Google and Apple live inside Cumulus ID, never app-local SDK logins).
+// Names only the providers the issuer's GET /api/auth/providers actually returns; never hard-coded.
+const PROVIDER_LABELS = { google: 'Google', apple: 'Apple' };
+
+export function issuerOrigin(doc = typeof document !== 'undefined' ? document : null) {
+  const bar = doc?.querySelector?.('script[data-client][src*="cumulus-bar"]');
+  const raw = bar?.dataset?.issuer || bar?.dataset?.id || 'https://id.cumuluscloud.app';
+  return String(raw).replace(/\/+$/, '');
+}
+
+/** ['Google', 'Apple'] (only those the issuer offers), or [] when unreachable or neither is on. */
+export async function socialProviders({ issuer = issuerOrigin(), fetch: fetchFn = globalThis.fetch } = {}) {
+  try {
+    const res = await fetchFn(`${issuer}/api/auth/providers`, { headers: { accept: 'application/json' } });
+    if (!res.ok) return [];
+    const body = await res.json();
+    const list = Array.isArray(body) ? body : Array.isArray(body?.providers) ? body.providers : [];
+    const ids = list.map((p) => String(typeof p === 'string' ? p : p?.id || p?.name || '').toLowerCase());
+    return Object.keys(PROVIDER_LABELS).filter((k) => ids.includes(k)).map((k) => PROVIDER_LABELS[k]);
+  } catch { return []; }
+}
+
+/** "Use your Cumulus ID, Google or Apple account" built only from what is offered. */
+export function signInHint(providers = []) {
+  const names = ['Cumulus ID', ...providers];
+  return `Use your ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]} account.`;
+}

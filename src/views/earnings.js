@@ -1,5 +1,5 @@
 import { getState, update, addLedger, reset } from '../store.js';
-import { deleteServerData, wipeLocal, CUMULUS_ID_ACCOUNT_URL } from '../account.js';
+import { deleteServerData, wipeLocal, CUMULUS_ID_ACCOUNT_URL, socialProviders, signInHint } from '../account.js';
 import { PLANS, DATASETS, REWARD_RULES } from '../data.js';
 import { esc, fmt, ago, toast } from '../ui.js';
 import {
@@ -19,6 +19,7 @@ const bill = {
   teamPlan: null, // business-only plan waiting on the "switch to business" step
   businessName: '',
   seats: 1,
+  social: null, // providers Cumulus ID offers (GET /api/auth/providers); null until asked
 };
 
 const signedIn = () => !!cidToken();
@@ -142,7 +143,7 @@ function plansPanel(s) {
         : '<p class="small muted">Loading plans…</p>'}
     ${teamStep(s)}
     ${signedIn() ? '' : `
-    <div class="row gap wrap"><span class="small">Sign in with Cumulus ID to subscribe.</span>
+    <div class="row gap wrap"><span class="small">Sign in with Cumulus ID to subscribe. ${esc(signInHint(bill.social || []))}</span>
       <button class="btn sm primary" data-action="cid-signin">Sign in with Cumulus ID</button>
       <button class="btn ghost sm" data-action="cid-create">Create a Cumulus ID</button></div>`}
     ${bill.error ? `<p class="small" role="alert">${esc(bill.error)}</p>` : ''}
@@ -298,6 +299,7 @@ export function bind(root) {
     else if (e.target.name === 'seats') bill.seats = Math.max(1, Math.min(10000, Math.floor(Number(e.target.value) || 1)));
   });
   if (!bill.plans) loadPlans();
+  if (bill.social === null && !signedIn()) { bill.social = []; socialProviders().then((p) => { bill.social = p; if (p.length) rerender(); }); }
   root.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset.action === 'ads') {
