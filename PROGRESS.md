@@ -2407,3 +2407,16 @@ Checked in code, consistent with the store rules, no change needed:
 Why no build: the items still open need a decision or another repo, as in round 85 (the privacy wording, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live providers check). No code edit in this clone closes them.
 
 Tooling note: in this session the Bash tool refused compound shell commands (`;`, `&&`, `||`) and some `git -C` calls. Single commands ran fine.
+
+### Overnight build round 7 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). The tree was clean at the start.
+
+Brief top priority (Cognito removal, store rules section 0): still complete. No product code or test changed this round.
+
+Account deletion completeness (store rules section 2), checked against the storage keys in `api/`:
+- Cleared by `POST /api/account/delete` (`api/account.js`): the synced copy (`sync:<sha256(cid)>`, left as a tombstone), automations (`auto:<owner>`), and the connector record (`sess:` key for `cid:<cid>`, with its tokens and audit trail).
+- Not account data, so not cleared: shared chat snapshots (`share:<id>`, no account id, 90-day TTL, checked in `api/grok.js`), the signed-out browser's own `sess:` record, and the automation index (`auto:` owner hashes with no content). A moved-automations marker holds only a flag.
+- Still outside SCALVS: the Cumulus ID account itself. Store rules section 2 says the in-app control "deletes the Cumulus ID account or starts its deletion", so this stays open until the ID server (infinitum-nexus, not in this workspace) has a deletion endpoint.
+
+Why no build: every store item a code edit can close is closed or pinned by a test. The open items need a decision, a credential, a live check, or another repo (the privacy wording, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and deletion endpoint, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live providers check). The OpenBot-style larger items (per-person browser computer, shell workspace, CEL policy, Slack/Teams channels) are each more than one overnight increment.
