@@ -14,6 +14,7 @@
 
 import { hasWorkersAi, relayWorkersAiStream, resultText, workersAiModel } from './_workers-ai.js';
 import { hasOpenClaw, hasOpenWeights, openWeightsTimeoutMs, openWeightsComplete, openWeightsFetch, openWeightsHeaders, openWeightsModel, openWeightsResultText, relayOpenWeightsStream, stripThink } from './_open-weights.js';
+import { AiUnavailable as GoogleUnavailable, providerChat as googleChat, hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 import { agentTools } from './connectors.js';
 import { DRIVE_TOOL, driveTools } from './_drive.js';
 import { THINK_MODEL, VISION_MODEL, cleanImages, deepSearch, sourcesBlock, sourcesFooter, splitThinking } from './grok.js';
@@ -61,6 +62,21 @@ async function openWeightsGenerate({ env, system, user, think }) {
 
 // One non-streamed answer, with optional images (vision) and reasoning (think).
 export async function generate({ env, key, system, user, images = [], think = false }) {
+  // Google free tier (Gemini API) first whenever GEMINI_API_KEY is set; any failure falls through.
+  if (hasGoogleAi() && !images.length) {
+    try {
+      const { res, model } = await googleChat({
+        tier: 'smart',
+        body: { max_tokens: think ? 6000 : 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },
+      });
+      const output = openWeightsResultText(await res.json());
+      if (output) {
+        if (!think) return { model, thinking: '', output };
+        const { thinking, answer } = splitThinking(output);
+        return { model, thinking, output: answer };
+      }
+    } catch { /* fall through to the existing providers */ }
+  }
   if (hasOpenClaw() && !images.length) return openWeightsGenerate({ env, system, user, think });
   if (key) {
     const content = [...images.map((d) => {
@@ -167,7 +183,7 @@ export async function POST(request, env) {
 
 async function runTask(request, env) {
   const key = process.env.ANTHROPIC_API_KEY;
-  if (!key && !hasWorkersAi(env) && !hasOpenWeights()) return json({ mode: 'demo', error: 'No model is configured' }, 503);
+  if (!key && !hasGoogleAi() && !hasWorkersAi(env) && !hasOpenWeights()) return json({ mode: 'demo', error: 'No model is configured' }, 503);
 
   let body;
   try {
@@ -234,9 +250,9 @@ async function runTask(request, env) {
   // Plug-ins (body.plugins) join the connected apps' tools.
   const connected = await agentTools(request, env).catch(() => ({ tools: [], save: async () => {} }));
   // An agent given "Web search" in the Studio searches for real, on any engine that can call tools.
-  const webSearch = agentSearches(body.agent) && (key || hasWorkersAi(env) || hasOpenClaw()) ? [searchTool(env)] : [];
+  const webSearch = agentSearches(body.agent) && (key || hasGoogleAi() || hasWorkersAi(env) || hasOpenClaw()) ? [searchTool(env)] : [];
   // "Cumulus://Cloud files": the signed-in person's Drive, read-only (api/_drive.js).
-  const drive = key || hasWorkersAi(env) || hasOpenClaw() ? driveTools(request, env, { agent: body.agent }) : [];
+  const drive = key || hasGoogleAi() || hasWorkersAi(env) || hasOpenClaw() ? driveTools(request, env, { agent: body.agent }) : [];
   const allTools = uniqueToolNames([...connected.tools, ...plugTools, ...webSearch, ...drive]);
   if (allTools.length) {
     const system = buildSystemPrompt(body.agent, body.context, allTools) + personaLine;
@@ -252,6 +268,10 @@ async function runTask(request, env) {
     }
   }
 
+  if (hasGoogleAi()) {
+    const g = await runGoogle(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+    if (g) return g;
+  }
   if (hasOpenClaw()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
@@ -367,6 +387,24 @@ export function relayStream(upstream) {
   });
 }
 
+// Configured-provider (Google first) plain chat. Returns a Response, or null so the caller falls through.
+async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500) {
+  try {
+    const { res, model } = await googleChat({
+      tier,
+      timeoutMs: stream ? 30000 : 60000,
+      body: { max_tokens: maxTokens, stream: Boolean(stream), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },
+    });
+    if (stream) return new Response(relayOpenWeightsStream(res.body, model), {
+      headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
+    });
+    const data = await res.json();
+    const output = openWeightsResultText(data);
+    if (!output) return null;
+    return json({ mode: 'live', model, output, usage: data.usage || null });
+  } catch { return null; }
+}
+
 // Keyless tier 3 (plain chat): the operator's open-weight server. Streaming goes
 // through the same minimal SSE contract the client already speaks.
 async function runOpenWeights(system, user, stream) {
@@ -419,6 +457,10 @@ async function runWorkersAi(env, system, user, stream) {
 // Used by /api/search.
 export async function streamCompletion({ env, system, user, signal, maxTokens = 1500 }) {
   const key = process.env.ANTHROPIC_API_KEY;
+  if (hasGoogleAi()) {
+    const g = await runGoogle(system, user, true, 'fast', maxTokens);
+    if (g) return g;
+  }
   if (hasOpenClaw()) return runOpenWeights(system, user, true);
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, system, user, true);
@@ -440,7 +482,7 @@ export async function streamCompletion({ env, system, user, signal, maxTokens = 
 }
 
 export function GET(_request, env) {
-  return json({ ok: true, live: Boolean(process.env.ANTHROPIC_API_KEY) || hasWorkersAi(env) || hasOpenWeights(), ...(hasOpenClaw() ? { engine: 'openclaw' } : {}) });
+  return json({ ok: true, live: Boolean(process.env.ANTHROPIC_API_KEY) || hasGoogleAi() || hasWorkersAi(env) || hasOpenWeights(), ...(hasOpenClaw() ? { engine: 'openclaw' } : {}) });
 }
 
 // ---------- connected-app tool loop ----------
@@ -480,8 +522,8 @@ async function runTool(tools, name, input, used) {
 // Keyless tier 3 (tool loop): OpenAI-format tools against the operator's
 // open-weight server. Mirrors the Workers AI loop: repeated calls get their
 // earlier result back and end tool use, so the model must then answer.
-async function runOpenWeightsToolLoop({ system, user, tools, signal }) {
-  const model = openWeightsModel();
+async function runOpenWeightsToolLoop({ system, user, tools, signal, google = false }) {
+  let model = google ? '' : openWeightsModel();
   const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
   const defs = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const used = [];
@@ -490,12 +532,18 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal }) {
   for (let round = 0; round <= WAI_TOOL_ROUNDS; round++) {
     const allowTools = !final && round < WAI_TOOL_ROUNDS && defs.length > 0;
     if (!allowTools) messages.push({ role: 'user', content: 'Now write the final answer from the tool results above. Do not call any more tools.' });
-    const res = await openWeightsFetch('/chat/completions', {
-      method: 'POST',
-      headers: openWeightsHeaders(),
-      signal: combineSignals(signal, AbortSignal.timeout(openWeightsTimeoutMs())),
-      body: JSON.stringify({ model, max_tokens: 2000, messages, ...(allowTools ? { tools: defs } : {}) }),
-    });
+    let res;
+    if (google) {
+      const g = await googleChat({ tier: 'smart', signal, body: { max_tokens: 2000, messages, ...(allowTools ? { tools: defs } : {}) } });
+      res = g.res; model = g.model;
+    } else {
+      res = await openWeightsFetch('/chat/completions', {
+        method: 'POST',
+        headers: openWeightsHeaders(),
+        signal: combineSignals(signal, AbortSignal.timeout(openWeightsTimeoutMs())),
+        body: JSON.stringify({ model, max_tokens: 2000, messages, ...(allowTools ? { tools: defs } : {}) }),
+      });
+    }
     if (!res.ok) throw new Error(`Model request failed (${res.status})`);
     const data = await res.json();
     const msg = data.choices?.[0]?.message ?? {};
@@ -512,12 +560,12 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal }) {
       const key = `${call.name}:${JSON.stringify(call.args)}`;
       if (seen.has(key)) {
         final = true;
-        messages.push({ role: 'tool', tool_call_id: call.id, content: `${seen.get(key)}\n(You already called this; use this result.)` });
+        messages.push({ role: 'tool', ...(google ? { name: call.name } : {}), tool_call_id: call.id, content: `${seen.get(key)}\n(You already called this; use this result.)` });
         continue;
       }
       const out = await runTool(tools, call.name, call.args, used);
       seen.set(key, out.text);
-      messages.push({ role: 'tool', tool_call_id: call.id, content: out.text, ...(out.isError ? { is_error: true } : {}) });
+      messages.push({ role: 'tool', ...(google ? { name: call.name } : {}), tool_call_id: call.id, content: out.text, ...(out.isError ? { is_error: true } : {}) });
     }
   }
   throw new Error('Too many tool rounds');
@@ -526,6 +574,11 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal }) {
 // Claude when ANTHROPIC_API_KEY is set, otherwise Workers AI function calling.
 export async function runToolLoop({ env, key, system, user, tools, signal }) {
   const used = [];
+  // Google free tier first; if it cannot serve the call, fall through to the existing providers.
+  if (hasGoogleAi()) {
+    try { return await runOpenWeightsToolLoop({ system, user, tools, signal, google: true }); }
+    catch (e) { if (!(e instanceof GoogleUnavailable)) throw e; }
+  }
   if (hasOpenClaw()) return runOpenWeightsToolLoop({ system, user, tools, signal });
   if (key) {
     const model = process.env.SCALVS_MODEL || DEFAULT_MODEL;

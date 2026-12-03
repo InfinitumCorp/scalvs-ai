@@ -20,6 +20,7 @@ import { searchWeb, searchEngine } from './grok.js';
 import { generate, streamCompletion } from './run.js';
 import { hasWorkersAi } from './_workers-ai.js';
 import { hasOpenWeights } from './_open-weights.js';
+import { hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 
 const MARK = '<<<FOLLOWUPS>>>';
 const MAX_Q = 500;
@@ -29,7 +30,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const clip = (v, n) => String(v ?? '').slice(0, n);
 
 export function GET(_request, env) {
-  const live = Boolean(process.env.ANTHROPIC_API_KEY) || hasWorkersAi(env) || hasOpenWeights();
+  const live = Boolean(process.env.ANTHROPIC_API_KEY) || hasGoogleAi() || hasWorkersAi(env) || hasOpenWeights();
   return json({ ok: true, engine: searchEngine(env), live });
 }
 
@@ -132,7 +133,7 @@ export async function POST(request, env, ctx) {
   const depth = body?.depth === 'pro' ? 'pro' : 'quick';
   const history = (Array.isArray(body?.history) ? body.history : []).slice(-3)
     .map((h) => ({ q: clip(h?.q, 500), a: clip(h?.a, 1500) })).filter((h) => h.q);
-  const live = Boolean(process.env.ANTHROPIC_API_KEY) || hasWorkersAi(env) || hasOpenWeights();
+  const live = Boolean(process.env.ANTHROPIC_API_KEY) || hasGoogleAi() || hasWorkersAi(env) || hasOpenWeights();
   if (!live) return json({ mode: 'demo', error: 'Search needs a model. None is configured.' }, 503);
 
   const started = Date.now();

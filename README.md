@@ -38,6 +38,40 @@ operator's responsibility; configuring an endpoint does not download weights.
 
 Provider failures and empty model responses fail the run with a retryable error; they are not replaced with a simulated successful result. A streamed answer counts only when the stream ends with an explicit completion event; provider stream errors, early disconnects and text-less streams fail the step. Approval applies only to the currently pending draft and cannot advance a team twice. **Stop** aborts the in-flight request, marks the run stopped and releases queued steps' credit reservations (the started step keeps its charge); a stopped run cannot be approved or completed afterwards. Runs left `running` by a page reload are stopped on the next load. The browser UI and its approvals are prototype controls, not a server-enforced authorization boundary for external tools.
 
+## Google free AI models (Gemini API free tier)
+
+Set `GEMINI_API_KEY` (a Google AI Studio key from the theinfinitumcorp@gmail.com project; `GOOGLE_API_KEY` also works) as a Worker secret and Google becomes the **first** provider for every SCALVS and METATRON mode: chat, agents, tool calls, search answers and forecasts. OmniRoute/OpenClaw, Claude, Workers AI and open weights stay as the fallback chain.
+
+- Model choice is auto/best, never hard-coded: the model list is fetched and cached about 6 hours, then ranked (best: Gemini 4, newest Flash, Pro, Gemma 4 31B, Flash-Lite; fast: newest Flash-Lite, Gemma 4, Flash; stable before preview; non-chat models such as TTS, image, embedding and live are never chosen; Pro has no free quota, so a zero-quota 429 cools it for 24 h). Pin with `GEMINI_SMART_MODEL` / `GEMINI_FAST_MODEL`.
+- 429, 403, 404, 5xx and timeouts cool that model down (Retry-After honoured) and try the next one, then fall through to the other providers. Free-tier quota is per Google project and shared by every product.
+- The Gemini API does not serve Russia. We do not proxy or route around that: a "User location is not supported" error cools Google for 1 hour and requests fail over to the other providers.
+- Clients never hold the key; they call this server.
+- Privacy: on the free tier Google may use prompts to improve its products. Never send end-to-end-encrypted content or keys to any model.
+
+## Add any LLM (by configuration)
+
+Set `AI_PROVIDERS_JSON` (or `AI_PROVIDERS_FILE`, Node only) to a JSON array and each entry becomes a provider, with no code change. Google stays first (priority 10); custom entries default to priority 20 and run in priority order, then the legacy chain (OpenClaw, Claude, Workers AI, open weights). Failover and cool-downs work as for Google: 429 (24 h when the quota is zero), 5xx and timeouts cool a model, a 401 cools the provider.
+
+| Field | Meaning |
+|---|---|
+| `name` | Unique id. |
+| `kind` | `openai` (any OpenAI-compatible server: OpenRouter, Groq, Together, DeepSeek, Mistral, xAI, vLLM, Ollama, LM Studio, OmniRoute), `anthropic` (Messages API) or `gemini` (the Google provider: tune its priority or model lists). |
+| `baseUrl` | https URL (http only for localhost), no credentials. Not used by `gemini`. |
+| `apiKeyEnv` | The NAME of the env var that holds the key (upper case). Omit for keyless local servers. A literal key anywhere in the JSON rejects the entry. |
+| `smart` / `fast` | A list tried in order, or `"auto"` to discover models from `GET /models`. |
+| `priority`, `headers`, `enabled` | Optional. `headers` cannot carry auth. |
+
+A bad entry is skipped with one warning; the app keeps running.
+
+```bash
+# 1. OpenAI-compatible host (Mistral)
+AI_PROVIDERS_JSON='[{"name":"mistral","kind":"openai","baseUrl":"https://api.mistral.ai/v1","apiKeyEnv":"MISTRAL_API_KEY","smart":["mistral-large-latest"],"fast":["mistral-small-latest"],"priority":20}]'
+# 2. Anthropic
+AI_PROVIDERS_JSON='[{"name":"claude","kind":"anthropic","baseUrl":"https://api.anthropic.com/v1","apiKeyEnv":"ANTHROPIC_API_KEY","smart":["claude-sonnet-5-5"],"fast":["claude-haiku-5-5"]}]'
+# 3. Local Ollama (no key)
+AI_PROVIDERS_JSON='[{"name":"ollama","kind":"openai","baseUrl":"http://localhost:11434/v1","smart":"auto","fast":"auto","priority":5}]'
+```
+
 ## Skills (`/` in the composer)
 
 Start a Command Center task with `/<skill>` to run the chosen agent or team with that skill's instructions, as OpenBot bots take `/skills`: `/summarize`, `/brief`, `/email`, `/reply`, `/plan`, `/research`, `/swot`, `/review`, `/translate`, `/post`. `/skills` (or `/help`) lists them. The browser sends only the skill id; `api/run.js` looks the instructions up in `src/skills.js`, so a request cannot pass arbitrary text off as a skill. Regenerate keeps the skill.
