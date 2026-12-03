@@ -2,6 +2,27 @@
 
 Times are Europe/Moscow.
 
+## Ship checklist (kept current, 3 December 2026)
+
+Done and verified on `feat/scalvs-12h-claude-build`:
+- Clean build: `npm test` 345/345, `npm run check` (70 files), `npm run build` (`dist/`), `npm audit --omit=dev` 0 vulnerabilities.
+- Android: `npx cap sync android`, then `assembleDebug` and `testDebugUnitTest` in `mobile/android`; debug APK installed and launched on the TECNO KM4 with no `FATAL EXCEPTION` (logged per round below).
+- Store rule 0: no Amazon Cognito in shipped code (`tests/no-cognito.test.js`).
+- Store rule 2: in-app Delete account (`DELETE /api/account`), public `/account/delete`.
+- Store rule 3: `PrivacyInfo.xcprivacy`, `docs/play-data-safety.md`, `/app-privacy`. AdMob uses release units from `mobile/www/ads-config.js`; debug builds use Google TEST units.
+- Store rule 4: `targetSdkVersion` 36, `ITSAppUsesNonExemptEncryption` set, iOS purpose strings present, Android permissions limited to INTERNET, network state, RECORD_AUDIO and MODIFY_AUDIO_SETTINGS.
+- HRVST collector (`public/hrvst-usage.js`, app `scalvs`) stays idle until `HRVST_USAGE_URL` is set. No production host is set.
+- CI: runners use `vars.CI_RUNNER || 'ubuntu-latest'`. `auto-deploy.yml` runs only by `workflow_dispatch`.
+- Public API endpoints (AI, search, forecast, share, plugins) are public by design: rate-limited per IP (`API_LIMIT`) and free-allowance-capped; x402 gates agents. Account, sync, automations and connectors require a Cumulus ID token.
+
+Needs William (not code, not merged or deployed here):
+- Merge and deploy decisions for this branch. Also which store branch wins: this branch or `origin/feat/scalvs-build-2026-12-03`.
+- Store rule 5: HRVST consent gate. Decision pending. Store builds need a disclosure and consent gate before review (see `docs/play-data-safety.md`).
+- Store rule 1: the `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, and the redeploy of `id.cumuluscloud.app` (the live build still offers Cognito and has no Apple credentials). Needs William's OK.
+- Apple: signing and provisioning for TestFlight and App Store (Team ID `WBD4HHG5RP`).
+- Google Play: developer account and upload key (kept out of git).
+- AdMob production app and ad unit IDs. Until supplied, builds keep Google TEST IDs.
+
 ## 3 December 2026, eighth round (branch `feat/scalvs-12h-claude-build`, about 04:14 MSK)
 
 Audit and verification. No product code changed this round: the store rules, AdMob and HRVST wiring from earlier rounds still hold.
@@ -380,3 +401,21 @@ Still open (unchanged, decisions or other repos):
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
 
 Clean checkout (tenth round, `git archive` of 9460721 into an empty folder): `npm ci` OK, `npm run check` OK (70 files), `npm test` 344 pass, 0 fail, 1 skipped (`tests/hrvst.test.js` skips when the sibling HRVST worktree is not on the machine, by design), `npm run build` OK.
+
+### 3 December 2026, 12-hour window (eleventh round, Claude Code, Haiku 5.5)
+
+Changes this round:
+- `PROGRESS.md`: added the "Ship checklist" section at the top (done and verified, and what still needs William). The brief asked for it, and it was missing.
+
+Checks on this round:
+- `npm test`: 345/345 pass. `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready. `npm audit --omit=dev`: 0 vulnerabilities.
+- Android gate: `npx cap sync android` (mobile) OK. `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest` in `mobile/android`: BUILD SUCCESSFUL, `GRADLE_EXIT=0`. Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 17866 running after 25 s, `adb logcat -d` shows 0 `FATAL EXCEPTION` and 0 `ANR in app.scalvs`.
+
+Audit notes (no code change):
+- Public API routes (`/api/forecast`, `/api/search`, `/api/grok` imagine/share, `/api/plugins`, `/api/run`) have no Cumulus ID check by design. They are free for people on scalvs.app, rate-limited per IP through `API_LIMIT`, and capped by the free allowance. Agents pay per request through x402. Account, sync, automations and connectors require a Cumulus ID token. Channel webhooks check their own secrets.
+
+Still open (unchanged, decisions or other repos):
+- Store rule 1: `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, and the `id.cumuluscloud.app` redeploy (needs William's OK).
+- Store rule 5: HRVST consent gate, William's decision.
+- Which store-launch branch wins: this branch or `origin/feat/scalvs-build-2026-12-03`.
+- AdMob production units, Google Play upload key, Apple signing: William to supply. Builds keep Google TEST IDs.
