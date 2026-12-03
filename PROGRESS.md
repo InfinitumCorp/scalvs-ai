@@ -2452,3 +2452,15 @@ Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run bu
 Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording (`privacy.html` says "No analytics" while Amplitude page views and sessions run; the most urgent item for store review, and legal text, so it is not edited here), the `scalvs.app` deletion host in the Play Console, the Cumulus ID `provider` hint, direct Google and Apple buttons and deletion endpoint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live `GET /api/auth/providers` check.
 
 Why no build: no store item or failing test could be closed by a targeted edit in this clone. No product code or test was changed this round.
+
+### Overnight build round 12 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean at the start.
+
+Checked in code, no change needed: the Cumulus ID sign-in prompt (`src/views/earnings.js` `cid-signin` and `cid-create` handlers call `window.CumulusID`), and the provider-driven copy (`src/sign-in-providers.js` `signInHint`, `socialButtonsFor`), which names Google or Apple only when the issuer returns them and keeps iOS/macOS from offering Google alone.
+
+Why no product change: the open items still need a decision, a credential, a live check, or another repo. The two that matter most for store review are:
+- Privacy wording: `privacy.html` says "No analytics" while Amplitude page views and sessions run (and Mixpanel when its token is set). The fix is legal text, pinned by `tests/privacy-no-analytics.test.js`, so it waits for William's wording.
+- Tool policy `allow`/`ask` effects: `src/tool-policy.js` enforces only `deny`. Making `allow` skip or `ask` force the approval flow in `src/runner.js` changes default behaviour, so it needs William's decision on the default effects first.
+
+Also still open (unchanged): the `scalvs.app` deletion host in the Play Console, the Cumulus ID `provider` hint, direct Google and Apple buttons and account deletion endpoint (infinitum-nexus), the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live `GET /api/auth/providers` check.
