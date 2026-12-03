@@ -85,7 +85,10 @@ const emptyRecord = () => ({ connections: {}, custom: [] });
 export async function loadRecord(env, sid) {
   const raw = await kv(env).get(`sess:${await sha256(sid)}`);
   if (!raw) return emptyRecord();
-  try { return { ...emptyRecord(), ...(await open(env, raw)) }; } catch { return emptyRecord(); }
+  try { return { ...emptyRecord(), ...(await open(env, raw)) }; } catch { /* not the current secret: try the previous one */ }
+  // Rotation (CONNECT_SECRET_PREVIOUS set): a record sealed under the old secret still opens, and the next
+  // saveRecord re-seals it under the current one. Nothing is rewritten on read.
+  try { return { ...emptyRecord(), ...(await openWithPrevious(env, raw)) }; } catch { return emptyRecord(); }
 }
 export async function saveRecord(env, sid, record) {
   await kv(env).put(`sess:${await sha256(sid)}`, await seal(env, record), { expirationTtl: 60 * 60 * 24 * 365 });

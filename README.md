@@ -73,7 +73,7 @@ Setup before deploying:
 | Secret | For |
 |---|---|
 | `CONNECT_SECRET` | required: any long random string |
-| `CONNECT_SECRET_PREVIOUS` | optional, only during a rotation: the old `CONNECT_SECRET`, so saved automation lists still open; each list is re-sealed on its next save. Remove it once the lists have been saved again |
+| `CONNECT_SECRET_PREVIOUS` | optional, only during a rotation: the old `CONNECT_SECRET`, so saved automation lists and connector records still open; each is re-sealed on its next save. Remove it once they have been saved again |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Gmail, Calendar, Drive (enable those APIs) |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | Microsoft 365 |
 | `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` | Slack (user token scopes) |

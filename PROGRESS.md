@@ -1348,3 +1348,31 @@ Still open, unchanged (UI, copy, approval or William's decision): the in-app Del
 policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
 the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
 the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 75 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 376/376. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Picked the open item from round 74: connector records and sync copies read as none after a `CONNECT_SECRET`
+rotation. Connector records now also open under `CONNECT_SECRET_PREVIOUS` (`loadRecord` in `api/_vault.js`), and the
+next `saveRecord` re-seals them under the current secret. Reading does not rewrite anything. A non-matching previous
+secret still reads as empty, as before.
+
+| Change | Where | Tests |
+|---|---|---|
+| `loadRecord` tries the current secret, then `CONNECT_SECRET_PREVIOUS` (`openWithPrevious`), and only then reads as empty | `api/_vault.js` | `tests/connector-vault-seal.test.js` (new: old secret opens during rotation, reading leaves the stored value alone, the next save re-seals it and it opens under the new secret alone; a wrong previous secret still reads as empty) |
+| README env table and the data-safety doc describe the connector case too | `README.md`, `docs/play-data-safety.md` | none needed (text) |
+
+Checks: `npm test` 378/378, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Still open, not changed here:
+- Connector records are not yet protected from being overwritten. After a rotation without `CONNECT_SECRET_PREVIOUS`, a
+  connector save still starts from an empty record and writes it over the sealed one, which loses the old connections.
+  Automations were fixed this way in round 73 (503 instead of an empty read). Doing the same for connectors touches
+  every connector route, so it is a separate round.
+- Sync copies (`api/sync.js`) have no previous-secret fallback yet. They are uploaded again, which is harmless.
+- Store-rule items still open and unchanged (UI, copy or William's decision): the in-app Delete account control and the
+  in-app privacy policy link (Settings or About), the sign-in copy naming Google and Apple, the Google and Apple buttons
+  (blocked on the Cumulus ID `provider` hint), the live providers check, the ATT decision, the iOS external-checkout
+  wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST
+  consent gate. The Android targetSdk is 36 (`mobile/android/variables.gradle`), which meets the 35+ rule.

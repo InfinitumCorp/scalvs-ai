@@ -59,3 +59,32 @@ test('a different CONNECT_SECRET cannot open the record (it reads as empty)', as
   const back = await loadRecord(other, 'cid:cid_seal');
   assert.deepEqual(back.connections, {}, 'no connections readable under another secret');
 });
+
+test('rotation: CONNECT_SECRET_PREVIOUS opens a record sealed under the old secret, and the next save re-seals it', async () => {
+  const env = makeEnv('old-secret');
+  await saveRecord(env, 'cid:cid_rot', {
+    connections: { mail: { id: 'mail', name: 'Mail', tools: [], tokens: { access_token: TOKEN } } },
+    audit: [],
+  });
+  const stored = [...env._m.values()][0];
+  const rotated = { ...env, CONNECT_SECRET: 'new-secret', CONNECT_SECRET_PREVIOUS: 'old-secret' };
+  const back = await loadRecord(rotated, 'cid:cid_rot');
+  assert.equal(back.connections.mail.tokens.access_token, TOKEN, 'readable while the old secret is configured');
+  assert.equal([...env._m.values()][0], stored, 'reading does not rewrite the stored value');
+
+  await saveRecord(rotated, 'cid:cid_rot', back);
+  assert.notEqual([...env._m.values()][0], stored, 're-sealed by the save');
+  const afterSave = await loadRecord({ ...env, CONNECT_SECRET: 'new-secret' }, 'cid:cid_rot');
+  assert.equal(afterSave.connections.mail.tokens.access_token, TOKEN, 'opens under the new secret alone after the save');
+});
+
+test('rotation: a previous secret that does not match still reads as empty', async () => {
+  const env = makeEnv('old-secret');
+  await saveRecord(env, 'cid:cid_rot2', {
+    connections: { mail: { id: 'mail', name: 'Mail', tools: [], tokens: { access_token: TOKEN } } },
+    audit: [],
+  });
+  const wrong = { ...env, CONNECT_SECRET: 'new-secret', CONNECT_SECRET_PREVIOUS: 'neither-secret' };
+  const back = await loadRecord(wrong, 'cid:cid_rot2');
+  assert.deepEqual(back.connections, {}, 'no connections readable with a wrong previous secret');
+});
