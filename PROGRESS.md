@@ -419,3 +419,25 @@ Still open (unchanged, decisions or other repos):
 - Store rule 5: HRVST consent gate, William's decision.
 - Which store-launch branch wins: this branch or `origin/feat/scalvs-build-2026-12-03`.
 - AdMob production units, Google Play upload key, Apple signing: William to supply. Builds keep Google TEST IDs.
+
+### 3 December 2026, 12-hour window (twelfth round, Claude Code, Haiku 5.5)
+
+Changes this round: none to product code. Every item in the brief was checked against HEAD 72e8f81 and is already in place from earlier rounds:
+- Store rule 0 (Cognito): `git grep -i cognito` finds only `tests/no-cognito.test.js` and the rejected-token case in `tests/scalvs-agent.test.js`. No sign-in path, provider entry, COGNITO_* setting or SDK dependency remains.
+- Store rule 1: sign-in names Google and Apple only when `GET <issuer>/api/auth/providers` returns them (`src/account.js`). Direct Google and Apple buttons still need the `provider=google|apple` hint in `infinitum-nexus` `packages/cid` (another repo).
+- Store rules 2–4: in-app Delete account, `account/delete.html`, `PrivacyInfo.xcprivacy`, `docs/play-data-safety.md`, UMP consent in `mobile/www/ads.js`, Android `targetSdk` and `allowBackup="false"`.
+- AdMob: the Android banner id escaping fix (round 2) is in place. Release units are the existing SCALVS ids in `mobile/www/ads-config.js`; debug builds use Google TEST units. No new ids were invented.
+- HRVST: `public/hrvst-usage.js` matches `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` apart from the vendored header line (`cmp` / `diff`, checked this round). The hook stays idle until `HRVST_USAGE_URL` is set. No production host, secret or CSP `connect-src` entry was added, because no HRVST origin is configured. Store rule 5 (consent gate) is still William's decision.
+
+Checks on this round:
+- `npm test`: 345/345 pass, 0 fail, 0 skipped. `npm run check`: syntax OK, 70 files. `npm run build`: `dist/` ready.
+- Android gate: `npx cap sync android` (mobile) OK. `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest lintDebug` in `mobile/android`: BUILD SUCCESSFUL, `GRADLE_EXIT=0`.
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 20111 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in`.
+
+Still open (unchanged; already in `_WILLIAM-6H-QUEUE.md`):
+- HRVST consent gate for store builds (rule 5), William's decision.
+- Production AdMob app and ad unit ids, Android upload keystore (CI secret names or path), Apple signing: William to supply. Builds keep Google TEST ids.
+- `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, and the `id.cumuluscloud.app` redeploy (needs William's OK).
+- Which store-launch branch wins: this branch or `origin/feat/scalvs-build-2026-12-03`.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
