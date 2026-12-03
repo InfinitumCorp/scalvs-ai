@@ -2034,3 +2034,15 @@ so it stays with William. `android:allowBackup="true"` (store rule 4, "back up o
 another repo; none is a targeted code fix that keeps the layout.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 39 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430 and `npm run check` OK (66 files), no failures. Working tree clean at the start.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Re-checked against the code this round, all already in place: in-app ads consent (`mobile/www/ads.js` asks AdMob for consent info and shows the form when it is required, test ad units in `ads-config.js`); the Android manifest declares only INTERNET, ACCESS_NETWORK_STATE and RECORD_AUDIO, and RECORD_AUDIO is used by the composer mic (`src/grok.js`), pinned by `tests/play-data-safety.test.js`; `targetSdkVersion` 36; iOS `NSMicrophoneUsageDescription` is present for the same mic use.
+
+Why no build: the remaining items each need William (a decision, a credential, a live-server change, or another repo). The largest store-review risk is unchanged: `privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions (see round 33). The fix is legal text and a link target, so it is not changed here. `android:allowBackup="true"` (store rule 4) is also still a decision.
+
+Not run here: `plutil -lint` (needs a Mac shell).
