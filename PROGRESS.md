@@ -2420,3 +2420,17 @@ Account deletion completeness (store rules section 2), checked against the stora
 - Still outside SCALVS: the Cumulus ID account itself. Store rules section 2 says the in-app control "deletes the Cumulus ID account or starts its deletion", so this stays open until the ID server (infinitum-nexus, not in this workspace) has a deletion endpoint.
 
 Why no build: every store item a code edit can close is closed or pinned by a test. The open items need a decision, a credential, a live check, or another repo (the privacy wording, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and deletion endpoint, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live providers check). The OpenBot-style larger items (per-person browser computer, shell workspace, CEL policy, Slack/Teams channels) are each more than one overnight increment.
+
+### Overnight build round 8 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`). The tree was clean at the start.
+
+Brief top priority (Cognito removal, store rules section 0): still complete; no Cognito code path was found in this round's checks.
+
+Checked, no change needed:
+- Mixpanel (`scripts/mixpanel-vendor/init.mjs`): autocapture, `track_pageview`, `ip`, session replay, feature flags and remote settings are all off, and it defers to the native shells. Nothing to harden.
+- No TODO, FIXME, XXX or "not implemented" markers in `api/`, `src/`, `mobile/www`, `desktop/`, `public/` or `scripts/`.
+
+Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), the Cumulus ID account deletion endpoint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live `GET /api/auth/providers` check.
+
+Why no build: as in rounds 59 to 85, every store item a targeted edit can close is closed or pinned by a test. Nothing was changed in product code.
