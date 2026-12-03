@@ -2,6 +2,17 @@
 
 Times are Europe/Moscow.
 
+## 3 December 2026, sixth round (branch `feat/scalvs-12h-claude-build`, about 05:13 MSK)
+
+Round 11 (verification, HRVST hook, Android gate, store rules 0 to 4):
+- Store rule 0 (Cognito): `git grep -i cognito` finds only `tests/no-cognito.test.js`, the rejection case in `tests/scalvs-agent.test.js` and this log. No code change.
+- HRVST: `public/hrvst-usage.js` matches `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` apart from the vendored header line (`diff` confirmed). Hook in `scripts/hrvst-boot.mjs` (app `scalvs`, `HRVST_USAGE_URL` unset means idle; no host invented). No change.
+- Store rules 2 to 4 (account deletion, privacy manifest, Play data safety, targetSdk) unchanged from round 10; tests still pass.
+- Open and not code-only (listed in `_WILLIAM-6H-QUEUE.md`): direct Google and Apple buttons (`provider=` hint in `infinitum-nexus` `packages/cid`), redeploy of id.cumuluscloud.app, the sibling store-rule branch decision, the HRVST consent gate (store rule 5).
+- Android gate: `npx cap sync android` OK; `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK installed on TECNO KM4 (14840705AJ005129) with `install -r` (Success), `app.scalvs` launched, pid 23984 running after 15 s, `logcat -d` shows 0 `FATAL EXCEPTION` and 0 `ANR in`.
+
+Check: `npm test` 345/345 pass; `npm run check` syntax OK (70 files); `npm run build` dist ready.
+
 ## 3 December 2026, fifth round (branch `feat/scalvs-12h-claude-build`, about 04:15 MSK)
 
 Round 10 (verification, Android gate, store-rule audit):
