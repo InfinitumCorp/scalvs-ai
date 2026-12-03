@@ -424,6 +424,22 @@ export function summarizeConnectors(record) {
   };
 }
 
+// The person's own connection data for the account export: each app with its tools (name, read or
+// write, on or off) and each custom connector's name and URL. Built field by field, so tokens, client
+// secrets and OAuth details are never copied out.
+export function exportConnections(record) {
+  const apps = Object.values(record?.connections || {}).map((conn) => ({
+    id: conn.id,
+    name: conn.name,
+    auth: conn.auth,
+    connectedAt: conn.connectedAt,
+    error: conn.error || null,
+    tools: (conn.tools || []).map((t) => ({ name: t.name, description: t.description || '', readOnly: isReadOnlyTool(t), enabled: allowed(conn, t) })),
+  }));
+  const custom = (record?.custom || []).map((c) => ({ id: c.id, name: c.name, url: c.url }));
+  return { apps, custom };
+}
+
 function runTool(entry, conn, name, args) {
   if (entry.kind === 'native') return runNativeTool(entry, conn.tokens.access_token, name, args);
   return callTool(entry.url, conn.tokens?.access_token ? { authorization: `Bearer ${conn.tokens.access_token}` } : {}, name, args);

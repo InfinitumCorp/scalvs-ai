@@ -73,6 +73,12 @@ async function getJson(env, key) {
   try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; }
 }
 const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
+/** An automation as the person sees it: the server's bookkeeping (cid, fromBrowser, streaks, marks) removed. */
+export function publicAutomation(a) {
+  if (!a || typeof a !== 'object') return a;
+  const { cid: _c, fromBrowser: _f, failStreak: _s, pausedAll: _pa, ...rest } = a;
+  return rest;
+}
 /** One owner's automations (for api/account.js). */
 export const loadAutomations = (env, owner) => load(env, owner);
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
@@ -330,7 +336,7 @@ export async function handle(request, env) {
   if (cid && list.some((x) => x && !x.fromBrowser && x.cid !== cid)) await save(env, owner, tag(list));
   const [, , , id, action, runAt] = url.pathname.split('/'); // /api/automations/:id/:action[/:runAt]
   // Server-side bookkeeping (who a run acts for, where it came from) isn't sent to the browser.
-  const view = (a) => { if (!a || typeof a !== 'object') return a; const { cid: _c, fromBrowser: _f, failStreak: _s, pausedAll: _pa, ...rest } = a; return rest; };
+  const view = publicAutomation;
   const out = (body, status = 200) => json({
     ...body,
     ...(Array.isArray(body.automations) ? { automations: body.automations.map(view) } : {}),

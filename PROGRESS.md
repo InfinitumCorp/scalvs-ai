@@ -782,3 +782,15 @@ This round adds a behavioural test for the optional AdMob banner in `mobile/www/
 Checks: `npm test` 330/330, `npm run check` OK (64 files), `npm run build` OK (`dist/ ready`).
 
 Still open, unchanged: in-app Delete account (UI, needs approval), server-side account wipe, app privacy policy wording, Google/Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple credentials), the ATT question above, the Apple audio data type, the wiring of the iOS external-checkout gate (round 47), and the HRVST consent gate (William's decision).
+
+### Overnight build round 49 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 2, the data-access side of the account-deletion groundwork. A signed-in person can now take away what SCALVS holds for their Cumulus ID, as a read-only export. Nothing is deleted or changed.
+
+| Change | Where | Tests |
+|---|---|---|
+| `GET /api/account/export` (Cumulus ID Bearer token; other methods 405; not gated by x402, like the summary). Returns `{ export: { exportedAt, sync, automations, connectors, audit } }`: the synced collections in full, each automation with its runs (server bookkeeping `cid`, `fromBrowser`, `failStreak`, `pausedAll` removed), apps with their tools (name, read or write, on or off), custom connector names and URLs, and the connector audit trail. Tokens, client secrets and OAuth details are never copied: the connector part is built field by field (`exportConnections`). Pure `exportAccountData` | `api/account.js`, `api/connectors.js` (`exportConnections`), `api/automations.js` (`publicAutomation`, now shared with the response view), `worker.js` | `tests/account.test.js` (5 new: auth and method, empty account, full export with tokens and bookkeeping checked absent, per-account isolation, pure helper) |
+
+Checks: `npm test` 335/335, `npm run check` OK (64 files), `npm run build` OK (`dist/ ready`).
+
+Not done, as before: the in-app Delete account control (UI, William's approval), the server-side wipe (destructive; the round 4 device re-upload gap still needs a design review), the app privacy policy wording, the Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the wiring of the iOS external-checkout gate (round 47), and the HRVST consent gate. No UI change made. The export is not linked from any screen yet; a "Download my data" control would be a UI change for William to approve.
