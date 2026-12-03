@@ -321,17 +321,20 @@ export async function handle(request, env) {
     if (parts[0] === 'writes-off' && parts.length === 1) {
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
       const only = new URL(request.url).searchParams.get('connector')?.trim().toLowerCase();
-      let switched = 0;
+      const writes = [];
       for (const conn of Object.values(record.connections)) {
         if (only && connectorLabel(record, conn).toLowerCase() !== only) continue;
         for (const t of conn.tools || []) {
           if (isReadOnlyTool(t) || !allowed(conn, t)) continue;
           conn.perms = { ...(conn.perms || {}), [t.name]: false };
-          switched++;
+          writes.push({ connector: connectorLabel(record, conn), tool: t.name });
         }
       }
-      if (switched) await saveRecord(env, owner, record);
-      return withCookie(json({ ok: true, switched }));
+      if (writes.length) await saveRecord(env, owner, record);
+      writes.sort((a, b) => a.connector.localeCompare(b.connector) || a.tool.localeCompare(b.tool));
+      // `writes` lists exactly what was switched off (same shape as GET /api/connectors/writes), so the
+      // person can see what the switch changed without a second request.
+      return withCookie(json({ ok: true, switched: writes.length, writes }));
     }
 
     const entry = parts[0] ? entryFor(record, parts[0]) : null;

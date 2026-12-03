@@ -373,13 +373,15 @@ test('writes-off switches every write tool off across connected apps, leaving re
   const done = await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json();
   assert.equal(done.ok, true);
   assert.ok(done.switched >= 1, 'create_note on Off Switch was on');
+  assert.equal(done.writes.length, done.switched, 'the list matches the count');
+  assert.ok(done.writes.some((w) => w.connector === 'Off Switch' && w.tool === 'create_note'));
   const now = await labels();
   assert.ok(!now.some((l) => l.endsWith('create_note')));
   assert.ok(now.some((l) => l.endsWith('search_notes')), 'read tools stay on');
   // Connections are kept; with nothing left to switch off, a second call changes nothing.
   const after = await (await call('/api/connectors')).json();
   assert.ok(after.connections[id]);
-  assert.deepEqual(await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
+  assert.deepEqual(await (await call('/api/connectors/writes-off', { method: 'POST', body: {} })).json(), { ok: true, switched: 0, writes: [] });
 });
 
 test('writes-off?connector= switches off one app\'s write tools and leaves the other app\'s on', async () => {
@@ -395,14 +397,14 @@ test('writes-off?connector= switches off one app\'s write tools and leaves the o
 
   // Scoped switch: the named app is switched off (name is case-insensitive), the other is not touched.
   const one = await (await call('/api/connectors/writes-off?connector=SCOPE%20off', { method: 'POST', body: {} })).json();
-  assert.deepEqual(one, { ok: true, switched: 1 });
+  assert.deepEqual(one, { ok: true, switched: 1, writes: [{ connector: 'Scope Off', tool: 'create_note' }] });
   const now = await labels();
   assert.ok(!now.includes('Scope Off · create_note'));
   assert.ok(now.includes('Scope Keep · create_note'), 'other app still writes');
   assert.ok(now.includes('Scope Off · search_notes'), 'reads on the scoped app stay on');
 
   // Unknown app: nothing switched off, nothing else changes.
-  assert.deepEqual(await (await call('/api/connectors/writes-off?connector=no-such-app', { method: 'POST', body: {} })).json(), { ok: true, switched: 0 });
+  assert.deepEqual(await (await call('/api/connectors/writes-off?connector=no-such-app', { method: 'POST', body: {} })).json(), { ok: true, switched: 0, writes: [] });
   assert.ok((await labels()).includes('Scope Keep · create_note'));
 
   // The unscoped switch still turns off the rest.
@@ -567,6 +569,6 @@ test('a renamed connected custom connector keeps its write tools under the new n
   const listed = await (await call('/api/connectors/writes?connector=after%20rename')).json();
   assert.deepEqual(listed.writes, [{ connector: 'After Rename', tool: 'create_note' }]);
   assert.deepEqual(await (await call('/api/connectors/writes?connector=before%20rename')).json(), { count: 0, writes: [] });
-  assert.deepEqual(await (await call('/api/connectors/writes-off?connector=after%20rename', { method: 'POST', body: {} })).json(), { ok: true, switched: 1 });
+  assert.deepEqual(await (await call('/api/connectors/writes-off?connector=after%20rename', { method: 'POST', body: {} })).json(), { ok: true, switched: 1, writes: [{ connector: 'After Rename', tool: 'create_note' }] });
   assert.equal((await (await call('/api/connectors/writes?connector=after%20rename')).json()).count, 0);
 });
