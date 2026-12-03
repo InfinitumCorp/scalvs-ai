@@ -2318,3 +2318,15 @@ Store-rules items found already in place this round (the older "still missing" n
 Still open, unchanged. Each needs William, another repo, or a shell command outside this round: the privacy policy wording and link target (`privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions, and `tests/privacy-no-analytics.test.js` pins that wording), the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
 
 Why no build: the code-side store items are closed or pinned by tests. The rest are wording, host, credential, or another-repo decisions. The one I did not change is the privacy wording, because it is legal text that a test pins to William's approval.
+
+### Overnight build round 61 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`).
+
+Store rules re-checked against the files, all in place: Android backup and data-extraction rules exclude `app_webview/` (the Cumulus ID session and localStorage), so `allowBackup` is not a secret leak as configured; iOS `PrivacyInfo.xcprivacy` exists with tracking off, the declared data types and the UserDefaults reason CA92.1; `NSUserTrackingUsageDescription` is present but no ATT prompt is called, so the manifest's tracking flag stays false; the web deletion page is built to `/account/delete/`; in-app Delete account is in Settings > Account.
+
+Not run: `plutil -lint` on `mobile/ios/App/App/Info.plist` and `PrivacyInfo.xcprivacy` was refused as "requires approval" this round, so the plist syntax is not verified here. Run it on a Mac with shell access before the next iOS build.
+
+Still open, unchanged (each needs William, another repo, or a live check): the privacy policy wording and link target, the `scalvs.app` deletion host (the Play Console field, `docs/play-data-safety.md` line 55), the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate, and the live `GET /api/auth/providers` check.
+
+Why no build: same as round 60. No store item is left that a targeted edit can close without a decision, a credential or another repo.
