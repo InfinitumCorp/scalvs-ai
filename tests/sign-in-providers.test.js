@@ -2,7 +2,7 @@
 // never offer Google without Sign in with Apple (App Store Guideline 4.8).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProviders, loadSignInProviders, socialButtonsFor, signInHint, DEFAULT_ISSUER } from '../src/sign-in-providers.js';
+import { parseProviders, loadSignInProviders, socialButtonsFor, signInHint, appPlatform, DEFAULT_ISSUER } from '../src/sign-in-providers.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -75,6 +75,21 @@ test('signInHint names only the providers the issuer offers, for the platform', 
   // On iOS/macOS Google is not named without Sign in with Apple (App Store Guideline 4.8).
   assert.equal(signInHint(['google'], 'ios'), 'Use your Cumulus ID account.');
   assert.equal(signInHint(['google', 'apple'], 'ios'), 'Use your Cumulus ID, Google or Apple account.');
+});
+
+test('appPlatform reads the Capacitor shell and the desktop shell, and defaults to web', () => {
+  assert.equal(appPlatform({ Capacitor: { getPlatform: () => 'ios' } }), 'ios');
+  assert.equal(appPlatform({ Capacitor: { getPlatform: () => 'android' } }), 'android');
+  assert.equal(appPlatform({ Capacitor: { getPlatform: () => 'web' } }), 'web');
+  assert.equal(appPlatform({ scalvsDesktop: { platform: 'darwin' } }), 'macos');
+  assert.equal(appPlatform({ scalvsDesktop: { platform: 'win32' } }), 'web');
+  assert.equal(appPlatform({}), 'web');
+});
+
+test('on the iOS shell the signed-out copy does not name Google without Apple', () => {
+  const ios = appPlatform({ Capacitor: { getPlatform: () => 'ios' } });
+  assert.equal(signInHint(['google'], ios), 'Use your Cumulus ID account.');
+  assert.equal(signInHint(['google', 'apple'], ios), 'Use your Cumulus ID, Google or Apple account.');
 });
 
 test('signInHint never names a provider the issuer did not return', () => {

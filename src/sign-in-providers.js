@@ -46,6 +46,19 @@ export function signInHint(providers = null, platform = 'web') {
   return `Use your Cumulus ID, ${names[0]} or ${names[1]} account.`;
 }
 
+// Which platform this copy of the app runs on, for the provider rules above. The Capacitor shell reports
+// 'ios' or 'android' (anything else is 'web'); the desktop shell exposes `scalvsDesktop.platform`, where
+// 'darwin' is macOS. `win` is injectable so the mapping can be tested without a browser.
+export function appPlatform(win = globalThis) {
+  const cap = win?.Capacitor;
+  if (cap && typeof cap.getPlatform === 'function') {
+    const p = cap.getPlatform();
+    if (p === 'ios' || p === 'android') return p;
+  }
+  if (win?.scalvsDesktop?.platform === 'darwin') return 'macos';
+  return 'web';
+}
+
 // Decide which social buttons to show. `platform` is 'web', 'android', 'ios' or 'macos'.
 // Google is hidden on Apple platforms unless Sign in with Apple is also available, so the iOS/macOS app
 // never offers Google alone.

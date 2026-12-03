@@ -9,7 +9,7 @@ import {
   ensureExchange, hasConsent, setConsent, withdrawAll, available, quoteSale, applySale,
 } from '../exchange.js';
 import { deleteAccountData } from '../account-data.js';
-import { loadSignInProviders, signInHint, DEFAULT_ISSUER } from '../sign-in-providers.js';
+import { loadSignInProviders, signInHint, appPlatform, DEFAULT_ISSUER } from '../sign-in-providers.js';
 
 // Plans and billing through the Infinitum revenue API (src/billing.js), signed in with Cumulus ID.
 const bill = {
@@ -197,7 +197,7 @@ function plansPanel(s) {
         : '<p class="small muted">Loading plans…</p>'}
     ${teamStep(s)}
     ${signedIn() ? '' : `
-    <div class="row gap wrap"><span class="small">Sign in with Cumulus ID to subscribe. ${esc(signInHint(offers.providers))}</span>
+    <div class="row gap wrap"><span class="small">Sign in with Cumulus ID to subscribe. ${esc(signInHint(offers.providers, appPlatform()))}</span>
       <button class="btn sm primary" data-action="cid-signin">Sign in with Cumulus ID</button>
       <button class="btn ghost sm" data-action="cid-create">Create a Cumulus ID</button></div>`}
     ${bill.error ? `<p class="small" role="alert">${esc(bill.error)}</p>` : ''}
