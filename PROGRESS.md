@@ -2091,3 +2091,15 @@ Live providers check (round 57 onward): a plain `curl -sS -i` GET of `https://id
 Why no build: the open store-rules items still need William (a decision, a credential, a live-server change, or another repo). The most urgent is the privacy policy: `privacy.html` says "No analytics" while the web app loads Amplitude page views and sessions. Correcting it is legal text plus a link target, and `tests/privacy-no-analytics.test.js` pins the current wording, so it is not changed here without his approval of the wording.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 45 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: working tree clean at the start; `npm test` 430/430, no failures.
+
+Brief top priority (Cognito, rules section 0): still removed; `tests/no-cognito.test.js` is the guard.
+
+Re-checked against the code, already in place and pinned by tests: the sign-in provider rules (`src/sign-in-providers.js`: only providers the issuer lists, Google hidden on Apple platforms unless Sign in with Apple is offered, the hint names only what is offered); the in-app privacy link (`src/views/earnings.js`, pinned by `tests/play-data-safety.test.js`); the Delete account data control and the web deletion page (`tests/account-delete-panel.test.js`, `tests/account-delete-page.test.js`); the iOS `PrivacyInfo.xcprivacy` (no tracking, collected-data types and CA92.1 reason pinned).
+
+Why no build: the open store-rules items still need William (the privacy policy wording and link target, the `scalvs.app` deletion host, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, a live `GET /api/auth/providers` check that needs shell approval, `ask`/`allow` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`). None is a targeted code fix that keeps the layout and branding.
+
+Not run here: `plutil -lint` (needs a Mac shell).
