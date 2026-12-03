@@ -13,7 +13,8 @@ export const STATIC_FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite
 
 const LIST_TTL_MS = 6 * 3600 * 1000;
 const GEO_COOLDOWN_MS = 3600 * 1000;
-const MAX_ATTEMPTS = 4;
+const ZERO_QUOTA_MS = 24 * 3600 * 1000;
+const MAX_ATTEMPTS = 6;
 
 export const googleKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 export const hasGoogleAi = () => Boolean(googleKey());
@@ -31,11 +32,15 @@ const cool = (model, ms) => cooldowns.set(model, Date.now() + ms);
 const isCool = (model) => (cooldowns.get(model) || 0) > Date.now();
 
 // ---- ranking ----
-const EXCLUDE = /(embed|tts|image|audio|live|robotics|computer-use|aqa|imagen|veo|vision-only|learnlm|-latest$)/;
+const EXCLUDE = /(embed|tts|image|nano-banana|lyria|omni|transcribe|audio|live|robotics|computer-use|antigravity|deep-research|customtools|aqa|imagen|veo|vision-only|learnlm)/;
 
 function parse(id) {
   const stable = !/(preview|exp|experimental)/.test(id);
-  let m = id.match(/^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)(?:-|$)/);
+  let m = id.match(/^gemini-4-(argon|carbon|hydrogen|neon)$/);
+  if (m) return { id, family: 'g4', version: 4, size: 0, stable };
+  m = id.match(/^gemini-(pro|flash-lite|flash)-latest$/); // alias: ranks after versioned models
+  if (m) return { id, family: m[1], version: -1, size: 0, stable };
+  m = id.match(/^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)(?:-|$)/);
   if (m) return { id, family: m[2], version: parseFloat(m[1]), size: 0, stable };
   m = id.match(/^gemma-(\d+(?:\.\d+)?)-(\d+)b/);
   if (m) return { id, family: 'gemma', version: parseFloat(m[1]), size: parseInt(m[2], 10), stable };
@@ -48,10 +53,78 @@ export function rankModels(ids, tier = 'smart') {
   const parsed = ids.map((id) => String(id).replace(/^models\//, ''))
     .filter((id) => !EXCLUDE.test(id)).map(parse).filter(Boolean);
   const of = (family) => parsed.filter((p) => p.family === family).sort(byBest).map((p) => p.id);
+  const gemma = of('gemma'); // newest, biggest first (gemma-4-31b-it before gemma-4-26b-a4b-it)
+  const gemmaSmall = parsed.filter((p) => p.family === 'gemma')
+    .sort((a, b) => (b.version - a.version) || (a.size - b.size)).map((p) => p.id);
+  const g4 = parsed.filter((p) => p.family === 'g4').map((p) => p.id).sort();
+  const [flash, pro, lite] = [of('flash'), of('pro'), of('flash-lite')];
+  const head = (l) => l.slice(0, 1);
+  // Spec order first (one newest model per step), then every remaining model as extra fallbacks.
   const order = tier === 'fast'
-    ? [of('flash-lite'), of('flash'), of('gemma')]
-    : [of('pro'), of('flash'), of('gemma')];
+    ? [head(lite), lite.filter((m) => /-latest$/.test(m)), head(gemmaSmall), head(gemma), head(flash), lite, gemma, flash, pro]
+    : [g4, head(flash), head(pro), head(gemma), head(lite), head(gemmaSmall), flash, pro, lite, gemma];
   return [...new Set(order.flat())];
+}
+
+// ---- Gemma "<thought>" stripping ----
+const OPEN = /^\s*<(thought|think)>/;
+export function stripThought(text) {
+  let s = String(text ?? '');
+  for (;;) {
+    const m = s.match(/^\s*<(thought|think)>[\s\S]*?<\/\1>\s*/);
+    if (!m) return s;
+    s = s.slice(m[0].length);
+  }
+}
+
+// Streaming: buffer until we know the reply does not open with a thought block, or until it closes.
+export function makeThoughtStripper() {
+  let buf = ''; let done = false;
+  return {
+    push(t) {
+      if (done) return t;
+      buf += t;
+      const lead = buf.replace(/^\s+/, '');
+      if (OPEN.test(buf)) {
+        const out = stripThought(buf);
+        if (out === buf) return ''; // still inside the block
+        done = true; buf = ''; return out;
+      }
+      if (lead === '' || '<thought>'.startsWith(lead) || '<think>'.startsWith(lead)) return '';
+      done = true; const out = buf; buf = ''; return out;
+    },
+    flush() { const out = stripThought(buf); buf = ''; done = true; return out; },
+  };
+}
+
+// Wrap an OK Gemma response so its leading <thought>/<think> block never reaches the caller.
+async function cleanGemma(res, stream) {
+  const headers = new Headers(res.headers); headers.delete('content-length');
+  if (!stream) {
+    const data = await res.json();
+    for (const c of data?.choices || []) if (typeof c.message?.content === 'string') c.message.content = stripThought(c.message.content);
+    return new Response(JSON.stringify(data), { status: 200, headers });
+  }
+  const enc = new TextEncoder(); const dec = new TextDecoder();
+  const strip = makeThoughtStripper(); let tail = '';
+  const sse = (o) => enc.encode('data: ' + JSON.stringify(o) + '\n\n');
+  const out = res.body.pipeThrough(new TransformStream({
+    transform(chunk, ctl) {
+      tail += dec.decode(chunk, { stream: true });
+      const lines = tail.split('\n'); tail = lines.pop();
+      for (const line of lines) {
+        const m = line.match(/^data:\s*(.*)$/);
+        let c = null;
+        if (m && m[1] !== '[DONE]') { try { c = JSON.parse(m[1]); } catch { c = null; } }
+        const t = c?.choices?.[0]?.delta?.content;
+        if (typeof t !== 'string') { if (line) ctl.enqueue(enc.encode(line + '\n\n')); continue; }
+        const v = strip.push(t);
+        if (v) { c.choices[0].delta.content = v; ctl.enqueue(sse(c)); }
+      }
+    },
+    flush(ctl) { const v = strip.flush(); if (v) ctl.enqueue(sse({ choices: [{ delta: { content: v } }] })); },
+  }));
+  return new Response(out, { status: 200, headers });
 }
 
 function overrideFor(tier) {
@@ -125,7 +198,7 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
       cool(model, 30000);
       continue;
     }
-    if (res.ok) return { res, model };
+    if (res.ok) return { res: /^gemma/.test(model) ? await cleanGemma(res, Boolean(body.stream)) : res, model };
     const status = res.status;
     let text = '';
     try { text = (await res.text()).slice(0, 500); } catch { /* ignore */ }
@@ -134,9 +207,12 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
       throw new GoogleUnavailable('region not supported');
     }
     if (status === 401) { hostUntil = Date.now() + 600000; throw new GoogleUnavailable('key rejected'); }
-    if (status === 429) cool(model, retryAfterMs(res, 60000));
-    else if (status === 403 || status === 404) cool(model, 600000);
-    else if (status >= 500) cool(model, retryAfterMs(res, 30000));
+    if (status === 429) {
+      // Free tier has no quota for this model (limit 0 / plan+billing): do not retry for a day.
+      const zero = /limit:\s*0\b|check your plan and billing/i.test(text);
+      cool(model, zero ? ZERO_QUOTA_MS : retryAfterMs(res, 60000));
+    } else if (status === 403 || status === 404) cool(model, 600000);
+    else if (status >= 500) cool(model, 60000); // e.g. 503 "high demand"
     // other 400s (e.g. a model without tool support): just try the next model
   }
   throw new GoogleUnavailable('all models failed');
