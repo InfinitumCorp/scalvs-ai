@@ -2565,3 +2565,13 @@ Store rules checked in files, consistent, no change needed:
 - Amplitude CSP rule: still no Content-Security-Policy in the web app or the Worker, so there is no `connect-src` to extend (see round 31 and earlier notes).
 
 Why no product change: the only open in-repo store blocker is the in-app privacy link, which opens the Chrome extension policy (`privacy.html`), not the app's policy (round 13). Publishing the app policy needs William's approval of the wording, the filled brackets and the public host. The other open items are unchanged from round 19 (decisions, infinitum-nexus, or the live provider check). No failing test or broken flow was found.
+
+### Overnight build round 21, rerun (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). The tree was clean at the start.
+
+Brief top priority (Cognito, store rules section 0): still removed; `tests/no-cognito.test.js` guards it.
+
+Sign-in copy (store rules section 1), checked and left as is: the sign-in button comes from `public/cumulus-bar.js`, which is a vendored copy whose header says "Do not edit here: copy the canonical file again" (canonical: `InfinitumCorp/cumulus-id`, `public/id/bar.js`). The "Google or Apple" wording, `signInHint` and `socialButtonsFor` are wired only on the Earnings sign-in prompt (`src/views/earnings.js`). So the sign-in screen naming Google and Apple, and the direct Google and Apple buttons, need a change in cumulus-id (the `provider` hint plus the bar copy), not in this repo.
+
+Why no product change: the remaining store items each need William (privacy policy wording and host, the Amplitude off switch, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in cumulus-id or infinitum-nexus, or a live check. No failing test, broken check or broken flow was found in this repo.
