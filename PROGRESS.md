@@ -1007,3 +1007,23 @@ Gap found, not changed (UI): store rules section 3 says every app links its priv
 Open items, unchanged: the live providers check (needs the curl approval above), the in-app privacy policy link and in-app Delete account control (both UI), the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT question, the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate (William's decision).
 
 Checks: no code changed this round, so no test run is needed for it.
+
+### Overnight build round 59 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), no code change
+
+Baseline checked: `npm test` 366/366 on this branch. Still blocked on shell approval: the live providers check.
+Compound shell commands and a plain `curl` GET of `https://id.cumuluscloud.app/api/auth/providers` were refused with
+"requires approval", so the response shape is still unverified. Round 58's note stands: approve that one GET and pin the
+shape in `tests/sign-in-providers.test.js`.
+
+Checked, no change needed:
+- The top-priority Cognito removal (round 7) still holds. `tests/no-cognito.test.js` guards it.
+- `NSUserTrackingUsageDescription` is in `mobile/ios/App/App/Info.plist`, but nothing in `mobile/` calls
+  `requestTrackingAuthorization` (App Tracking Transparency). Whether the AdMob banners track users is William's call.
+  If they do, ATT code is needed; if they do not, the purpose string can be removed. Not changed.
+
+Still open, unchanged: the in-app Delete account control and the in-app privacy policy link (both UI, need William's
+approval), the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT decision above,
+the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate
+(William's decision).
+
+Checks: `npm test` 366/366 before this note. No code changed, so no other check was needed.
