@@ -3,7 +3,7 @@
 //   GET /api/account/summary   (Authorization: Bearer <Cumulus ID access token>)
 //     -> { summary: { syncedAt, sync, automations, connectors, audit } }
 //   GET /api/account/export    (same token)
-//     -> { export: { exportedAt, sync, automations, connectors, audit } }
+//     -> { export: { exportedAt, sync, automations, connectors, policy, audit } }
 //
 // Summary: `sync` is the count of each synced collection (agents, teams, vault, runs, forecasts), or null
 // when the account has no synced copy yet. `automations` is the automations summary and `connectors` the
@@ -12,8 +12,8 @@
 //
 // Export: the person's own content, for them to take away (store rules: data access). `sync` holds the
 // synced collections in full, `automations` each automation without server bookkeeping (runs included),
-// `connectors` the apps and tools with their on/off state and custom connector names and URLs, and
-// `audit` the connector audit trail. Tokens, client secrets and OAuth details are never included. It
+// `connectors` the apps and tools with their on/off state and custom connector names and URLs, `policy`
+// the person's tool policy rules, and `audit` the connector audit trail. Tokens, client secrets and OAuth details are never included. It
 // changes nothing: deletion is a separate step.
 import { loadRecord } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
@@ -21,7 +21,7 @@ import { syncStore } from './_sync-store.js';
 import { COLLECTIONS } from '../src/sync-doc.js';
 import { recordKey, readRecord } from './sync.js';
 import { loadAutomations, publicAutomation, summarizeAutomations } from './automations.js';
-import { exportConnections, summarizeConnectors } from './connectors.js';
+import { exportConnections, exportPolicy, summarizeConnectors } from './connectors.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -46,6 +46,7 @@ export function exportAccountData({ doc, automations, connectorRecord, at = Date
     sync: syncContent(doc),
     automations: (Array.isArray(automations) ? automations : []).map(publicAutomation),
     connectors: exportConnections(connectorRecord),
+    policy: exportPolicy(connectorRecord),
     audit: Array.isArray(connectorRecord?.audit) ? connectorRecord.audit : [],
   };
 }

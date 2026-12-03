@@ -828,3 +828,15 @@ What this does not do yet (each is a decision, see round 50):
 - No UI change made. A policy editor on the Connect screen would be a UI change for William to approve.
 
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover, shell workspace, Slack/Teams channels.
+
+### Overnight build round 52 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Closes the round 51 gap: the person's tool policy rules are now in the account export, so the export covers everything SCALVS holds for the account. Read-only, as before; only the rule keys (`effect`, `app`, `tool`, `mode`) are copied, built field by field like the connector part.
+
+| Change | Where | Tests |
+|---|---|---|
+| `GET /api/account/export` returns `export.policy`: the saved tool-policy rules (`[]` when none). New pure helper `exportPolicy(record)` in the connector module; `exportAccountData` includes it | `api/connectors.js` (`exportPolicy`), `api/account.js` | `tests/account.test.js` (the full-export test saves a rule and checks it is returned with only its keys; the pure-helper test expects `policy: []`) |
+
+Checks: `npm test` 345/345, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+No UI change made. Still open, unchanged from round 51: `allow`/`ask` rules change nothing, the policy is not shown in the UI, and the person's own "call" button on the Connect screen does not check the policy. Also still open from rounds 43 to 50: in-app Delete account (UI), server-side account wipe, app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision).

@@ -137,6 +137,7 @@ test('export holds the person\'s own content and never tokens or bookkeeping', a
     } },
     custom: [{ id: 'cu1', name: 'My MCP', url: 'https://mcp.example.test/mcp' }],
     audit: [{ at: 7, connector: 'Mail', tool: 'list_mail', ok: true, via: 'run' }],
+    policy: [{ effect: 'deny', app: 'c1', tool: 'send_*', mode: 'write', note: 'bookkeeping-not-exported' }],
   });
 
   const { status, text } = await exportFor(createExportHandler({ verify }), env, 'cid_a');
@@ -160,6 +161,8 @@ test('export holds the person\'s own content and never tokens or bookkeeping', a
   }]);
   assert.deepEqual(data.connectors.custom, [{ id: 'cu1', name: 'My MCP', url: 'https://mcp.example.test/mcp' }]);
   assert.deepEqual(data.audit, [{ at: 7, connector: 'Mail', tool: 'list_mail', ok: true, via: 'run' }]);
+  assert.deepEqual(data.policy, [{ effect: 'deny', app: 'c1', tool: 'send_*', mode: 'write' }]);
+  assert.equal(text.includes('bookkeeping-not-exported'), false, 'policy export keeps only the rule keys');
   for (const secret of ['tok-export-secret', 'refresh-export-secret', 'client-export-secret']) {
     assert.equal(text.includes(secret), false, `export must not include ${secret}`);
   }
@@ -174,5 +177,5 @@ test('export is per account: another account gets none of it', async () => {
 
 test('exportAccountData is pure: no copy and no record give empty parts', () => {
   const data = exportAccountData({ doc: null, automations: undefined, connectorRecord: undefined, at: 9 });
-  assert.deepEqual(data, { exportedAt: 9, sync: null, automations: [], connectors: { apps: [], custom: [] }, audit: [] });
+  assert.deepEqual(data, { exportedAt: 9, sync: null, automations: [], connectors: { apps: [], custom: [] }, policy: [], audit: [] });
 });

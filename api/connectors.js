@@ -467,6 +467,11 @@ export function exportConnections(record) {
   return { apps, custom };
 }
 
+// The person's tool policy rules for the account export, built field by field (only the rule's own keys).
+export function exportPolicy(record) {
+  return policyOf(record).map(({ effect, app, tool, mode }) => ({ effect, app, tool, mode }));
+}
+
 function runTool(entry, conn, name, args) {
   if (entry.kind === 'native') return runNativeTool(entry, conn.tokens.access_token, name, args);
   return callTool(entry.url, conn.tokens?.access_token ? { authorization: `Bearer ${conn.tokens.access_token}` } : {}, name, args);
