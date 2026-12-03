@@ -4,11 +4,24 @@ import assert from 'node:assert/strict';
 
 for (const k of ['ANTHROPIC_API_KEY', 'OPEN_WEIGHTS_URL', 'OPENCLAW_URL', 'XAI_API_KEY']) delete process.env[k];
 const auto = await import('../api/automations.js');
+const { open, seal, sha256 } = await import('../api/_vault.js');
 
 function makeEnv() {
   const m = new Map();
-  return { CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }, _m: m };
+  return { CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }, CONNECT_SECRET: 'test-automations-secret', _m: m };
 }
+// Owner lists are sealed at rest. Tests read the raw stored value through these helpers: a value that
+// starts with '[' is the older plain form, anything else is opened with the same key.
+const readStored = async (env, k) => {
+  const v = env._m.get(k);
+  if (v == null) return [];
+  return v.startsWith('[') ? JSON.parse(v) : open(env, v);
+};
+const ownerKeys = (env) => [...env._m.keys()].filter((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
+const decodeAny = async (env, v) => {
+  try { const x = v.startsWith('[') ? JSON.parse(v) : await open(env, v); return Array.isArray(x) ? x : []; } catch { return []; }
+};
+const allStored = async (env) => (await Promise.all([...env._m.values()].map((v) => decodeAny(env, v)))).flat();
 const ORIGIN = 'https://scalvs.test';
 const sid = (c) => 'a'.repeat(42) + c; // 43 url-safe chars
 const req = (path, { method = 'GET', body, cookie, origin } = {}) => new Request(ORIGIN + path, {
@@ -85,7 +98,7 @@ test('?status=running lists only automations with a run in progress (a stale mar
   const busy = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Busy', every: 'day' } });
   const stale = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Stale', every: 'day' } });
   const ownerKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
-  const list = JSON.parse(env._m.get(ownerKey));
+  const list = await readStored(env, ownerKey);
   for (const x of list) {
     if (x.id === busy.data.automation.id) x.running = Date.now();
     if (x.id === stale.data.automation.id) x.running = Date.now() - 16 * 60e3;
@@ -104,7 +117,7 @@ test('?status=failing lists only switched-on automations with a failed run in a 
   const bad = await call(env, '/api/automations', { method: 'POST', cookie: sid('X'), body: { task: 'Broken', every: 'day' } });
   const off = await call(env, '/api/automations', { method: 'POST', cookie: sid('X'), body: { task: 'Off', every: 'day' } });
   const ownerKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
-  const list = JSON.parse(env._m.get(ownerKey));
+  const list = await readStored(env, ownerKey);
   for (const x of list) {
     if (x.id === bad.data.automation.id) x.failStreak = 1;
     if (x.id === off.data.automation.id) { x.failStreak = 2; x.enabled = false; }
@@ -188,7 +201,7 @@ test('GET /api/automations/runs lists the newest runs across automations, failed
   const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { name: 'Alpha', task: 'Alpha task', every: 'day' } });
   const b = await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { name: 'Beta', task: 'Beta task', every: 'day' } });
   const ownerKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
-  const list = JSON.parse(env._m.get(ownerKey));
+  const list = await readStored(env, ownerKey);
   for (const x of list) {
     if (x.id === a.data.automation.id) x.runs = [{ at: 3000, ok: true, output: 'fine', shots: ['x'] }, { at: 1000, ok: false, error: 'boom' }];
     if (x.id === b.data.automation.id) x.runs = [{ at: 2000, ok: false, error: 'late fail' }];
@@ -344,11 +357,11 @@ test('POST /api/automations/pause switches every automation off, deletes none, a
   assert.deepEqual((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') })).data, { ok: true, paused: 0, running: 0 });
   // A run still in progress when pause-all is called is counted as still finishing; a stale mark is not.
   const busy = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Mid-run', every: 'day' } });
-  const pKey = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor' && env._m.get(k).includes(busy.data.automation.id));
-  const pList = JSON.parse(env._m.get(pKey));
+  const pKey = (await Promise.all(ownerKeys(env).map(async (k) => ((await readStored(env, k)).some((x) => x.id === busy.data.automation.id) ? k : null)))).find(Boolean);
+  const pList = await readStored(env, pKey);
   pList[0].running = Date.now() - 60e3;
   pList.push({ ...pList[0], id: 'stale-run', task: 'Stale', enabled: false, running: Date.now() - 16 * 60e3 });
-  env._m.set(pKey, JSON.stringify(pList));
+  env._m.set(pKey, await seal(env, pList));
   assert.deepEqual((await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('P') })).data, { ok: true, paused: 1, running: 1 }, 'the mid-run one is counted, the stale mark is not');
   // Stop it again so later assertions in this test are unaffected.
   await call(env, `/api/automations/${busy.data.automation.id}`, { method: 'POST', cookie: sid('P'), body: { enabled: true } });
@@ -410,13 +423,17 @@ test('the cron runs only due, enabled automations, PER_TICK at most, and rotates
   }
   env._m.set('auto:index', JSON.stringify(owners));
   env._m.set('auto:broken', 'not json');
-  const ranIds = () => owners.flatMap((o) => JSON.parse(env._m.get(`auto:${o}`)).filter((a) => a.runs.length).map((a) => a.id));
+  const ranIds = async () => {
+    const ids = [];
+    for (const o of owners) for (const a of await readStored(env, `auto:${o}`)) if (a.runs.length) ids.push(a.id);
+    return ids;
+  };
   assert.equal(await auto.runDue(env), auto.PER_TICK);
-  const firstTick = ranIds();
+  const firstTick = await ranIds();
   assert.equal(firstTick.length, auto.PER_TICK);
   assert.ok(!firstTick.some((id) => id.endsWith('-off')));
   assert.equal(await auto.runDue(env), 18 - auto.PER_TICK);
-  assert.equal(ranIds().length, 18, 'every due automation ran within two ticks');
+  assert.equal((await ranIds()).length, 18, 'every due automation ran within two ticks');
   assert.equal(await auto.runDue(env), 0, 'nothing is due any more');
 });
 
@@ -457,11 +474,11 @@ test('a delete made while the cron is running stays deleted', async () => {
   const get = env.CONNECT.get;
   let reads = 0;
   env.CONNECT.get = async (k) => {
-    if (k === 'auto:d' && ++reads === 3) env._m.set('auto:d', JSON.stringify(JSON.parse(env._m.get('auto:d')).filter((a) => a.id !== 'gone')));
+    if (k === 'auto:d' && ++reads === 3) env._m.set('auto:d', await seal(env, (await readStored(env, 'auto:d')).filter((a) => a.id !== 'gone')));
     return get(k);
   };
   assert.equal(await auto.runDue(env), 1);
-  const list = JSON.parse(env._m.get('auto:d'));
+  const list = await readStored(env, 'auto:d');
   assert.deepEqual(list.map((a) => a.id), ['keep']);
   assert.equal(list[0].runs.length, 1);
 });
@@ -593,13 +610,13 @@ test("an account's scheduled runs act for that account (connected apps); nothing
   auto.useCidVerifier(async (t) => (t === 'w' ? 'cid_w3' : null));
   const signed = (path, opts = {}) => auto.handle(new Request(ORIGIN + path, { method: opts.method || 'GET', headers: { authorization: 'Bearer w', cookie: `scalvs_sid=${sid('Z')}`, ...(opts.body ? { 'content-type': 'application/json' } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined }), env).then((r) => r.json());
   await signed('/api/automations', { method: 'POST', body: { task: 'Morning brief', every: 'day', cid: 'cid_attacker' } });
-  const stored = [...env._m.entries()].filter(([k]) => k.startsWith('auto:') && !k.startsWith('auto-moved')).flatMap(([, v]) => { try { return JSON.parse(v); } catch { return []; } }).filter((a) => a?.task === 'Morning brief');
+  const stored = (await allStored(env)).filter((a) => a?.task === 'Morning brief');
   assert.equal(stored.length, 1);
   assert.equal(stored[0].cid, 'cid_w3'); // from the verified token, not the body
 
   // A cookie-only (signed-out) automation never gets a cid.
   await call(env, '/api/automations', { method: 'POST', cookie: sid('Y'), body: { task: 'Signed out', every: 'day', cid: 'cid_w3' } });
-  const out = [...env._m.values()].flatMap((v) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } }).find((a) => a?.task === 'Signed out');
+  const out = (await allStored(env)).find((a) => a?.task === 'Signed out');
   assert.equal(out.cid, undefined);
 
   const { actFor } = await import('../api/_internal.js');
@@ -613,19 +630,19 @@ test("an account's scheduled runs act for that account (connected apps); nothing
 test('automations moved in from a signed-out browser get no connected apps until the person switches them on', async () => {
   const env = makeEnv();
   auto.useCidVerifier(async (t) => (t === 'w' ? 'cid_w4' : null));
-  const stored = () => [...env._m.entries()].filter(([k]) => k.startsWith('auto:') && !k.startsWith('auto-moved')).flatMap(([, v]) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } });
+  const stored = () => allStored(env);
   const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Planted on a shared computer', every: 'hour' } });
   const id = data.automation.id;
   const signed = (path, opts = {}) => auto.handle(new Request(ORIGIN + path, { method: opts.method || 'GET', headers: { authorization: 'Bearer w', cookie: `scalvs_sid=${sid('P')}`, origin: ORIGIN, ...(opts.body ? { 'content-type': 'application/json' } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined }), env).then((r) => r.json());
   const list = (await signed('/api/automations')).automations;
   assert.ok(list.some((a) => a.id === id));
-  let moved = stored().find((a) => a.id === id);
+  let moved = (await stored()).find((a) => a.id === id);
   assert.equal(moved.cid, undefined);
   assert.equal(moved.fromBrowser, true);
   await signed(`/api/automations/${id}`, { method: 'POST', body: { enabled: false } });
-  assert.equal(stored().find((a) => a.id === id).cid, undefined); // switching off isn't taking it on
+  assert.equal((await stored()).find((a) => a.id === id).cid, undefined); // switching off isn't taking it on
   await signed(`/api/automations/${id}`, { method: 'POST', body: { enabled: true } });
-  moved = stored().find((a) => a.id === id);
+  moved = (await stored()).find((a) => a.id === id);
   assert.equal(moved.cid, 'cid_w4');
   assert.equal(moved.fromBrowser, undefined);
   auto.useCidVerifier(null);
@@ -686,18 +703,18 @@ test('an automation that fails 3 runs in a row switches itself off; switching it
   const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('W'), body: { task: 'Will fail', every: 'hour' } });
   const id = data.automation.id;
   // The stored list for this browser's owner (the only owner key besides the index and cursor).
-  const ownerKey = () => [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor');
-  const stored = () => JSON.parse(env._m.get(ownerKey()))[0];
-  const makeDue = () => { const l = JSON.parse(env._m.get(ownerKey())); l[0].next = 0; env._m.set(ownerKey(), JSON.stringify(l)); };
+  const ownerKey = () => ownerKeys(env)[0];
+  const stored = async () => (await readStored(env, ownerKey()))[0];
+  const makeDue = async () => { const l = await readStored(env, ownerKey()); l[0].next = 0; env._m.set(ownerKey(), await seal(env, l)); };
   for (let tick = 1; tick <= auto.FAILS_TO_PAUSE; tick++) {
-    makeDue();
+    await makeDue();
     assert.equal(await auto.runDue(env), 1);
-    assert.equal(stored().runs[0].ok, false, 'no model is configured here, so the run fails');
-    if (tick < auto.FAILS_TO_PAUSE) assert.equal(stored().enabled, true, `still on after ${tick} failure(s)`);
+    assert.equal((await stored()).runs[0].ok, false, 'no model is configured here, so the run fails');
+    if (tick < auto.FAILS_TO_PAUSE) assert.equal((await stored()).enabled, true, `still on after ${tick} failure(s)`);
   }
-  assert.equal(stored().enabled, false, 'switched off after the third failure');
-  assert.match(stored().pausedReason, /Paused after 3 failed runs/);
-  makeDue();
+  assert.equal((await stored()).enabled, false, 'switched off after the third failure');
+  assert.match((await stored()).pausedReason, /Paused after 3 failed runs/);
+  await makeDue();
   assert.equal(await auto.runDue(env), 0, 'a paused automation is not run by the cron');
   const shown = (await call(env, '/api/automations', { cookie: sid('W') })).data.automations[0];
   assert.equal(shown.enabled, false);
@@ -706,7 +723,7 @@ test('an automation that fails 3 runs in a row switches itself off; switching it
   const on = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('W'), body: { enabled: true } });
   assert.equal(on.data.automation.enabled, true);
   assert.equal('pausedReason' in on.data.automation, false);
-  assert.equal(stored().failStreak, 0, 'switching on starts a fresh streak');
+  assert.equal((await stored()).failStreak, 0, 'switching on starts a fresh streak');
 });
 
 test('a run in progress is not started again: the cron skips it, Run now refuses it, a stale mark expires', async () => {
@@ -718,21 +735,21 @@ test('a run in progress is not started again: the cron skips it, Run now refuses
   // 'busy' is mid-run (started a minute ago): the cron leaves it alone. 'stale' is a mark left by a
   // Worker that died, so it runs.
   assert.equal(await auto.runDue(env), 1);
-  const list = JSON.parse(env._m.get('auto:r'));
+  const list = await readStored(env, 'auto:r');
   assert.equal(list.find((a) => a.id === 'busy').runs.length, 0);
   assert.equal(list.find((a) => a.id === 'stale').runs.length, 1);
   assert.equal(list.find((a) => a.id === 'stale').running, undefined, 'the mark is cleared once the result is stored');
 
   // Run now on an automation that is mid-run (outside the 60 s cooldown): refused, nothing starts.
   const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Busy', every: 'day' } });
-  const owner = [...env._m.keys()].find((k) => /^auto:[^:]+$/.test(k) && k !== 'auto:index' && k !== 'auto:cursor' && env._m.get(k).includes(data.automation.id));
-  const mine = JSON.parse(env._m.get(owner));
+  const owner = (await Promise.all(ownerKeys(env).map(async (k) => ((await readStored(env, k)).some((x) => x.id === data.automation.id) ? k : null)))).find(Boolean);
+  const mine = await readStored(env, owner);
   mine[0].running = Date.now() - 5 * 60e3;
-  env._m.set(owner, JSON.stringify(mine));
+  env._m.set(owner, await seal(env, mine));
   const busy = await call(env, `/api/automations/${data.automation.id}/run`, { method: 'POST', cookie: sid('R') });
   assert.equal(busy.res.status, 429);
   assert.match(busy.data.error, /already running/);
-  assert.equal(JSON.parse(env._m.get(owner))[0].runs.length, 0);
+  assert.equal((await readStored(env, owner))[0].runs.length, 0);
 });
 
 test('the cron does not start an automation that was switched off just before it marked it', async () => {
@@ -744,9 +761,31 @@ test('the cron does not start an automation that was switched off just before it
   const get = env.CONNECT.get;
   let reads = 0;
   env.CONNECT.get = async (k) => {
-    if (k === 'auto:x' && ++reads === 2) env._m.set('auto:x', JSON.stringify(JSON.parse(env._m.get('auto:x')).map((a) => ({ ...a, enabled: false }))));
+    if (k === 'auto:x' && ++reads === 2) env._m.set('auto:x', await seal(env, (await readStored(env, 'auto:x')).map((a) => ({ ...a, enabled: false }))));
     return get(k);
   };
   assert.equal(await auto.runDue(env), 0);
-  assert.equal(JSON.parse(env._m.get('auto:x'))[0].runs.length, 0);
+  assert.equal((await readStored(env, 'auto:x'))[0].runs.length, 0);
+});
+
+test('owner lists are sealed at rest: no task or name in KV, a list stored as plain JSON still reads and is sealed on the next save, a wrong secret reads as empty', async () => {
+  const env = makeEnv();
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('V'), body: { name: 'Secret name', task: 'Private task text', every: 'day' } });
+  const raw = ownerKeys(env).map((k) => env._m.get(k));
+  assert.equal(raw.length, 1);
+  assert.ok(!raw[0].startsWith('['), 'the stored value is not plain JSON');
+  assert.ok(!/Private task text|Secret name/.test(raw[0]), 'no task or name in the stored value');
+  assert.equal((await call(env, '/api/automations', { cookie: sid('V') })).data.automations[0].task, 'Private task text', 'the person still sees it');
+  assert.equal((await call({ ...env, CONNECT_SECRET: 'another-secret' }, '/api/automations', { cookie: sid('V') })).data.automations.length, 0, 'another secret cannot read it');
+
+  // A list written before sealing (plain JSON) still reads; the next save seals it.
+  const legacy = makeEnv();
+  const owner = await sha256(`auto:${sid('L')}`);
+  legacy._m.set(`auto:${owner}`, JSON.stringify([{ id: 'old', name: 'Old', task: 'Old plain task', agent: {}, mode: 'auto', every: 'day', hour: 9, enabled: true, next: Date.now() + 1e9, runs: [] }]));
+  assert.equal((await call(legacy, '/api/automations', { cookie: sid('L') })).data.automations[0].task, 'Old plain task');
+  await call(legacy, '/api/automations', { method: 'POST', cookie: sid('L'), body: { task: 'New one', every: 'day' } });
+  const sealed = legacy._m.get(`auto:${owner}`);
+  assert.ok(!sealed.startsWith('['), 'the next save seals the whole list');
+  const after = await call(legacy, '/api/automations', { cookie: sid('L') });
+  assert.deepEqual(after.data.automations.map((a) => a.task).sort(), ['New one', 'Old plain task']);
 });

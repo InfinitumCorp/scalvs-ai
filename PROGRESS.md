@@ -1266,3 +1266,31 @@ Still open, unchanged (UI, copy, approval or William's decision): the in-app Del
 policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
 the live providers check (one approved GET to `https://id.cumuluscloud.app/api/auth/providers`), the ATT decision, the iOS
 external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 72 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 373/373. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Picked the open item from round 71: automations were stored as plain JSON under `auto:<owner>`, which holds task text
+and run output. Now each owner's list is sealed at rest with the connector vault's sealing (AES-GCM under
+`CONNECT_SECRET`, `api/_vault.js`). Reads still accept the older plain-JSON form, so existing automations keep working,
+and the next save seals them. No migration job; nothing is rewritten on read.
+
+| Change | Where | Tests |
+|---|---|---|
+| Owner lists sealed on save; `load` opens sealed values and reads plain JSON (starts with `[`); an unreadable value reads as empty, as a broken one did | `api/automations.js` (`load`, `save`) | `tests/automations.test.js` (new test: no task or name in KV; a plain list reads and is sealed on the next save; another secret reads it as empty) |
+| Run now's check and mark now run on a fresh read under a per-owner lock (`withOwnerLock`). Needed because the decrypt makes the read async, which widened the window in which two parallel Run now requests could both see "not running". Same responses (404, 429 already running, 429 cooldown with Retry-After). Across isolates the store still decides, as before | `api/automations.js` (`withOwnerLock`, run branch) | existing "parallel Run now" test, which failed once sealing was added without the lock and passes with it |
+| Test helpers read the stored value through the same key (`readStored`, `allStored`); the existing tests are otherwise unchanged | `tests/automations.test.js` | same tests |
+| Data-safety doc says automations are sealed, and notes the rotation effect | `docs/play-data-safety.md` | none needed (text) |
+
+Checks: `npm test` 374/374, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Behaviour to know: `CONNECT_SECRET` was already required (README, `wrangler.jsonc`). A rotated secret makes existing
+automation lists unreadable; they read as empty, and the next save of that owner's list overwrites them. Connector
+records and sync copies behave the same way today. A rotation plan for automations is still needed before the secret
+is changed in production.
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
+the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
+the tool-policy `allow`/`ask` effects, and the HRVST consent gate.

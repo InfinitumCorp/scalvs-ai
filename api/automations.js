@@ -26,7 +26,7 @@
 // automations follow them to every device; the first signed-in request moves this browser's
 // cookie-owned automations over. Without one, the browser's HttpOnly session cookie.
 
-import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
+import { kv, open, randomId, readSession, seal, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
 import { actFor } from './_internal.js';
 import { skillById } from '../src/skills.js';
@@ -72,7 +72,18 @@ async function getJson(env, key) {
   if (!v) return null;
   try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; }
 }
-const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
+// An owner's list is sealed at rest (AES-GCM under CONNECT_SECRET, as the connector vault is): task text
+// and run output are personal. A value starting with '[' is the older plain-JSON form; it is still read,
+// and the next save seals it. A value that cannot be opened reads as an empty list (as a broken JSON one did).
+async function load(env, owner) {
+  const v = await kv(env).get(`auto:${owner}`);
+  if (!v) return [];
+  if (typeof v !== 'string') return Array.isArray(v) ? v : [];
+  try {
+    const list = v.startsWith('[') ? JSON.parse(v) : await open(env, v);
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
 /** An automation as the person sees it: the server's bookkeeping (cid, fromBrowser, streaks, marks) removed. */
 export function publicAutomation(a) {
   if (!a || typeof a !== 'object') return a;
@@ -81,7 +92,7 @@ export function publicAutomation(a) {
 }
 /** One owner's automations (for api/account.js). */
 export const loadAutomations = (env, owner) => load(env, owner);
-const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
+const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, await seal(env, list));
 /** The owner id a signed-in Cumulus ID's automations are stored under (hashed; see cidOwner). */
 export const automationOwner = (cid) => sha256(`auto:cid:${cid}`);
 /** Deletes an owner's automations (account deletion). runDue skips an empty list, so the index can stay. */
@@ -142,6 +153,23 @@ async function execute(env, owner, a) {
 }
 
 const runningNow = (a, at) => Boolean(a?.running) && at - a.running < RUNNING_STALE;
+
+// Serializes read-check-write sections for one owner within this isolate. A read from the store is
+// async (and decrypting the sealed list is too), so two requests could otherwise both read "not running"
+// before either writes its mark. Across isolates the store alone decides, as before.
+const ownerLocks = new Map();
+async function withOwnerLock(owner, fn) {
+  const prev = ownerLocks.get(owner) || Promise.resolve();
+  let release;
+  const current = new Promise((r) => { release = r; });
+  const tail = prev.then(() => current);
+  ownerLocks.set(owner, tail);
+  await prev;
+  try { return await fn(); } finally {
+    release();
+    if (ownerLocks.get(owner) === tail) ownerLocks.delete(owner);
+  }
+}
 
 // The newest runs across one person's automations, newest first, each tagged with its automation.
 // Screenshots are left out (they are only kept on an automation's latest run). failedOnly keeps failed
@@ -508,13 +536,23 @@ export async function handle(request, env) {
   }
   if (request.method === 'POST' && action === 'run') {
     // The cooldown counts from when a run started, recorded before the model call, so parallel
-    // "Run now" requests can't all slip through while the first one is still working.
-    if (runningNow(a, Date.now())) return out({ error: 'This automation is already running.' }, 429);
-    const started = Math.max(a.lastRun || 0, a.running || 0);
-    const wait = started + RUN_NOW_COOLDOWN - Date.now();
-    if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
-    a.running = Date.now();
-    await save(env, owner, tag(list));
+    // "Run now" requests can't all slip through while the first one is still working. The check and
+    // the mark run on a fresh read, under the owner's lock.
+    const claim = await withOwnerLock(owner, async () => {
+      const fresh = await load(env, owner);
+      const cur = fresh.find((x) => x?.id === id);
+      if (!cur) return { status: 404 };
+      if (runningNow(cur, Date.now())) return { status: 429, error: 'This automation is already running.' };
+      const started = Math.max(cur.lastRun || 0, cur.running || 0);
+      const wait = started + RUN_NOW_COOLDOWN - Date.now();
+      if (wait > 0) return { status: 429, error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.`, wait };
+      cur.running = Date.now();
+      await save(env, owner, tag(fresh));
+      return { cur };
+    });
+    if (claim.status === 404) return out({ error: 'Automation not found' }, 404);
+    if (claim.status === 429) return claim.wait > 0 ? json({ error: claim.error }, 429, { ...setCookie, 'retry-after': String(Math.ceil(claim.wait / 1000)) }) : out({ error: claim.error }, 429);
+    const a = claim.cur;
     await execute(env, owner, a);
     const stored = await storeResult(env, owner, a);
     if (!stored) return out({ error: 'Automation not found' }, 404);
