@@ -1,0 +1,64 @@
+// docs/play-data-safety.md must match the Android app's code: permissions, target SDK,
+// ads switch, analytics settings, the account-deletion page. Play Console answers come from it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+const read = (rel) => readFileSync(join(root, rel), 'utf8');
+
+const doc = read('docs/play-data-safety.md');
+const manifest = read('mobile/android/app/src/main/AndroidManifest.xml');
+const gradle = read('mobile/android/app/build.gradle');
+const variables = read('mobile/android/variables.gradle');
+const analytics = read('mobile/android/app/src/main/java/app/scalvs/Analytics.java');
+
+test('the Play data safety doc exists and has the sections the form needs', () => {
+  assert.ok(existsSync(join(root, 'docs/play-data-safety.md')));
+  for (const heading of ['## Data types', '## Advertising', '## Permissions in the app', '## Account deletion', '## Target SDK']) {
+    assert.ok(doc.includes(heading), `missing section ${heading}`);
+  }
+});
+
+test('every permission in AndroidManifest.xml is named in the doc', () => {
+  const perms = [...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(perms.length >= 3, 'manifest declares permissions');
+  for (const p of perms) assert.ok(doc.includes(p), `doc does not mention ${p}`);
+});
+
+test('the doc states the target SDK the build actually uses', () => {
+  const target = variables.match(/targetSdkVersion\s*=\s*(\d+)/);
+  const min = Number(target[1]);
+  assert.ok(min >= 35, 'Play requires target API 35 or higher');
+  assert.match(doc, new RegExp(`targetSdkVersion\\D*\\*\\*${min}\\*\\*`));
+});
+
+test('ads are off in every build type, and the doc says so', () => {
+  const flags = [...gradle.matchAll(/buildConfigField "boolean", "ADS_ENABLED", "(true|false)"/g)].map((m) => m[1]);
+  assert.ok(flags.length >= 2, 'debug and release both set ADS_ENABLED');
+  assert.ok(flags.every((f) => f === 'false'), 'every build type has ads off');
+  assert.match(doc, /off in every current build/);
+  assert.match(read('mobile/www/ads-config.js'), /enabled:\s*false/);
+});
+
+test('the Amplitude settings in Analytics.java match what the doc says is collected', () => {
+  for (const call of ['disableIpAddress()', 'disableAdid()', 'disableAppSetId()', 'disableLatLng()']) {
+    assert.ok(analytics.includes(`.${call}`), `Analytics.java should ${call}`);
+  }
+  assert.match(analytics, /setLocationListening\(false\)/);
+  assert.match(analytics, /setEnableDiagnostics\(false\)/);
+  assert.match(doc, /autocapture/i);
+});
+
+test('the account-deletion page the doc points to exists', () => {
+  assert.match(doc, /\/account\/delete\//);
+  assert.ok(existsSync(join(root, 'account-delete.html')));
+});
+
+test('the doc holds no ad unit IDs, app IDs or the Amplitude key', () => {
+  assert.doesNotMatch(doc, /ca-app-pub-/);
+  assert.doesNotMatch(doc, /756c0bc80c5cb27386bfd7b2b13196c8/);
+});

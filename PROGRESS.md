@@ -621,3 +621,24 @@ Not done, and needs William's decision:
 - **No server-side wipe yet.** Deletion by email is a manual process. A `POST /api/account/delete` that clears the signed-in account's sync record, automations, connector record and audit trail would be the next step, and it is destructive, so it needs a review first.
 - **Process and turnaround are a placeholder.** The page promises a confirmation email once data is deleted; William should confirm that this is the real process, and the contact address (`info@theinfinitumcorporation.ai`, same as `privacy.html`).
 - **Cumulus ID account deletion** happens on the Cumulus ID side (`id.cumuluscloud.app`); SCALVS cannot delete it from here.
+
+### Store launch, round 3 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Item from `~/10h-qwen-free/STORE-LAUNCH-RULES.md` section 3: the Android Play Data safety answers (`docs/play-data-safety.md`), which were missing. Written from the Android code: the manifest permissions, `variables.gradle` (target and compile SDK 36, min 24), `Analytics.java` (Amplitude's ID, IP, location and diagnostics settings), `ads.js` and `build.gradle` (ads off in every build type), and the web Amplitude config (page views and sessions only). Doc-only; no code, layout or UI change.
+
+| Change | Where | Tests |
+|---|---|---|
+| Play Data safety doc: data-types table, the advertising section (what to declare once ads are on), every manifest permission, account deletion (web URL, in-app control not built), security and retention, target SDK, and a checklist before submitting | `docs/play-data-safety.md` (new) | `tests/play-data-safety.test.js` (new, 7 tests: sections exist; every `uses-permission` is named; target SDK matches `variables.gradle`; ads off in every build type; Amplitude settings match the doc; deletion page exists; no ad unit IDs or Amplitude key in the doc) |
+
+Checks: `npm test` 298/298, `npm run check` OK (61 files), `npm run build` OK.
+
+Needs William or a later round (the doc lists these as open):
+- **Voice or sound.** Voice input uses the WebView's speech recognition. The app does not upload audio itself, but whether the platform speech service sends audio off the device needs checking on a device before the form is answered.
+- **Model provider under Messages.** Tasks sent to the server reach the AI model; whether that counts as "shared" under Play's definition needs a decision.
+- **In-app Delete account.** Still missing (store rules section 2). The doc does not claim it exists.
+- **Web deletion URL host.** The doc uses the placeholder `<SCALVS.ai web host>`; the real host is not set in the repo.
+- **Android auto-backup is on** (`android:allowBackup="true"`). The store rules say to back up only non-secret data. Not changed here, because it changes restore behaviour. Confirm what WebView storage holds, or turn backup off.
+- **`MODIFY_AUDIO_SETTINGS`** is declared but may not be needed for speech recognition. Not removed here.
+- **AdMob `AD_ID`.** When ads go on, check the merged release manifest and declare the advertising ID.
+- **Analytics consent.** Amplitude page views and sessions have no consent gate in the app. Disclosed in the doc; whether that is enough is William's call (store rules section 5 covers HRVST only).
+- **Google/Apple sign-in buttons** (section 1) still wait on the Cumulus ID `provider` hint in `infinitum-nexus`, a different repo.
