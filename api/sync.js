@@ -18,7 +18,7 @@
 //
 // Only settings people make are synced. Runs, the simulated wallet, plan and billing are not:
 // the plan comes from the Cumulus ID entitlement, and the prototype wallet stays per browser.
-import { seal, open, sha256, randomId } from './_vault.js';
+import { seal, open, openWithPrevious, sha256, randomId } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
 import { sanitizeDoc, MAX_BYTES } from '../src/sync-doc.js';
 import { syncStore } from './_sync-store.js';
@@ -31,13 +31,19 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
 
 export const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
 
-// The stored entry and its readable copy. A copy that can't be opened (CONNECT_SECRET changed)
-// counts as no copy: devices upload theirs again over it. (Exported for api/account.js.)
+// Rotation: a copy sealed under CONNECT_SECRET_PREVIOUS still opens here, and the next save re-seals it
+// under the current secret. Nothing is rewritten on read.
+const openCopy = async (env, sealed) => {
+  try { return await open(env, sealed); } catch { return openWithPrevious(env, sealed); }
+};
+
+// The stored entry and its readable copy. A copy that can't be opened under either secret counts as
+// no copy: devices upload theirs again over it. (Exported for api/account.js.)
 export async function readRecord(env, store, key) {
   const entry = await store.read(key);
   if (!entry) return { entry: null, doc: null };
   if (entry.deleted) return { entry, doc: null };
-  try { return { entry, doc: sanitizeDoc(await open(env, entry.sealed)) }; } catch { return { entry, doc: null }; }
+  try { return { entry, doc: sanitizeDoc(await openCopy(env, entry.sealed)) }; } catch { return { entry, doc: null }; }
 }
 
 /** The /api/sync handler. Options are for tests; production reads process.env. */

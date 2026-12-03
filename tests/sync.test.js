@@ -270,7 +270,38 @@ test('a record that can no longer be opened (secret changed) is replaced by the 
   assert.deepEqual(phone.state.agents.map((x) => x.name), ['Kept', 'New']);
 });
 
-const runOf = (id, createdAt, extra = {}) => ({ id, title: 'Atlas', task: `Task ${id}`, status: 'completed', createdAt, finishedAt: createdAt + 5, current: 1, steps: [{ agentId: 'a1', name: 'Atlas', status: 'done', output: `Answer ${id}`, mode: 'live', thinking: 'not synced' }], attached: [], ...extra });
+test('a copy sealed under the previous CONNECT_SECRET opens during a rotation, and the next save re-seals it', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_p', [agent('a1', 'Kept')]);
+  await laptop.s.pull();
+  env.CONNECT_SECRET_PREVIOUS = env.CONNECT_SECRET;
+  env.CONNECT_SECRET = 'rotated';
+  const phone = device(handler, env, 'cid_p', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents.map((x) => x.name), ['Kept']);
+  phone.edit((st) => { st.agents.push(agent('a2', 'New')); });
+  assert.equal(await phone.s.flush(), 'synced');
+  // Once the previous secret is removed, the re-sealed copy still opens: it is under the new secret alone.
+  delete env.CONNECT_SECRET_PREVIOUS;
+  const after = device(handler, env, 'cid_p', []);
+  await after.s.pull();
+  assert.deepEqual(after.state.agents.map((x) => x.name), ['Kept', 'New']);
+});
+
+test('a copy sealed under a secret that is neither current nor previous still counts as no copy', async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const laptop = device(handler, env, 'cid_q', [agent('a1', 'Lost')]);
+  await laptop.s.pull();
+  env.CONNECT_SECRET = 'rotated';
+  env.CONNECT_SECRET_PREVIOUS = 'some-other-secret';
+  const phone = device(handler, env, 'cid_q', []);
+  await phone.s.pull();
+  assert.deepEqual(phone.state.agents, []);
+});
+
+const runOf = (id, createdAt, extra = {}) =>({ id, title: 'Atlas', task: `Task ${id}`, status: 'completed', createdAt, finishedAt: createdAt + 5, current: 1, steps: [{ agentId: 'a1', name: 'Atlas', status: 'done', output: `Answer ${id}`, mode: 'live', thinking: 'not synced' }], attached: [], ...extra });
 
 test('run history: finished runs follow the account; running, private and older-than-budget runs stay on the device', async () => {
   const env = makeEnv();

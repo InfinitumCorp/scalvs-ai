@@ -1396,3 +1396,31 @@ Still open, unchanged: the in-app Delete account control and in-app privacy link
 the Google and Apple buttons (blocked on the Cumulus ID `provider` hint), the live providers check, the ATT decision, the iOS
 external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy `allow`/`ask` effects, and the
 HRVST consent gate. Sync copies (`api/sync.js`) still have no previous-secret fallback; they are re-uploaded, which is harmless.
+
+### Overnight build round 77 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 380/380 (round 76 committed). Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Picked the open item from rounds 75 and 76: sync copies had no `CONNECT_SECRET_PREVIOUS` fallback, so a rotation made a
+device's synced copy (agents, teams, Context Vault, runs, forecasts) read as none. The next save overwrote the server
+copy, which lost items that only other devices had. Same rule as automations (round 74) and connectors (round 75): a copy
+sealed under the previous secret now opens, and the next save re-seals it under the current one. Reading does not rewrite
+anything. A copy under neither secret still counts as no copy, as before (the existing "secret changed is replaced" test
+still holds without the previous secret).
+
+| Change | Where | Tests |
+|---|---|---|
+| `readRecord` opens a copy with `CONNECT_SECRET`, then `CONNECT_SECRET_PREVIOUS` (`openCopy`). Also used by account summary and export | `api/sync.js` | `tests/sync.test.js` (new: old-secret copy opens during rotation and the next save re-seals it, readable after the previous secret is removed; a copy under an unrelated previous secret still reads as none) |
+
+Checks: `npm test` 382/382, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Corrected note: the round 51 entry says the Connect screen's own "call" button ignores the tool policy. It has checked deny rules since then
+(`api/connectors.js`, the `call` action), so that open item is closed.
+
+Rotation status: automations, connector records and sync copies now all open under `CONNECT_SECRET_PREVIOUS`. Setting it in
+production is William's step; nothing was deployed or set here.
+
+Still open, unchanged (UI, copy or William's decision): the in-app Delete account control and in-app privacy policy link,
+the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint), the live
+providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
+the tool-policy `allow`/`ask` effects (stored, not enforced; a design decision), and the HRVST consent gate.
