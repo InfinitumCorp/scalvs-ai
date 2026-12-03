@@ -980,3 +980,30 @@ Checks: `npm test` 366/366, `npm run check` OK (65 files), `npm run build` OK (`
 Also checked this round, no change needed: the iOS purpose strings (microphone, camera, photo library) match the code's attach and voice features; the privacy manifest's UserDefaults reason is the only required-reason API the native Swift files use (none of them call the file-timestamp, boot-time, disk-space or active-keyboard APIs); the iOS app icon is the single 1024 px universal icon that current Xcode accepts. Judgment call for William, not changed: `mobile/www/ads-config.js` and `mobile/android/app/build.gradle` use the production AdMob banner IDs for release builds. The rules say to keep Google test IDs until production IDs are supplied. The repo has them, so they look supplied, but please confirm.
 
 Still open, unchanged: the in-app Delete account control (UI), app privacy policy wording, Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and the sign-in copy), the ATT question, the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate (William's decision).
+
+### Overnight build round 57 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no commit
+
+No code change this round, and nothing was committed. The session's shell (Bash) refused every command, including
+`git rev-parse` and `git status`, with "This command requires approval", so `npm test`, `npm run check`, `npm run build`
+and `git commit` could not be run. The web-fetch agent was also refused WebFetch permission, so the live shape of
+`GET https://id.cumuluscloud.app/api/auth/providers` (the open assumption behind `src/sign-in-providers.js`, round 44)
+is still unchecked.
+
+Next step once Bash is approved: fetch that endpoint with `curl -sS -i -H 'accept: application/json'` (a plain GET), and if
+its body is `{ providers: [...] }` or an id list, add a test pinning that exact shape. Nothing else in the open list
+can be done without a decision or a UI change for William.
+
+### Overnight build round 58 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), blocked, no code change
+
+Still blocked on approval. A plain `curl` GET of `https://id.cumuluscloud.app/api/auth/providers` (the step round 57 asked for) was refused by the shell with "requires approval", so the live response shape is still unchecked and `src/sign-in-providers.js` keeps its three-shape guess. Git read commands ran this time, but nothing else was changed.
+
+What was checked, no change needed:
+- `targetSdk` and `compileSdk` are 36 (`mobile/android/variables.gradle`), and `tests/play-data-safety.test.js` already pins the target SDK in the doc.
+- `ITSAppUsesNonExemptEncryption` is `false` in `mobile/ios/App/App/Info.plist`.
+- The account-deletion web page (`account-delete.html`) exists and has tests.
+
+Gap found, not changed (UI): store rules section 3 says every app links its privacy policy inside the app (Settings or About). Nothing in `src/` links `privacy.html`; the only references are `PROGRESS.md`, `docs/play-data-safety.md` (a manual check step) and the privacy test. Adding that link is a UI change for William to approve, so it is left open.
+
+Open items, unchanged: the live providers check (needs the curl approval above), the in-app privacy policy link and in-app Delete account control (both UI), the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT question, the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate (William's decision).
+
+Checks: no code changed this round, so no test run is needed for it.
