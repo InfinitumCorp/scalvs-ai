@@ -1827,3 +1827,26 @@ effects, the iOS external-checkout wiring, ATT (`NSUserTrackingUsageDescription`
 the choice is whether AdMob personalises ads), and the HRVST consent gate (section 5).
 Not run here: `plutil -lint` on the plist and `PrivacyInfo.xcprivacy` (needs a Mac shell; run before the next
 TestFlight build).
+
+### Overnight build round 27 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 410/410, `npm run check` OK (66 files). Brief top priority (Cognito, rules section 0) still removed.
+
+Checked, nothing to change: targetSdk 36 (guarded by `tests/play-data-safety.test.js`); the Android permissions
+`RECORD_AUDIO` and `ACCESS_NETWORK_STATE` are used (voice input in `src/grok.js`); the iOS purpose strings match the
+voice, camera and photo-library uses; the privacy manifest declares what the app's code collects.
+
+Gap closed: the iOS App Store icon was referenced by `Contents.json` but no test checked it. App Store review rejects an
+icon with an alpha channel. Test-only guard added; the icon itself was already correct (1024x1024 PNG, RGB, no tRNS).
+
+| Change | Where | Tests |
+|---|---|---|
+| iOS app icon guard: one 1024x1024 universal icon, file exists, PNG, opaque (no alpha, no tRNS) | `tests/ios-app-icon.test.js` (new, 3 tests) | itself |
+
+Checks: `npm test` 413/413, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
+
+Still open, unchanged (decisions, credentials, approvals or another repo): the Cumulus ID account-deletion hand-off (in-app
+delete removes SCALVS data only; rules section 2 needs an endpoint in infinitum-nexus), the Google and Apple `provider` hint,
+the live `GET /api/auth/providers` check (needs approval), the `scalvs.app` deletion host, tool-policy `allow`/`ask`
+effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and Android `allowBackup` (decision still open).
+Not run here: `plutil -lint` on the plist and `PrivacyInfo.xcprivacy` (needs a Mac shell; run before the next TestFlight build).
