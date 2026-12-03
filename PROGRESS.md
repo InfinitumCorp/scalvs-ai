@@ -1924,3 +1924,19 @@ Open decision (flagged in the draft): the web app has Amplitude on with no switc
 Checks: `npm test` 422/422, `npm run check` OK (66 files), `npm run build` OK (`dist/ready`).
 
 Still open, unchanged (decisions, credentials or another repo): the privacy page content and link target (above), the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement, the iOS external-checkout wiring, ATT, the HRVST consent gate, and whether to keep `allowBackup`. Not run here: `plutil -lint` on the iOS plist and privacy manifest (needs a Mac shell).
+
+### Overnight build round 32 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 422/422, `npm run check` OK (66 files). Brief top priority (Cognito, rules section 0) still holds: `tests/no-cognito.test.js` is the guard.
+
+Gap closed: `plutil -lint` has never run here (the shell refuses it, and it needs a Mac). Every `.plist` and `.xcprivacy` in the iOS app target is now parsed by Python's plistlib in a test. The check is well-formedness only and does not replace Xcode's validation. Run `plutil -lint` on a Mac before the next TestFlight build.
+
+| Change | Where | Tests |
+|---|---|---|
+| iOS property-list parse guard (Info.plist and PrivacyInfo.xcprivacy) | `tests/ios-plist-wellformed.test.js` (new, 2 tests) | itself |
+
+Checked, nothing to change: the required-reason API declaration (UserDefaults CA92.1) matches the app's own sources, which call no other required-reason API. `account-delete.html` says that deletion does not reach the Cumulus ID account, which matches what the in-app delete does.
+
+Checks: `npm test` 424/424, `npm run check` OK (66 files). `npm run build` not re-run (no app source changed).
+
+Still open, unchanged (decisions, credentials, approvals or another repo): the privacy page content and link target (`privacy.html` still says no analytics), the Cumulus ID account-deletion hand-off, the Google and Apple `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` tool-policy enforcement (no policy UI exists yet, API only), the iOS external-checkout wiring, ATT, the HRVST consent gate, and whether to keep `allowBackup`.
