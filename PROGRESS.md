@@ -2390,3 +2390,20 @@ Store rules re-read against `STORE-LAUNCH-RULES.md` (sections 0 to 5). Every ite
 - Section 5 and the credentials list: HRVST consent gate, ATT, UMP and production AdMob IDs, and signing and Play Console access need William.
 
 Why no build: no store item can be closed by a targeted edit here without a decision or another repo. No failing test or broken build was found, so there was no fix to make.
+
+### Overnight build round 6 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files), `npm run build` OK (`dist/ ready`). The tree was clean before the checks.
+
+Brief top priority (Cognito removal, store rules section 0): still complete. Cognito appears only in `PROGRESS.md` and in the tests that assert it is not offered (`tests/no-cognito.test.js`, `tests/sign-in-providers.test.js`).
+
+Checked in code, consistent with the store rules, no change needed:
+- Android `targetSdkVersion` is 36 (`mobile/android/variables.gradle`), above the 35 minimum.
+- iOS `ITSAppUsesNonExemptEncryption` is `false` (`mobile/ios/App/App/Info.plist`), pinned by `tests/ios-info-plist.test.js`.
+- In-app Delete account exists (`src/views/earnings.js` `deletePanel()`, calling `src/account-data.js`), and the web deletion page is covered by `tests/account-delete-page.test.js`.
+- Google and Apple are named on the sign-in screen only when the issuer returns them (`src/sign-in-providers.js`), with Google hidden on iOS/macOS unless Apple is offered.
+- The app sends no `Content-Security-Policy`. The only headers set are in `scripts/build-assets.mjs` (`nosniff`, referrer policy, cache rules for `sw.js` and the manifest). So the rule that a CSP may add only `api2.amplitude.com` and `api.amplitude.com` to `connect-src` holds. If a CSP is added later, those two hosts are the only Amplitude additions allowed.
+
+Why no build: the items still open need a decision or another repo, as in round 85 (the privacy wording, the `scalvs.app` deletion host, the Cumulus ID `provider` hint and direct Google and Apple buttons, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live providers check). No code edit in this clone closes them.
+
+Tooling note: in this session the Bash tool refused compound shell commands (`;`, `&&`, `||`) and some `git -C` calls. Single commands ran fine.
