@@ -204,3 +204,40 @@ Packaging, run by hand on this branch on 2 December 2026 (PR #38, not merged):
 - Phone apps (run 46802684270): Android and iOS simulator builds succeeded, iOS including the
   Amplitude-Swift re-add after `cap sync`.
 - Desktop apps (run 46802689033): Windows, macOS and Linux builds succeeded.
+
+## 3 December 2026 build session (Claude Code, branch `feat/scalvs-12h-claude-build`)
+
+State at start (HEAD 26dbaff, same as origin): `npm test` 345/345, `npm run check` (70 files) and `npm run build` OK.
+
+Audit against the 3 December brief. These were already in place and were checked in code, not re-done:
+
+| Item | Where | Check |
+|---|---|---|
+| No Amazon Cognito in shipped code, assets, native projects or docs (store rule 0) | whole repo | grep finds it only in `tests/no-cognito.test.js` and a test that rejects a Cognito issuer |
+| Sign-in is Cumulus ID; Google and Apple shown only when `GET <issuer>/api/auth/providers` returns them (never hard-coded) | `src/account.js` | `tests/account.test.js` |
+| In-app account deletion, and a public `/account/delete` page | `src/account.js`, `api/account.js`, `account/delete.html` | `tests/account.test.js` |
+| iOS `PrivacyInfo.xcprivacy`: tracking only for AdMob, after ATT; collected data matches `docs/play-data-safety.md` | `mobile/ios/App/App/PrivacyInfo.xcprivacy` | by reading |
+| `NSUserTrackingUsageDescription`, `ITSAppUsesNonExemptEncryption` = false, `GADApplicationIdentifier` | `mobile/ios/App/App/Info.plist` | by reading |
+| AdMob: release banners are the SCALVS.ai units from `mobile/www/ads-config.js`; debug builds use Google TEST units; UMP consent (`requestConsentInfo` / `showConsentForm`) runs before any ad request; ATT is requested on iOS after consent, and declined means non-personalized ads | `mobile/www/ads.js`, `mobile/android/.../MainActivity.java`, `mobile/ios/App/App/SceneDelegate.swift` | by reading |
+| Android banner id quoting (`'` escaped, `\` doubled before the JS string is built) | `MainActivity.java` | fixed in the 2 December session |
+| HRVST collector: `public/hrvst-usage.js` is the official `src/collector/hrvst-usage.js` (only the header line differs) | `public/hrvst-usage.js`, `scripts/hrvst-boot.mjs`, `src/usage.js` | `tests/hrvst.test.js` |
+| HRVST endpoint: `HRVST_USAGE_URL`, https and ending in `/v1/usage`; unset means nothing is sent. No production host is invented | `scripts/hrvst-boot.mjs` | `tests/hrvst.test.js` |
+| Android: targetSdk 36 (store rule needs 35+), minSdk 24; permissions INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO (used by SpeechRecognition in `src/grok.js`), MODIFY_AUDIO_SETTINGS | `mobile/android/variables.gradle`, `AndroidManifest.xml` | by reading |
+
+Content security policy: the product has none. The only CSP is in `desktop/offline.html`, and no HRVST origin is configured, so no `connect-src` entry was added.
+
+### Android test gate (this round)
+
+- `npx cap sync android` (mobile): OK, admob 8.3.0 and app 8.1.2 detected.
+- `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: BUILD SUCCESSFUL in 1m 11s.
+- Device TECNO KM4 (adb serial 14840705AJ005129): `app-debug.apk` installed (`adb install -r`), `app.scalvs` launched, process still running after 20 s. `adb logcat -d` shows no `FATAL EXCEPTION` and no `ANR in`.
+
+### HRVST consent gate (store rule §5, not changed)
+
+HRVST collection stays always on and no new no-consent collection was added. Any store-distributed build needs a consent gate before review: the Android and iOS phone apps (`mobile/`), and any desktop build sent through a store. The web app is not store-reviewed.
+
+### Open items
+
+- Store rule 1: direct Google and Apple buttons need the Cumulus ID `provider=` hint in `infinitum-nexus` (outside this repo). The sign-in screen names them only when the issuer offers them.
+- AdMob: SCALVS already uses its own production app and ad unit IDs in the repo. The other apps still need their own AdMob units.
+- Logged for William in `_WILLIAM-6H-QUEUE.md`.
