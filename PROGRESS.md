@@ -2283,3 +2283,11 @@ Still open, unchanged from round 56 (each needs William, another repo, or an app
 target (the draft and `privacy.html` say "No analytics", the web app loads Amplitude and Mixpanel page views and sessions when configured),
 the `scalvs.app` deletion host, the Cumulus ID `provider` hint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout
 choice, ATT, the HRVST consent gate, `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
+
+### Overnight build round 58 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), test added, no product code change
+
+Baseline before the change: `npm test` 430/430 passing and `npm run check` OK (66 files). After it: `npm test` 436/436 passing (5 new) and `npm run check` OK.
+
+Web Amplitude scope (brief: "page views and sessions only; no autocapture, session replay, remote config or IP tracking"). The behaviour was already right in `public/amplitude.vendor.js`: the defaults object `Hv` passed to `Xc(key, Hv)` turns on only `pageViews` and `sessions`, and sets attribution, file downloads, form, element, frustration, network, web vitals, performance, page URL enrichment, `trackingOptions.ipAddress`, remote config and diagnostics to off. `docs/play-data-safety.md` already says so, but no test pinned it. New `tests/amplitude-web-scope.test.js` pins those defaults, that `Hv` is the object passed to init, that `public/amplitude-boot.js` passes only a 32-character hex key (so it cannot override the defaults), and that the web key matches the iOS key. Test-only; no runtime change, no UI change.
+
+Still open, unchanged from round 57, and each needs William, another repo, or an approved shell command: the privacy policy wording and link target (`privacy.html` and `docs/privacy-policy-app-DRAFT.md` say "No analytics", while the web app loads Amplitude page views and sessions, and Mixpanel when `MIXPANEL_PROJECT_TOKEN` is set), the `scalvs.app` deletion host, the Cumulus ID `provider` hint (infinitum-nexus), `ask`/`allow` tool-policy effects, the iOS external-checkout choice, ATT, the HRVST consent gate (no change to HRVST code; a consent gate would be needed for store review), `android:allowBackup`, the live `GET /api/auth/providers` check and `plutil -lint`.
