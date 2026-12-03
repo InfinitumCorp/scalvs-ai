@@ -894,3 +894,19 @@ Checks: `npm test` 353/353, `npm run check` OK (65 files), `npm run build` OK (`
 No UI change made. Still open, unchanged from round 55: `allow`/`ask` rules change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 54: in-app Delete account (UI, needs a screen and wording from William), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision). Still not started: per-person browser computer with human takeover, shell workspace, Slack/Teams channels.
 
 Known gap, not changed here (needs a design review, as in rounds 4 and 53): after `POST /api/account/delete`, a signed-in device that still holds its local copy can upload it again on its next save, because the sync client has no tombstone or sign-out wipe. Clearing the local copy on deletion is the fix and needs a client change.
+
+### Store launch, round 7: Cognito removal verified (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Top priority in the brief (`~/10h-qwen-free/STORE-LAUNCH-RULES.md` section 0). Checked first: the Cognito sign-in
+path was already gone from the code (removed in `69cd2c6`, on main too). No Cognito button, provider entry,
+`COGNITO_*` setting, env example, Amplify or Cognito SDK dependency, or doc remained. The only mentions were negative
+test cases (a Cognito `iss` is refused; `cognito` is dropped from the provider list). Nothing was removed.
+
+| Change | Where | Tests |
+|---|---|---|
+| Regression guard: no file in the repo (outside `tests/`, build output, dependencies and this file) may mention Cognito, so a Cognito path or setting cannot come back unnoticed. Also checks that the provider list refuses `cognito`. Verified to fail on a planted `COGNITO_*` line | `tests/no-cognito.test.js` (new) | itself (2 tests) |
+
+Checks: `npm test` 355/355, `npm run check` OK (65 files), `npm run build` OK.
+
+Not changed, as before: the Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint and Apple
+credentials) and the in-app Delete account control (a UI change for William to approve).
