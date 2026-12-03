@@ -1294,3 +1294,31 @@ Still open, unchanged (UI, copy, approval or William's decision): the in-app Del
 policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
 the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
 the tool-policy `allow`/`ask` effects, and the HRVST consent gate.
+
+### Overnight build round 73 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Baseline: `npm test` 373/373. Brief top priority (Cognito) still guarded by `tests/no-cognito.test.js`.
+
+Picked a data-loss gap left by round 72. A sealed owner list that cannot be opened (CONNECT_SECRET rotated, or a
+damaged value) used to read as an empty list, and the next save (a new automation, a toggle, a cron store) wrote
+the list back over it. Now `load` throws `UNREADABLE` for such a value instead of returning `[]`: the automations
+routes answer 503 ("nothing was changed"), the cron skips that owner, and nothing is overwritten. Every save follows a
+load of the same owner, so none can replace an unreadable value; no extra KV read was added to the cron's
+read-modify-write windows. Account deletion (`clearAutomations`) now deletes the key itself, so an unreadable list is
+still removed.
+
+| Change | Where | Tests |
+|---|---|---|
+| Unreadable owner list: `load` throws `UNREADABLE`; `handle` answers 503 for it; cron skips the owner; `clearAutomations` deletes the key | `api/automations.js` | `tests/automations.test.js` (the "sealed at rest" test now expects 503 for a wrong secret, not an empty list; new test: 503 on read and write, stored value untouched, cron skips, deletion removes it) |
+
+Checks: `npm test` 375/375, `npm run check` OK (65 files), `npm run build` OK (`dist/ready`).
+
+Behaviour to know: after a `CONNECT_SECRET` rotation, the Automations screen shows an error instead of an empty list
+until the old secret is back. Account summary and export (`loadAccount` in `api/account.js`) also fail for that person
+rather than count zero automations. Account deletion still works. The rotation plan for automations (open with the old
+secret, re-seal with the new) is still needed before the secret is changed in production.
+
+Still open, unchanged (UI, copy, approval or William's decision): the in-app Delete account control and in-app privacy
+policy link, the sign-in copy naming Google and Apple, the Google and Apple buttons (blocked on the Cumulus ID `provider` hint),
+the live providers check, the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder),
+the tool-policy `allow`/`ask` effects, and the HRVST consent gate.

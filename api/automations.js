@@ -74,15 +74,14 @@ async function getJson(env, key) {
 }
 // An owner's list is sealed at rest (AES-GCM under CONNECT_SECRET, as the connector vault is): task text
 // and run output are personal. A value starting with '[' is the older plain-JSON form; it is still read,
-// and the next save seals it. A value that cannot be opened reads as an empty list (as a broken JSON one did).
+// and the next save seals it. A value that cannot be opened throws UNREADABLE (see below), never an empty list.
 async function load(env, owner) {
   const v = await kv(env).get(`auto:${owner}`);
   if (!v) return [];
   if (typeof v !== 'string') return Array.isArray(v) ? v : [];
-  try {
-    const list = v.startsWith('[') ? JSON.parse(v) : await open(env, v);
-    return Array.isArray(list) ? list : [];
-  } catch { return []; }
+  let list;
+  try { list = v.startsWith('[') ? JSON.parse(v) : await open(env, v); } catch { throw unreadableError(); }
+  return Array.isArray(list) ? list : [];
 }
 /** An automation as the person sees it: the server's bookkeeping (cid, fromBrowser, streaks, marks) removed. */
 export function publicAutomation(a) {
@@ -93,10 +92,15 @@ export function publicAutomation(a) {
 /** One owner's automations (for api/account.js). */
 export const loadAutomations = (env, owner) => load(env, owner);
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, await seal(env, list));
+// A stored list that is present but cannot be opened (CONNECT_SECRET rotated, or a damaged value) must not
+// read as empty: a save after that would silently replace the person's automations. So load throws UNREADABLE
+// (handle() answers 503; the cron skips the owner). Every save follows a load of the same owner, so none can
+// overwrite it. Account deletion removes the key directly (clearAutomations).
+const unreadableError = () => Object.assign(new Error('Saved automations cannot be opened with the current key.'), { code: 'UNREADABLE' });
 /** The owner id a signed-in Cumulus ID's automations are stored under (hashed; see cidOwner). */
 export const automationOwner = (cid) => sha256(`auto:cid:${cid}`);
-/** Deletes an owner's automations (account deletion). runDue skips an empty list, so the index can stay. */
-export const clearAutomations = (env, owner) => save(env, owner, []);
+/** Deletes an owner's automations (account deletion). Removes the key itself, so an unreadable list goes too. runDue skips an empty list, so the index can stay. */
+export const clearAutomations = (env, owner) => kv(env).delete(`auto:${owner}`);
 async function addToIndex(env, owner) {
   const idx = (await getJson(env, INDEX)) || [];
   if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
@@ -342,6 +346,14 @@ async function cidOwner(env, cid, cookieOwner) {
 }
 
 export async function handle(request, env) {
+  try {
+    return await route(request, env);
+  } catch (e) {
+    if (e?.code === 'UNREADABLE') return json({ error: 'Your saved automations cannot be opened right now, so nothing was changed. Try again later.' }, 503);
+    throw e;
+  }
+}
+async function route(request, env) {
   const url = new URL(request.url);
   if (request.method !== 'GET') {
     const origin = request.headers.get('origin');

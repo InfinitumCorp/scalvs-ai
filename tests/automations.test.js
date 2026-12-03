@@ -776,7 +776,9 @@ test('owner lists are sealed at rest: no task or name in KV, a list stored as pl
   assert.ok(!raw[0].startsWith('['), 'the stored value is not plain JSON');
   assert.ok(!/Private task text|Secret name/.test(raw[0]), 'no task or name in the stored value');
   assert.equal((await call(env, '/api/automations', { cookie: sid('V') })).data.automations[0].task, 'Private task text', 'the person still sees it');
-  assert.equal((await call({ ...env, CONNECT_SECRET: 'another-secret' }, '/api/automations', { cookie: sid('V') })).data.automations.length, 0, 'another secret cannot read it');
+  const other = await call({ ...env, CONNECT_SECRET: 'another-secret' }, '/api/automations', { cookie: sid('V') });
+  assert.equal(other.res.status, 503, 'another secret cannot read it, and it is not shown as an empty list');
+  assert.equal(other.data.automations, undefined);
 
   // A list written before sealing (plain JSON) still reads; the next save seals it.
   const legacy = makeEnv();
@@ -788,4 +790,25 @@ test('owner lists are sealed at rest: no task or name in KV, a list stored as pl
   assert.ok(!sealed.startsWith('['), 'the next save seals the whole list');
   const after = await call(legacy, '/api/automations', { cookie: sid('L') });
   assert.deepEqual(after.data.automations.map((a) => a.task).sort(), ['New one', 'Old plain task']);
+});
+
+test('a list that cannot be opened is never read as empty or overwritten: 503 on read and write, the stored value is untouched; account deletion still removes it', async () => {
+  const env = makeEnv();
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('U'), body: { task: 'Kept task', every: 'day' } });
+  const key = ownerKeys(env)[0];
+  const before = env._m.get(key);
+  // CONNECT_SECRET rotated: the list cannot be opened, so neither a read nor a save may treat it as empty.
+  const rotated = { ...env, CONNECT_SECRET: 'rotated-secret' };
+  assert.equal((await call(rotated, '/api/automations', { cookie: sid('U') })).res.status, 503);
+  const made = await call(rotated, '/api/automations', { method: 'POST', cookie: sid('U'), body: { task: 'New while rotated', every: 'day' } });
+  assert.equal(made.res.status, 503);
+  assert.match(made.data.error, /nothing was changed/);
+  assert.equal(env._m.get(key), before, 'the stored value is untouched');
+  // The cron skips such an owner instead of failing the tick.
+  assert.equal(await auto.runDue(rotated), 0);
+  assert.equal((await call(env, '/api/automations', { cookie: sid('U') })).data.automations[0].task, 'Kept task', 'the original secret still reads it');
+
+  // Account deletion removes the unreadable value itself.
+  await auto.clearAutomations(rotated, key.slice('auto:'.length));
+  assert.equal(env._m.has(key), false);
 });
