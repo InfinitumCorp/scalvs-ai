@@ -1095,3 +1095,23 @@ Still open, unchanged (UI or William's decision): the in-app Delete account cont
 (a plain GET to `https://id.cumuluscloud.app/api/auth/providers`, still unverified), the ATT decision, the iOS
 external-checkout wiring, the web deletion URL host (`scalvs.app` placeholder), the tool-policy default effects, and
 the HRVST consent gate (William's decision).
+
+### Overnight build round 64 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), audit only, no code change
+
+Baseline: `npm test` 367/367. Re-checked the store-launch permission and privacy items against the code:
+- Android `RECORD_AUDIO` is used by the composer's voice input (`src/grok.js`, WebView speech recognition), so it
+  stays; it is declared in `docs/play-data-safety.md` and pinned by `tests/play-data-safety.test.js`.
+- iOS `PrivacyInfo.xcprivacy` declares UserDefaults (CA92.1), which is the only required-reason API the app's own
+  Swift code uses (`AmplitudeBoot.swift`, `AppDelegate.swift`, `SceneDelegate.swift`). File timestamp, boot time and
+  disk space are not used there, so nothing is missing.
+- Release Android and iOS builds carry the production AdMob unit ids, but ads are off in every build
+  (`ADS_ENABLED` false, `ads-config.js` `enabled: false`), so no ad request leaves the app. Store rules section 3 says
+  keep test ids until production ids are supplied; they are in the repo now, so William should confirm which ids to ship
+  when ads are switched on.
+- `src/sign-in-providers.js` is complete and tested, but nothing draws the social buttons yet. Drawing them is a UI change
+  (and the Cumulus ID provider hint is still missing), so it stays open.
+
+Still open, unchanged (UI, approval or William's decision): the in-app Delete account control and the in-app privacy
+policy link, the Google and Apple buttons, the live providers check (a plain GET to `https://id.cumuluscloud.app/api/auth/providers`
+is still unverified), the ATT decision, the iOS external-checkout wiring, the web deletion URL host (`scalvs.app`
+placeholder), the tool-policy default effects (`src/tool-policy.js` is not wired), and the HRVST consent gate.
