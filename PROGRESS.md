@@ -2013,3 +2013,24 @@ Checked the open item "the Connect screen's copy should not imply that `ask` pau
 Why no build: the remaining open items each need a decision, a credential, a live-server change, or another repo (the privacy policy text and link target, the Cumulus ID deletion hand-off and `provider` hint in infinitum-nexus, the `scalvs.app` deletion host, `ask`/`allow` effects, the iOS external-checkout wiring, ATT, the HRVST consent gate, and `android:allowBackup`). None of them can be closed by a targeted edit that keeps the layout and branding.
 
 Not run here: `plutil -lint` (needs a Mac shell).
+
+### Overnight build round 38 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no code change
+
+Baseline: `npm test` 430/430 (run this round, no failures). Working tree clean at the start.
+
+Brief top priority (Cognito, rules section 0): still removed. `tests/no-cognito.test.js` scans the repo and passes; the
+only Cognito mentions outside this log are in tests that assert it is refused, and the `cognito-idp` issuer case in
+`tests/scalvs-agent.test.js`.
+
+Store checks re-read against the code, all already in place: `targetSdkVersion` 36 (`mobile/android/variables.gradle`,
+pinned by `tests/play-data-safety.test.js`), `bundleRelease` in CI, `PrivacyInfo.xcprivacy` and the iOS plist keys
+(`NSUserTrackingUsageDescription`, `ITSAppUsesNonExemptEncryption`) covered by `tests/ios-privacy-manifest.test.js` and
+`tests/ios-info-plist.test.js`.
+
+Why no build: the highest-impact open item is still `privacy.html` saying "No analytics" while the web app loads Amplitude
+page views and sessions. Correcting that is a legal-text decision (and it is pinned by `tests/privacy-no-analytics.test.js`),
+so it stays with William. `android:allowBackup="true"` (store rule 4, "back up only non-secret data") is also a decision
+(keep it with backup rules, or turn it off). Each remaining item needs a decision, a credential, a live-server change or
+another repo; none is a targeted code fix that keeps the layout.
+
+Not run here: `plutil -lint` (needs a Mac shell).
