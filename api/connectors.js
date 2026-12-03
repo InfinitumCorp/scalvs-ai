@@ -391,6 +391,10 @@ export async function handle(request, env) {
     if (action === 'call') {
       const tool = conn.tools.find((t) => t.name === body.tool);
       if (!tool) return json({ error: 'No such tool' }, 404);
+      // A deny rule in the person's tool policy also stops a write sent from the Connect screen's call button.
+      if (!isReadOnlyTool(tool) && evaluateToolPolicy(policyOf(record), { app: conn.id, tool: tool.name, mode: 'write' }) === 'deny') {
+        return json({ error: 'A deny rule in your tool policy blocks this tool, so nothing was changed.' }, 403);
+      }
       const args = body.args && typeof body.args === 'object' ? body.args : {};
       try {
         const out = await withToken(env, entry, conn, (c) => runTool(entry, c, tool.name, args));

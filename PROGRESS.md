@@ -856,3 +856,15 @@ Bug fixed on the way: `GET /api/account/summary` and `/export` read the automati
 Checks: `npm test` 351/351, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
 
 Still open for store review: the in-app **Delete account** button. SCALVS has no account or settings screen (the account menu is the shared Cumulus://ID bar, `public/cumulus-bar.js`, which has only "Manage your Cumulus://ID" and "Sign out"). The button needs a screen and wording, which is a UI decision for William. The web page (`account-delete.html`) still describes the email route; once the button exists it can point to the in-app path too. Deleting the Cumulus ID itself still needs the ID server (`id.cumuluscloud.app`).
+
+### Overnight build round 54 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Closes the round 51 gap: the deny rule in the tool policy now also applies to the person's own call button on the Connect screen (`POST /api/connectors/:id/call`). A write matching a `deny` rule (app = connector id, mode = write) gets 403 with "nothing was changed" and never reaches the server; reads are unaffected. Allow and ask still change nothing. Judgment call: deny now also stops the person's own direct writes, not only agent writes. If William wants a direct call to override a deny, that is a one-line change and a decision.
+
+| Change | Where | Tests |
+|---|---|---|
+| Direct tool call checks the deny rules before a write | `api/connectors.js` (`action === 'call'`) | `tests/connectors.test.js` (new test: 403 and no server call for a denied write, reads still work, clearing the rule lets the write through) |
+
+Checks: `npm test` 352/352, `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`).
+
+Still open, unchanged: the denied write still counts as "on" in `GET /api/connectors/writes` and the summary (counts switches, not policy); `allow`/`ask` change nothing; no policy editor on the Connect screen (UI change for William). Also open from rounds 43 to 53: in-app Delete account (UI), app privacy policy wording, Google/Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, and the HRVST consent gate (William's decision).

@@ -608,3 +608,24 @@ test('tool policy: POST /api/connectors/policy stores validated rules; a deny ru
   assert.equal(calls.length, beforeAllowed + 1, 'with no deny rule the write goes through');
   await again.save();
 });
+
+test('tool policy: a deny rule also stops a write sent from the Connect screen (POST /call); reads still go through', async () => {
+  const added = await (await call('/api/connectors/custom', { method: 'POST', body: { name: 'Direct App', url: `${base}/open-mcp` } })).json();
+  const id = added.custom.id;
+  await call(`/api/connectors/${id}/connect`, { method: 'POST', body: {} });
+  await call(`/api/connectors/${id}/tools/create_note`, { method: 'POST', body: { enabled: true } });
+  await call('/api/connectors/policy', { method: 'POST', body: { rules: [{ effect: 'deny', app: id, tool: 'create_*', mode: 'write' }] } });
+  const before = calls.length;
+  const denied = await call(`/api/connectors/${id}/call`, { method: 'POST', body: { tool: 'create_note', args: { text: 'direct' } } });
+  assert.equal(denied.status, 403);
+  assert.match((await denied.json()).error, /deny rule/);
+  assert.equal(calls.length, before, 'the denied direct write never reached the server');
+  const read = await (await call(`/api/connectors/${id}/call`, { method: 'POST', body: { tool: 'search_notes', args: { q: 'direct read' } } })).json();
+  assert.equal(read.text, 'found: direct read');
+  // Clearing the rule lets the direct write through again.
+  await call('/api/connectors/policy', { method: 'POST', body: { rules: [] } });
+  const beforeAllowed = calls.length;
+  const allowed = await call(`/api/connectors/${id}/call`, { method: 'POST', body: { tool: 'create_note', args: { text: 'direct again' } } });
+  assert.equal(allowed.status, 200);
+  assert.equal(calls.length, beforeAllowed + 1, 'with no deny rule the direct write goes through');
+});
