@@ -2529,3 +2529,15 @@ Checked in files this round, consistent, no change needed:
 - Amplitude off switches (`public/amplitude-boot.js`): Global Privacy Control and `window.__INFINITUM_AMPLITUDE_OFF__` stop the SDK. There is still no user-facing switch, which is the open DECISION in `docs/privacy-policy-app-DRAFT.md` ("Analytics and choice"). Adding one changes the UI, so it waits for William.
 
 Why no product change: the open store items are unchanged from round 16 and each needs a decision (privacy wording and host, the Amplitude off switch, the `allow`/`ask` tool-policy defaults, the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs), a change in infinitum-nexus (the Cumulus ID `provider` hint, direct Google and Apple buttons, the account deletion endpoint), or a live check (`GET /api/auth/providers`, which was not run here). No failing test or broken build was found, so there was no fix to make.
+
+### Overnight build round 18 (3 December 2026, branch `feat/scalvs-build-2026-12-03`), checked, no product code change
+
+Baseline: `npm test` 436/436 passing, `npm run check` OK (66 files). The tree was clean at the start. `npm run build` was not re-run (no source change).
+
+Brief top priority (Cognito removal, store rules section 0): still complete; `tests/no-cognito.test.js` guards it.
+
+Checked in files, consistent, no change needed: `mobile/ios/App/App/Info.plist` has the purpose strings for the protected resources the app uses (`NSMicrophoneUsageDescription` for the composer mic, `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` for the picker), plus `NSUserTrackingUsageDescription`. The mic path is the web `SpeechRecognition` call in `src/grok.js`.
+
+Live `GET https://id.cumuluscloud.app/api/auth/providers` (store rules section 1) was refused again as "requires approval" in this session, so it is still unverified. It needs one read-only run with shell approval.
+
+Why no product change: the open store items are unchanged from round 17 and each needs William's decision, a change in infinitum-nexus, or the live check above. No failing test, broken check or broken flow was found.
