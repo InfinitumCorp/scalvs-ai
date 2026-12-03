@@ -2464,3 +2464,18 @@ Why no product change: the open items still need a decision, a credential, a liv
 - Tool policy `allow`/`ask` effects: `src/tool-policy.js` enforces only `deny`. Making `allow` skip or `ask` force the approval flow in `src/runner.js` changes default behaviour, so it needs William's decision on the default effects first.
 
 Also still open (unchanged): the `scalvs.app` deletion host in the Play Console, the Cumulus ID `provider` hint, direct Google and Apple buttons and account deletion endpoint (infinitum-nexus), the iOS external-checkout choice, ATT, the HRVST consent gate, production AdMob IDs, and the live `GET /api/auth/providers` check.
+
+### Overnight run 13 (store-launch series, 3 December 2026, branch `feat/scalvs-build-2026-12-03`), finding, no product code change
+
+Baseline: `npm test` 436/436 passing. The tree was clean at the start.
+
+Correction to earlier rounds: `privacy.html` is the Chrome extension's privacy policy (its title is "Chrome extension privacy policy", and it says "No analytics"). It is not the app's policy. The in-app "Privacy policy" link (`#privacy-policy-link` in `src/views/earnings.js`, pinned by `tests/account-delete-panel.test.js`) opens that page. So store rules section 3 (each app links its own privacy policy inside the app and on its store listing) is not met: the app links to a policy that describes another product and says "No analytics" while Amplitude page views and sessions run in the app. The app's own policy exists only as the draft `docs/privacy-policy-app-DRAFT.md`, which is not published.
+
+Why no code change: publishing the app policy needs William's approval of the wording, the filled `[brackets]`, and the public host (`scalvs.app` is still a placeholder). Repointing the link at a page that does not exist yet would be worse than the current link. The draft's open DECISION on an Amplitude off switch also needs William.
+
+William's decisions, in the order they unblock store review:
+1. Approve the app privacy policy draft and fill its brackets; then publish it at a fixed path (for example `/privacy/`, built like `/account/delete/`) and point `#privacy-policy-link` and the store listings at it. The link change will update the pinned test.
+2. Add an Amplitude off switch, or record why one is not needed (draft section "Analytics and choice").
+3. Confirm the public host for the privacy page and the deletion page.
+
+Checks: `npm test` 436/436. No code or test changed this round.
