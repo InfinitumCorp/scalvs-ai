@@ -529,3 +529,15 @@ Checks: `npm test` 274/274, `npm run check` OK (61 files), `npm run build` OK.
 No UI change made (a per-app writes-off control on the Connect screen would be a UI change for William to approve).
 Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
 shell workspace, CEL-style policy language, Slack/Teams channels.
+
+### Overnight build round 38 (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+| Change | Where | Tests |
+|---|---|---|
+| The automations summary counts `heldByPause`: automations switched off by pause-all and not switched back on by hand, i.e. what `POST /api/automations/resume` would bring back. Hand-paused and failure-paused automations are not counted. Count-only, as the rest of the summary; the route header comment is updated | `api/automations.js` (`summarizeAutomations`) | `tests/automations.test.js` (new test: pause, hand-off and hand-on cases; the two exact-match summary assertions now include the field) |
+
+Checks: `npm test` 275/275, `npm run check` OK (61 files), `npm run build` OK.
+
+No UI change made (a "resume N" control on the Automations screen would be a UI change for William to approve).
+Still not started (each larger than one overnight increment): per-person browser computer with human takeover,
+shell workspace, CEL-style policy language, Slack/Teams channels.

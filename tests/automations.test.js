@@ -137,7 +137,7 @@ test('GET /api/automations/summary counts the list (no tasks or outputs); other 
   const env = makeEnv();
   const empty = await call(env, '/api/automations/summary', { cookie: sid('S') });
   assert.equal(empty.res.status, 200);
-  assert.deepEqual(empty.data.summary, { total: 0, active: 0, paused: 0, running: 0, failing: 0, runs: 0, failedRuns: 0, nextRun: null, lastRun: null });
+  assert.deepEqual(empty.data.summary, { total: 0, active: 0, paused: 0, heldByPause: 0, running: 0, failing: 0, runs: 0, failedRuns: 0, nextRun: null, lastRun: null });
   const on = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Count me', every: 'day' } });
   const off = await call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Count off', every: 'day' } });
   await call(env, `/api/automations/${on.data.automation.id}/run`, { method: 'POST', cookie: sid('S') });
@@ -158,7 +158,29 @@ test('GET /api/automations/summary counts the list (no tasks or outputs); other 
     { id: 'a', enabled: true, failStreak: 2, next: 5000, lastRun: 300, runs: [{ ok: false }, { ok: true }] },
     { id: 'b', enabled: false, failStreak: 3, next: 100, lastRun: 900, runs: [{ ok: false }] },
   ], at);
-  assert.deepEqual(h, { total: 2, active: 1, paused: 1, running: 0, failing: 1, runs: 3, failedRuns: 2, nextRun: 5000, lastRun: 900 });
+  assert.deepEqual(h, { total: 2, active: 1, paused: 1, heldByPause: 0, running: 0, failing: 1, runs: 3, failedRuns: 2, nextRun: 5000, lastRun: 900 });
+});
+
+test('summary counts only the automations pause-all holds (hand-paused and failure-paused are not held)', async () => {
+  const env = makeEnv();
+  const x = await call(env, '/api/automations', { method: 'POST', cookie: sid('H'), body: { task: 'Held one', every: 'day' } });
+  const y = await call(env, '/api/automations', { method: 'POST', cookie: sid('H'), body: { task: 'Off by hand', every: 'day' } });
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('H'), body: { task: 'Still on', every: 'day' } });
+  await call(env, `/api/automations/${y.data.automation.id}`, { method: 'POST', cookie: sid('H'), body: { enabled: false } });
+  await call(env, '/api/automations/pause', { method: 'POST', cookie: sid('H') });
+  // Switched back on by hand: no longer held by pause-all.
+  await call(env, `/api/automations/${x.data.automation.id}`, { method: 'POST', cookie: sid('H'), body: { enabled: true } });
+  const s = await call(env, '/api/automations/summary', { cookie: sid('H') });
+  assert.equal(s.data.summary.total, 3);
+  assert.equal(s.data.summary.paused, 2, '"Off by hand" and "Still on" are switched off');
+  assert.equal(s.data.summary.heldByPause, 1, 'only "Still on" (paused by pause-all, not re-enabled) is held');
+  // Pure helper: a switched-off automation marked pausedAll counts as held; a switched-on one never does.
+  const h = auto.summarizeAutomations([
+    { id: 'p', enabled: false, pausedAll: true, runs: [] },
+    { id: 'q', enabled: false, runs: [] },
+    { id: 'r', enabled: true, pausedAll: true, runs: [] },
+  ], 1000);
+  assert.equal(h.heldByPause, 1);
 });
 
 test('GET /api/automations/runs lists the newest runs across automations, failed-only on request, owner only', async () => {

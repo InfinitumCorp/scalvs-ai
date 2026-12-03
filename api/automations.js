@@ -8,7 +8,7 @@
 //          (?status=active or ?status=paused lists only those switched on or off;
 //           ?status=failing lists those switched on with a failed run in a row;
 //           ?status=running lists those with a run in progress)
-//   GET    /api/automations/summary      -> { summary }   (counts only: total, active, paused, running, failing, runs, failedRuns, nextRun, lastRun)
+//   GET    /api/automations/summary      -> { summary }   (counts only: total, active, paused, heldByPause, running, failing, runs, failedRuns, nextRun, lastRun)
 //   GET    /api/automations/runs         -> { runs }      (newest runs across all automations; ?failed=1 for failed only; ?limit=1..100, default 20; ?since=<epoch ms> for runs from that time on)
 //   POST   /api/automations              { name, task, agent, mode, every, hour? } -> { automation }
 //   GET    /api/automations/:id          -> { automation }   (one automation, its runs)
@@ -163,6 +163,8 @@ export function summarizeAutomations(list, at = Date.now()) {
     total: items.length,
     active: on.length,
     paused: items.length - on.length,
+    // Switched off by pause-all (not by hand, not after failures): what POST /resume would switch back on.
+    heldByPause: items.filter((a) => !a.enabled && a.pausedAll === true).length,
     running: items.filter((a) => runningNow(a, at)).length,
     failing: on.filter((a) => (a.failStreak || 0) > 0).length,
     runs,
