@@ -952,3 +952,17 @@ Judgment calls to confirm:
 - Records deleted before this change were removed outright, so they have no tombstone. A device that held one of those copies still re-uploads it once, as before; this applies to deletions from now on.
 
 Still open, unchanged: the in-app Delete account control (UI), the web deletion URL host in `docs/play-data-safety.md` (the repo's canonical host is `scalvs.app`; left as a placeholder for William to confirm), the app privacy policy wording, the Google and Apple sign-in buttons, the ATT question, the Apple audio data type, the iOS external-checkout wiring, `android:allowBackup`, and the HRVST consent gate (William's decision).
+
+### Store launch, round 10: Android backup leaves out the WebView folder (3 December 2026, branch `feat/scalvs-build-2026-12-03`)
+
+Store rules section 4 ("back up only non-secret data"), the `android:allowBackup` item open since round 3. Checked what the WebView keeps: its cookies (the Cumulus ID session) and localStorage sit in `app_webview/`, so Auto Backup would copy them to the user's Google account. Chose the backup-rules file (one of the two options the doc listed) over turning backup off: `allowBackup` stays true, and only `app_webview/` is excluded, for both Auto Backup (Android 11 and older) and cloud backup / device transfer (Android 12 and newer).
+
+| Change | Where | Tests |
+|---|---|---|
+| `fullBackupContent` and `dataExtractionRules` set on the application; both rules files exclude `app_webview/` (root and file domains) and the WebView database files | `mobile/android/app/src/main/AndroidManifest.xml`, `mobile/android/app/src/main/res/xml/backup_rules.xml` (new), `mobile/android/app/src/main/res/xml/data_extraction_rules.xml` (new) | `tests/play-data-safety.test.js` (2 new tests: manifest wiring and exclusions in both files; cloud backup and device transfer both covered) |
+
+Restore effect (judgment call to confirm): a reinstalled app starts signed out. Synced account data returns on sign-in; signed-out, device-only data does not survive a reinstall. `docs/play-data-safety.md` says so.
+
+Checks: `npm test` 363/363 (all files), `npm run check` OK (65 files), `npm run build` OK (`dist/ ready`). Both XML files and the manifest parse as well-formed XML. The Android build was not run (no Gradle here): run `bundleRelease` on a Mac and check the merged manifest.
+
+Still open, unchanged: the in-app Delete account control (UI), app privacy policy wording, Google and Apple sign-in buttons (blocked on the Cumulus ID `provider` hint), the ATT question, the Apple audio data type, the iOS external-checkout wiring, the web deletion URL host, and the HRVST consent gate (William's decision).

@@ -79,3 +79,22 @@ test('the doc holds no ad unit IDs, app IDs or the Amplitude key', () => {
   assert.doesNotMatch(doc, /ca-app-pub-/);
   assert.doesNotMatch(doc, /756c0bc80c5cb27386bfd7b2b13196c8/);
 });
+
+// Store rules section 4: back up only non-secret data. The WebView's folder (cookies, which hold the
+// Cumulus ID session, and localStorage) is excluded from Auto Backup and device transfer.
+const backupRules = read('mobile/android/app/src/main/res/xml/backup_rules.xml');
+const extractionRules = read('mobile/android/app/src/main/res/xml/data_extraction_rules.xml');
+
+test('the manifest points Auto Backup at rules files that exclude the WebView folder', () => {
+  assert.match(manifest, /android:fullBackupContent="@xml\/backup_rules"/);
+  assert.match(manifest, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
+  for (const rules of [backupRules, extractionRules]) {
+    assert.match(rules, /<exclude domain="root" path="app_webview\/" \/>/);
+    assert.match(rules, /<exclude domain="file" path="app_webview\/" \/>/);
+  }
+});
+
+test('the data extraction rules cover cloud backup and device transfer', () => {
+  assert.match(extractionRules, /<cloud-backup>[\s\S]*app_webview\/[\s\S]*<\/cloud-backup>/);
+  assert.match(extractionRules, /<device-transfer>[\s\S]*app_webview\/[\s\S]*<\/device-transfer>/);
+});

@@ -61,7 +61,7 @@ No location, camera, contacts, storage, phone or notification permissions are de
 
 - Synced account data is sealed on the server (see `api/sync.js`) and tied to the Cumulus ID account.
 - Connector access tokens are kept on the server (the connector record is stored per account; see `api/connectors.js`). Whether they are sealed the same way as sync data was not re-checked in this round.
-- Android auto-backup is **on** (`android:allowBackup="true"` in the manifest). The WebView's stored data may therefore be backed up to the user's Google account. The store rules say to back up only non-secret data. Confirm that nothing secret is kept in WebView storage, or turn backup off (`allowBackup="false"` or a backup rules file). This is an open item. It was not changed in this round because it changes how the app behaves on restore.
+- Android auto-backup stays **on** (`android:allowBackup="true"`), but the WebView's folder `app_webview/` is excluded from it: the cookies (the Cumulus ID session) and localStorage (the app's saved state) are never backed up to the user's Google account or moved to a new device. The rules are in `mobile/android/app/src/main/res/xml/backup_rules.xml` (Android 11 and older) and `data_extraction_rules.xml` (Android 12 and newer). Effect on restore: a reinstalled app starts signed out, and its synced account data comes back by signing in again (sync). Signed-out, device-only data does not survive a reinstall. The Android build was not run here, so check the merged manifest on a Mac.
 
 ## Target SDK and build
 
@@ -72,6 +72,6 @@ No location, camera, contacts, storage, phone or notification permissions are de
 
 1. Confirm each row in the data-types table in Play Console, especially **Voice or sound** and the model provider under **Messages**.
 2. Fill in the real web host for the deletion URL.
-3. Decide on the in-app deletion control and the Android backup setting.
+3. Decide on the in-app deletion control. (The Android backup exclusion is in place; confirm the restore effect above is acceptable.)
 4. Check the merged release manifest for `AD_ID` (only once ads are on).
 5. Confirm the privacy policy link (`privacy.html`) is reachable inside the app and on the Play listing.
