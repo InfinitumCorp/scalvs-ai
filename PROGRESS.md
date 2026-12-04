@@ -519,3 +519,24 @@ Still open (needs William; see `_WILLIAM-6H-QUEUE.md`):
 - `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, and the `id.cumuluscloud.app` redeploy (needs William's OK).
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+### 4 December 2026, round (Claude Code, Haiku 5.5)
+
+Changes this round:
+- Committed the agent eval harness (`src/eval.js`, `scripts/eval.mjs`, `evals/sample-cases.json`, `tests/eval.test.js`, `npm run eval`) as `1302739`. Pure rubric scoring, no network or model calls.
+
+Checks on this round:
+- `npm test`: 375/375 pass, 0 fail. `npm run check`: exit 0. `npm run build`: `dist/` ready.
+- Android gate: `./gradlew.bat --no-daemon assembleDebug testDebugUnitTest lintDebug` in `mobile/android`: BUILD SUCCESSFUL, exit 0.
+- Device TECNO KM4 (serial 14840705AJ005129): `app-debug.apk` installed (`Success`), `app.scalvs` launched, pid 30997 running after 20 s. `adb logcat -d`: 0 `FATAL EXCEPTION`, 0 `ANR in app.scalvs`.
+
+Already in place (verified, no change this round):
+- HRVST: `public/hrvst-usage.js` is the official collector, hooked through `src/usage.js` and `src/runner.js`. Idle until `HRVST_USAGE_URL` is set. No production host invented.
+- Cognito: no shipped sign-in path, provider entry, setting or dependency remains.
+
+Still open (needs William; see `_WILLIAM-6H-QUEUE.md`):
+- HRVST consent gate for store builds (store rule 5), William's decision.
+- Production AdMob ids, Google Play upload key, Apple signing: William to supply. Builds keep Google TEST ids.
+- `provider=google|apple` hint in `infinitum-nexus` `packages/cid`, and the `id.cumuluscloud.app` redeploy (needs William's OK).
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
