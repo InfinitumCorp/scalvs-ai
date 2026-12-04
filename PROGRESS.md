@@ -4,6 +4,15 @@ Times are Europe/Moscow.
 
 ## Ship checklist (kept current, 3 December 2026)
 
+Round 21 (4 Dec round, this session): verification and Android gate, no product code changed.
+- Checks: `npm test` 375/375 pass; `npm run check` syntax OK (72 files); `npm run build` `dist/` ready.
+- Android gate (`mobile/`): `npx cap sync android` OK; `gradlew assembleDebug` BUILD SUCCESSFUL; `gradlew testDebugUnitTest` BUILD SUCCESSFUL; `gradlew lintDebug` BUILD SUCCESSFUL (48 s, 235 tasks). Debug APK installed on device 14840705AJ005129 (`adb install -r`, Success), `app.scalvs` launched and still running after 12 s (pid 926), logcat `FATAL EXCEPTION` 0, `ANR in app.scalvs` 0.
+- AdMob: Android banner id escaping is in `MainActivity.java` (`\` then `'`); release units remain the existing SCALVS ids in `mobile/www/ads-config.js`; debug builds use Google TEST units. No ids invented.
+- HRVST: `public/hrvst-usage.js` matches the official collector `_wt-hrvst-claude-8h/src/collector/hrvst-usage.js` except the vendored header line. Collection stays idle until `HRVST_USAGE_URL` is set (no production host invented). Store rule 5 consent gate is still William's decision.
+- Cognito (store rule 0): `git grep -i cognito` finds only the guard tests and the rejected-issuer case in `tests/scalvs-agent.test.js`.
+- Not done this round (next increments, each needs its own tested change): skill sharing and an agent marketplace (neither exists in `src/` or `api/`). Existing features already cover memory, templates, schedules and voice.
+- Open for William (see `_WILLIAM-6H-QUEUE.md`): redeploy of id.cumuluscloud.app (Cognito still on the live build, Apple credentials), the Cumulus ID `provider=google|apple` hint, the HRVST consent-gate decision, production AdMob units, Apple signing and the Play upload key.
+
 Round 20 (3 Dec, 12h session, about 16:20 MSK): Android gate run ONLINE, no product code changed.
 - Checks: `npm test` 365/365 pass, `npm run check` syntax OK (71 files), `npm run build` `dist/` ready.
 - Android gate, online (Google Maven now resolves from this PC; the offline workaround in round 18 is no longer needed): `npx cap sync android` (from `mobile/`) OK. `gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL, 235 tasks. Debug APK `install -r` Success on TECNO KM4 (`14840705AJ005129`), `app.scalvs` launched and alive after 15 s, `FATAL EXCEPTION` 0, `ANR in app.scalvs` 0.
