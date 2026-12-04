@@ -1,0 +1,12 @@
+[
+  {
+    "id": "brief-three-bullets",
+    "rubric": { "minBullets": 3, "mustAvoid": ["guaranteed"], "maxChars": 800 },
+    "output": "- Set the goal\n- Break it into steps\n- Review the result"
+  },
+  {
+    "id": "risk-language",
+    "rubric": { "mustInclude": ["risk", "mitigation"], "mustAvoid": ["guaranteed returns"] },
+    "output": "Key risk: demand is uncertain. Mitigation: pilot with 10 users first."
+  }
+]

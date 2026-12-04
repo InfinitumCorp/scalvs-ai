@@ -16,7 +16,8 @@
     "dev:worker": "npm run build && wrangler dev",
     "deploy:preview": "npm run build && wrangler versions upload",
     "deploy": "npm run build && wrangler deploy",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "eval": "node scripts/eval.mjs evals/sample-cases.json"
   },
   "devDependencies": {
     "playwright-core": "^1.65.2",
