@@ -1,7 +1,9 @@
-// Tiny persistent store. All state lives in the browser (localStorage);
+// Tiny persistent store. All state lives in the browser (localStorage), sealed at rest as
+// inf512-v1 envelopes (src/cryptostore.js) when the browser offers IndexedDB + WebCrypto;
 // balances and rewards are simulated — no blockchain, no real tokens.
 
 import { PLANS, TEMPLATES } from './data.js';
+import { sealLocal, openLocal } from './cryptostore.js';
 
 const KEY = 'scalvs.state.v1';
 const listeners = new Set();
