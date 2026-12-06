@@ -83,7 +83,7 @@ async function step(page, s) {
 }
 
 // Returns { tool, close, shots } for the tool loop. shots collects screenshots (data URLs).
-export function browserTool(env) {
+export function browserTool(env, launcher = puppeteer) {
   let browser = null;
   let page = null;
   const shots = [];
@@ -99,7 +99,7 @@ export function browserTool(env) {
       if (dead) throw new Error(`The browser is unavailable (${dead}). Use web_search instead.`);
       if (!browser) {
         try {
-          browser = await within(20000, 'Starting the browser', puppeteer.launch(env.BROWSER, { keep_alive: 60000 }));
+          browser = await within(20000, 'Starting the browser', launcher.launch(env.BROWSER, { keep_alive: 60000 }));
         } catch (e) { dead = e.message; throw e; }
         page = await browser.newPage();
         await page.setViewport({ width: 1280, height: 800 });
