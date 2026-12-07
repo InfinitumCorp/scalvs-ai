@@ -6,13 +6,17 @@
   line-height: 1.2;
   color: #000;
   background-color: #fff;
-  border: 1px solid #000;
-  border-radius: 0;
-  padding: 4px 6px;
+  border: 1px solid #111820;
+  border-radius: 12px;
+  padding: 6px 8px;
   cursor: pointer;
   max-width: 100%;
 }
-.lang-switch:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.lang-switch:focus-visible { outline: 2px solid #111820; outline-offset: 2px; }
+@media (prefers-color-scheme: dark) {
+  .lang-switch { color: #e7edf2; background-color: #161b20; border-color: #e7edf2; }
+  .lang-switch:focus-visible { outline-color: #e7edf2; }
+}
 
 /* For apps without a natural header slot: a small fixed menu in the bottom corner. */
 .lang-float {
