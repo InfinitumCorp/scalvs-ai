@@ -81,6 +81,10 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': TYPES['.js'] }).end(browserConfig());
       return;
     }
+    // The dev server serves the checkout itself (on every interface): never its dotfiles (.env,
+    // .dev.vars, .git, .wrangler state), local data or dependencies.
+    const parts = path.split(/[/\\]+/).filter(Boolean);
+    if (parts.some((p) => p.startsWith('.')) || ['data', 'node_modules'].includes(parts[0])) throw new Error('not found');
     const file = join(ROOT, path);
     if (!file.startsWith(ROOT) || !(await stat(file)).isFile()) throw new Error('not found');
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
