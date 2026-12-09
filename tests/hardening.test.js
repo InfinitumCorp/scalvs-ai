@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSyncHandler } from '../api/sync.js';
 import { tokenSubject } from '../src/sync.js';
-import { buildSystemPrompt, POST as runPOST } from '../api/run.js';
+import { buildSystemPrompt, POST as runPOST, streamCompletion } from '../api/run.js';
 import { checkUrl } from '../api/_vault.js';
 import { listTools } from '../api/_mcp.js';
 import * as auto from '../api/automations.js';
@@ -101,6 +101,31 @@ test('a streamed Google answer may outlast the time-to-first-byte timeout', asyn
     assert.match(text, /\[DONE\]/);
   } finally {
     globalThis.fetch = realFetch;
+    resetGoogleAiState();
+  }
+});
+
+test('Stop reaches the Google model call behind streamCompletion (@search)', async () => {
+  resetGoogleAiState();
+  const realFetch = globalThis.fetch;
+  process.env.GEMINI_API_KEY = 'k';
+  let chatSignal = null;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).includes('/chat/completions')) return Response.json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
+    chatSignal = init.signal;
+    return new Response(new ReadableStream({ start(c) { init.signal.addEventListener('abort', () => c.error(init.signal.reason)); } }), { headers: { 'content-type': 'text/event-stream' } });
+  };
+  try {
+    const stop = new AbortController();
+    const res = await streamCompletion({ env: {}, system: 's', user: 'u', signal: stop.signal });
+    assert.ok(chatSignal, 'the chat request was made');
+    assert.equal(chatSignal.aborted, false);
+    stop.abort();
+    assert.equal(chatSignal.aborted, true, 'aborting the caller aborts the upstream call');
+    await res.body?.cancel().catch(() => {});
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
     resetGoogleAiState();
   }
 });

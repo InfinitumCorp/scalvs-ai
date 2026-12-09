@@ -111,17 +111,22 @@ async function readEvents(res, onEvent) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let cut;
-    while ((cut = buffer.indexOf('\n\n')) !== -1) {
-      const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
-      buffer = buffer.slice(cut + 2);
-      if (!line) continue;
-      try { onEvent(JSON.parse(line.slice(5))); } catch { /* skip */ }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf('\n\n')) !== -1) {
+        const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
+        buffer = buffer.slice(cut + 2);
+        if (!line) continue;
+        try { onEvent(JSON.parse(line.slice(5))); } catch { /* skip */ }
+      }
     }
+  } finally {
+    // Stopped or failed part-way: release the model stream so the upstream call ends too.
+    reader.cancel().catch(() => {});
   }
 }
 

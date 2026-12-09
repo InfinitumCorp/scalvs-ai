@@ -278,13 +278,13 @@ async function runTask(request, env) {
   }
 
   if (hasGoogleAi()) {
-    const g = await runGoogle(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+    const g = await runGoogle(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, 'smart', 1500, request.signal);
     if (g) return g;
   }
-  if (hasOpenClaw()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+  if (hasOpenClaw()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, request.signal);
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
-    if (hasOpenWeights()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+    if (hasOpenWeights()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, request.signal);
   }
 
   try {
@@ -397,10 +397,11 @@ export function relayStream(upstream) {
 }
 
 // Configured-provider (Google first) plain chat. Returns a Response, or null so the caller falls through.
-async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500) {
+async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500, signal) {
   try {
     const { res, model } = await googleChat({
       tier,
+      signal, // Stop / a closed tab ends the model call too
       timeoutMs: stream ? 30000 : 60000,
       body: { max_tokens: maxTokens, stream: Boolean(stream), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },
     });
@@ -416,13 +417,13 @@ async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500)
 
 // Keyless tier 3 (plain chat): the operator's open-weight server. Streaming goes
 // through the same minimal SSE contract the client already speaks.
-async function runOpenWeights(system, user, stream) {
+async function runOpenWeights(system, user, stream, signal) {
   const model = openWeightsModel();
   try {
     const upstream = await openWeightsFetch('/chat/completions', {
       method: 'POST',
       headers: openWeightsHeaders(),
-      signal: AbortSignal.timeout(openWeightsTimeoutMs()),
+      signal: combineSignals(signal, AbortSignal.timeout(openWeightsTimeoutMs())),
       body: JSON.stringify({
         model,
         max_tokens: 1500,
@@ -467,13 +468,13 @@ async function runWorkersAi(env, system, user, stream) {
 export async function streamCompletion({ env, system, user, signal, maxTokens = 1500 }) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (hasGoogleAi()) {
-    const g = await runGoogle(system, user, true, 'fast', maxTokens);
+    const g = await runGoogle(system, user, true, 'fast', maxTokens, signal);
     if (g) return g;
   }
-  if (hasOpenClaw()) return runOpenWeights(system, user, true);
+  if (hasOpenClaw()) return runOpenWeights(system, user, true, signal);
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, system, user, true);
-    if (hasOpenWeights()) return runOpenWeights(system, user, true);
+    if (hasOpenWeights()) return runOpenWeights(system, user, true, signal);
     return json({ mode: 'demo', error: 'No model is configured' }, 503);
   }
   try {
