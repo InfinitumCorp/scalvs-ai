@@ -99,7 +99,13 @@ the site remotely). An independent review of this part's diff found no bugs.
 | Saved state: a forecast without `job`, a run without `steps`, or a broken `wallet.exchange` part stopped the app (or Earnings) at start; a stale `asking` flag survived reloads | `src/store.js`, `src/exchange.js` | `store.test.js`, `forecast.test.js`, `exchange.test.js` |
 | Forecasts: one failed engine probe (offline, a 502 page) made every later forecast a silent demo until reload; it is asked again at start. A ReportAgent error removes only its own question | `src/forecaster.js` | `forecast.test.js` |
 | A JSON `null` reply reads as `{}` in the client's error paths (schedule, billing, Imagine, runs, forecasts) | `src/*.js` | `forecast.test.js` |
+| Search view: a source's number was not escaped and its link had no scheme check (`javascript:`); a `[1]` inside a link's address got a citation link put into it; saved threads of the wrong shape broke the view | `src/views/search.js` | `search-view.test.js` (new) |
+| A connector tool without a description, or an automations reply without a list, broke the whole view; a generated image is shown only as `data:image`/https | `api/connectors.js`, `src/views/connect.js`, `src/views/automations.js`, `src/views/command.js` | — |
 | Composer: a 0×0 image (an SVG without a size) is refused instead of attached as `data:,`; a microphone start that throws no longer leaves voice input stuck on | `src/grok.js` | — (browser APIs) |
+
+Not changed: Studio, Automations and Connect forms lose typed but unsaved text when the view re-renders (a run
+streaming or a sync pull); fixing it means writing drafts back on input. Result (02:49): `npm run check` OK,
+`npm test` 346/346, `npm run build` OK.
 
 ## 2 December 2026 build session (Claude Code)
 
