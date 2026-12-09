@@ -104,8 +104,13 @@ the site remotely). An independent review of this part's diff found no bugs.
 | Composer: a 0×0 image (an SVG without a size) is refused instead of attached as `data:,`; a microphone start that throws no longer leaves voice input stuck on | `src/grok.js` | — (browser APIs) |
 
 Not changed: Studio, Automations and Connect forms lose typed but unsaved text when the view re-renders (a run
-streaming or a sync pull); fixing it means writing drafts back on input. Result (02:49): `npm run check` OK,
-`npm test` 346/346, `npm run build` OK.
+streaming or a sync pull); fixing it means writing drafts back on input.
+
+Also: the shared-chat view ignores a slower answer for a link opened earlier; the Automations form can't create
+twice on a double submit and a failed on/off switch flips back; billing catalog/entitlement fields are typed before
+the Earnings page shows them (`shared-view.test.js` new, `billing.test.js`).
+
+Result (02:52): `npm run check` OK, `npm test` 348/348, `npm run build` OK. No Android changes.
 
 ## 2 December 2026 build session (Claude Code)
 
