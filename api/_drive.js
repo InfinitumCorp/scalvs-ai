@@ -9,7 +9,6 @@
 
 import { readUpTo } from './_vault.js';
 
-export { readUpTo };
 export const DRIVE_TOOL = 'Cumulus://Cloud files';
 const TEXT_MAX = 20000;
 const READ_BYTES = 256 * 1024;

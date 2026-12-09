@@ -68,7 +68,7 @@ test('when the files tool is live it is not also listed as simulated', () => {
 });
 
 test('readUpTo stops reading at the byte limit even when the size was misreported', async () => {
-  const { readUpTo } = await import('../api/_drive.js');
+  const { readUpTo } = await import('../api/_vault.js');
   let pulled = 0;
   const body = new ReadableStream({
     pull(c) { pulled++; if (pulled > 100) { c.close(); return; } c.enqueue(new Uint8Array(1000).fill(97)); },

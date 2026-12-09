@@ -5,7 +5,7 @@
 //   Imagine     POST /api/imagine {prompt} -> {image: data URL}
 //   Share       POST /api/share {title, task, steps} -> {id};  GET /api/share?id= -> snapshot
 
-import { cfg, kv as vaultKv, randomId } from './_vault.js';
+import { cfg, kv as vaultKv, randomId, readUpTo } from './_vault.js';
 import { crawl, terms } from './_crawl.js';
 
 export const THINK_MODEL = '@cf/qwen/qwq-32b';
@@ -170,7 +170,7 @@ export async function imagine(request, env) {
 // Shared conversations live in KV for 90 days. Anyone with the link can read.
 const SHARE_TTL = 60 * 60 * 24 * 90;
 const SHARE_MAX_IMAGES = 4_000_000;
-const SHARE_MAX_BODY = 6_000_000;
+const SHARE_MAX_BODY = 13_000_000; // 8 steps × (1.5 MB image + 40k chars) + task, as the client may send
 const SHARE_IMAGE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]*$/;
 export async function share(request, env) {
   const kv = vaultKv(env);
@@ -184,11 +184,14 @@ export async function share(request, env) {
   }
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) return json({ error: 'Forbidden' }, 403);
-  // A snapshot is at most ~4 MB of images plus text, far under the KV value limit; anything
-  // claiming to be bigger is refused before it is read.
+  // A request bigger than anything the client sends is refused before it is read; what is
+  // stored is smaller still (~4 MB of images plus text, far under the KV value limit).
   if (Number(request.headers.get('content-length')) > SHARE_MAX_BODY) return json({ error: 'This chat is too large to share.' }, 413);
+  // A chunked upload has no content-length: read at most one byte past the limit to tell.
+  const text = await readUpTo(request, SHARE_MAX_BODY + 1);
+  if (text.length > SHARE_MAX_BODY) return json({ error: 'This chat is too large to share.' }, 413);
   let body;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
+  try { body = JSON.parse(text); } catch { return json({ error: 'Invalid JSON body' }, 400); }
   let imageBudget = SHARE_MAX_IMAGES;
   const snap = {
     title: String(body?.title || '').slice(0, 200),
