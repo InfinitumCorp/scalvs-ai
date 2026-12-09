@@ -19,7 +19,7 @@ Mirror URL: https://scalvs-mirror-325535919239.europe-north1.run.app
   request timeout is 300 seconds.
 
 The phone app (`mobile/`) tries scalvs.app and the mirror at start-up and opens
-whichever fully loads a 28 KB file first.
+whichever fully loads a 32 KB file first (`public/connect-probe.png`).
 
 Deploy (needs public access, because the mirror is a public website):
 

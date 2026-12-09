@@ -30,6 +30,7 @@ const INDEX = 'auto:index';
 const CURSOR = 'auto:cursor';
 // "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
 export const RUN_NOW_COOLDOWN = 60e3;
+const RUNNING_STALE = 10 * 60e3;
 // Due automations started per cron tick, across all owners (bounds cost per tick).
 export const PER_TICK = 10;
 
@@ -118,6 +119,9 @@ export async function runDue(env, { now = Date.now } = {}) {
       const list = await load(env, owner);
       for (const a of list) {
         if (!a?.enabled || a.next > now()) continue;
+        // "Run now" marks a run in progress before calling the model; don't start it a second time.
+        // A marker older than RUNNING_STALE is from a run that died, so it no longer blocks.
+        if (a.running && now() - a.running < RUNNING_STALE) continue;
         if (budget <= 0) { resumeAt = owner; break; }
         budget--;
         await execute(env, a);

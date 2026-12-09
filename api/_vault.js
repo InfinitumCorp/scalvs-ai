@@ -95,7 +95,8 @@ const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^1
 export function checkUrl(value, env) {
   let u;
   try { u = new URL(value); } catch { throw new Error('Enter a full URL, starting with https://'); }
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  // "localhost." (trailing dot) is the same host as "localhost".
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   if (local && cfg(env, 'SCALVS_ALLOW_LOCAL') === '1') return u;
   if (u.protocol !== 'https:') throw new Error('Connector URLs must use https://');

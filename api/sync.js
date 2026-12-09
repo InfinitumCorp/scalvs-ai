@@ -57,7 +57,7 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
       const text = await request.text();
       if (text.length > MAX_BYTES) return json({ error: 'Too much to sync. Remove some agents or memories.' }, 413);
       try { body = JSON.parse(text); } catch { return json({ error: 'Send JSON.' }, 400); }
-      if (!body || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
+      if (!body || typeof body !== 'object' || Array.isArray(body) || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
     }
 
     const store = syncStore(env);

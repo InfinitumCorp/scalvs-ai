@@ -47,7 +47,20 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
     };
     if (sessionId) h['mcp-session-id'] = sessionId;
     if (negotiated) h['mcp-protocol-version'] = negotiated;
-    const res = await fetchImpl(url, { method: 'POST', headers: h, body: JSON.stringify(message), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow' });
+    // The connector URL passed checkUrl (public https only); a redirect could point anywhere,
+    // including private addresses, so only same-origin redirects are followed.
+    let res;
+    let target = url;
+    for (let hop = 0; ; hop++) {
+      res = await fetchImpl(target, { method: 'POST', headers: h, body: JSON.stringify(message), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'manual' });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+      if (!location) break;
+      res.body?.cancel().catch(() => {});
+      let next;
+      try { next = new URL(location, target); } catch { next = null; }
+      if (!next || next.origin !== new URL(url).origin || hop >= 3) throw new Error('The connector redirected to another server; enter its final URL instead');
+      target = next.href;
+    }
     if (res.status === 401 || res.status === 403) {
       const www = res.headers.get('www-authenticate');
       res.body?.cancel().catch(() => {});
