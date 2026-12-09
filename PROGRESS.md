@@ -25,9 +25,34 @@ Found, not changed here:
   (with `public/connect-probe.png`) fixes this; this session did not deploy.
 - The shared `mobile/node_modules` lacks `@capacitor-community/admob`, and the root one lacks `playwright-core`
   (`npm run smoke`); `npm ci` is needed in those checkouts.
-- `auto:index` is a read-modify-write on one KV key (two new owners at once can drop one); `MAX_BYTES` on `/api/sync`
-  counts UTF-16 units; `hasAiProviders()` reports live when `AI_PROVIDERS_FILE` is set on Workers (no `fs`); Workers AI
-  calls get no abort signal.
+- `MAX_BYTES` on `/api/sync` counts UTF-16 units (more lenient than the client's UTF-8 budget); Workers AI calls get
+  no abort signal (no documented option; the stream relay already cancels on disconnect).
+
+### Second part (10 Dec, 00:20–01:20 MSK): two independent reviews (server connectors/payments/mirror; client `src/`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations cron: per-owner `autoidx:<owner>` keys next to `auto:index` (two first saves at once could drop an owner for good) | `api/automations.js`, `api/_vault.js` | `automations.test.js` |
+| `hasAiProviders()` answers from the loaded list once `AI_PROVIDERS_FILE` was tried (Workers has no `fs`) | `api/_ai-providers.js` | `ai-providers.test.js` |
+| Mirror refuses request targets that are not plain paths (`@evil.example/x` made it an open proxy that forwarded cookies) | `mirror/cloudrun/server.mjs` | `mirror.test.js` |
+| Connectors: tools named `toString`/`constructor` no longer on by default; bad %-encoding is 400; a slow refresh/call no longer undoes a disconnect made meanwhile; parallel calls share one token refresh | `api/connectors.js` | `connectors.test.js` |
+| OAuth: every redirect hop checked; token/registration POSTs never follow redirects (would resend the client secret) | `api/_oauth.js` | `connectors.test.js` |
+| Browser tool: address checked after every navigation and before each step; `press` refused on password/payment fields; a timed-out step closes the browser | `api/_browser.js` | `browser-tool.test.js` (new) |
+| x402: one signed payment runs one call (claimed before the call, released on failure); facilitator 10 s timeout | `api/_x402.js` | `x402.test.js` |
+| Worker: unexpected API errors are JSON 500 with the security headers; dev server answers them 500, not 404 | `worker.js`, `dev-server.mjs` | `x402.test.js` |
+| Web reader plugin reads at most 450 KB; desktop window loads only its own offline page from `file://` | `api/plugins.js`, `desktop/` | `desktop.test.js` |
+| Sync: keepalive chosen by UTF-8 bytes (a 30–60K-character Cyrillic save failed every retry) | `src/sync.js` | `sync.test.js` |
+| Runs: stream reader carries the unfinished tail and flushes at the end (complete answers failed as "ended early"); non-JSON replies give the normal error | `src/runner.js`, `src/grok.js` | `runner-stream.test.js` (new) |
+| Only a 503 with `mode: "demo"` switches runs/forecasts to demo (any 503 did, for the whole session) | `src/runner.js`, `src/forecaster.js` | `runner.test.js`, `forecast.test.js` |
+| Forecast start: network failure no longer locks the form; credit re-checked at charge time | `src/forecaster.js`, `src/views/forecast.js` | `forecast.test.js` |
+| Saved state with broken fields loads with defaults (was a blank app); billing follows only an https checkout/portal link; service worker cache writes kept alive, no-store skipped | `src/store.js`, `src/billing.js`, `sw.js` | `store.test.js`, `billing.test.js`, `sw.test.js` (new) |
+
+Result: `npm run check` OK, `npm test` 308/308, `npm run build` OK; Android `assembleDebug testDebugUnitTest` OK,
+installs and starts on the test phone.
+
+Found, not changed: two tabs each write the whole state to `localStorage` (the later tab can overwrite the other's
+runs and credit use; needs a `storage`-event merge); on reload `src/app.js` marks interrupted runs failed before
+`recoverInterrupted()` sees them (changing it would change what people see).
 
 ## 2 December 2026 build session (Claude Code)
 
