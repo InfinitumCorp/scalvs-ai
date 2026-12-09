@@ -275,3 +275,16 @@ test('connector calls from a scheduled automation are audited as "automation"', 
   assert.equal(audit.audit[0].via, 'automation');
   useCidVerifier(null);
 });
+
+test('a write tool named after an Object.prototype key is not switched on by default', async () => {
+  const { allowed } = await import('../api/connectors.js');
+  for (const name of ['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    assert.equal(allowed({ perms: {} }, { name, annotations: { readOnlyHint: false } }), false, name);
+  }
+  assert.equal(allowed({ perms: { create_note: true } }, { name: 'create_note', annotations: { readOnlyHint: false } }), true);
+});
+
+test('a malformed percent-encoded path is a 400, not a crash', async () => {
+  const r = await call('/api/connectors/%E0%A4%A/connect', { method: 'POST', body: {} });
+  assert.equal(r.status, 400);
+});

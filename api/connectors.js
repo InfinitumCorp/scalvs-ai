@@ -40,7 +40,8 @@ const appClient = (env, app) => {
 };
 const redirectUriFor = (request) => `${new URL(request.url).origin}/api/oauth/callback`;
 const scopeFromChallenge = (www) => (String(www || '').match(/scope="([^"]+)"/) || [])[1];
-const allowed = (conn, tool) => (tool.name in (conn.perms || {}) ? conn.perms[tool.name] : isReadOnlyTool(tool));
+// Own keys only: a tool named "toString" or "constructor" must not find Object.prototype and count as switched on.
+export const allowed = (conn, tool) => (conn.perms && Object.hasOwn(conn.perms, tool.name) ? conn.perms[tool.name] === true : isReadOnlyTool(tool));
 
 function publicConnection(conn) {
   return {
@@ -202,7 +203,8 @@ export async function handle(request, env) {
   if (!who.owner) return withCookie(json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401));
   const owner = who.owner;
 
-  const parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); // after /api/connectors
+  let parts; // after /api/connectors
+  try { parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); } catch { return withCookie(json({ error: 'Bad path' }, 400)); }
   const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
   try {
