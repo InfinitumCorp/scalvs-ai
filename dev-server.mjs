@@ -85,7 +85,14 @@ createServer(async (req, res) => {
     if (!file.startsWith(ROOT) || !(await stat(file)).isFile()) throw new Error('not found');
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
     res.end(await readFile(file));
-  } catch {
+  } catch (err) {
+    if (res.headersSent) { res.end(); return; }
+    // An API that throws is a server error (as on the Worker), not a missing file.
+    if (url.pathname.startsWith('/api/')) {
+      console.error('api error', url.pathname, String(err?.message || err).slice(0, 300));
+      res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Something went wrong. Please try again.' }));
+      return;
+    }
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
   }
 }).listen(PORT, () => {
