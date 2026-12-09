@@ -80,11 +80,14 @@ export function render() {
 export function bind(root, rerender) {
   rerenderRef = rerender;
   refresh();
+  let creating = false; // a double click (or Enter twice) must not make the automation twice
   root.addEventListener('submit', async (e) => {
     if (e.target.id !== 'auto-form') return;
     e.preventDefault();
+    if (creating) return;
     const fd = new FormData(e.target);
     const agent = getState().agents.find((a) => a.id === fd.get('agent')) || {};
+    creating = true;
     try {
       await api('', { method: 'POST', body: JSON.stringify({
         task: String(fd.get('task')).trim(), name: String(fd.get('task')).trim().slice(0, 80),
@@ -93,11 +96,14 @@ export function bind(root, rerender) {
       }) });
       toast('Automation created');
       refresh();
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message); } finally { creating = false; }
   });
   root.addEventListener('change', async (e) => {
     if (e.target.dataset.a !== 'toggle') return;
-    try { await api(`/${e.target.dataset.id}`, { method: 'POST', body: JSON.stringify({ enabled: e.target.checked }) }); refresh(); } catch (err) { toast(err.message); }
+    try { await api(`/${e.target.dataset.id}`, { method: 'POST', body: JSON.stringify({ enabled: e.target.checked }) }); refresh(); } catch (err) {
+      e.target.checked = !e.target.checked; // the switch shows what the server still has
+      toast(err.message);
+    }
   });
   root.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-a]');
