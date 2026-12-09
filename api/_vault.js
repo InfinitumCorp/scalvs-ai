@@ -35,6 +35,14 @@ const memoryKv = {
   async get(k) { const v = memory.get(k); if (!v) return null; if (v.exp && v.exp < Date.now()) { memory.delete(k); return null; } return v.value; },
   async put(k, value, opts = {}) { memory.set(k, { value, exp: opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : 0 }); },
   async delete(k) { memory.delete(k); },
+  // Same shape as Workers KV list(): keys sorted, one page (cursor support kept minimal for dev/tests).
+  async list({ prefix = '', limit = 1000, cursor } = {}) {
+    const names = [...memory.keys()].filter((k) => k.startsWith(prefix)).sort();
+    const from = cursor ? Number(cursor) : 0;
+    const page = names.slice(from, from + limit);
+    const done = from + limit >= names.length;
+    return { keys: page.map((name) => ({ name })), list_complete: done, ...(done ? {} : { cursor: String(from + limit) }) };
+  },
 };
 export const kv = (env) => env?.CONNECT || memoryKv;
 

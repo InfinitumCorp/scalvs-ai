@@ -303,3 +303,31 @@ test('responses never include server-side bookkeeping (cid, fromBrowser)', async
   assert.ok(list.automations.length === 1 && !('cid' in list.automations[0]));
   auto.useCidVerifier(null);
 });
+
+test('two people adding their first automation at once both stay on the cron (per-owner index keys)', async () => {
+  const env = makeEnv();
+  // Workers KV has list(); a lagging INDEX read (both requests see the old list) is the race.
+  env.CONNECT.list = async ({ prefix = '' } = {}) => ({ keys: [...env._m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })), list_complete: true });
+  const get = env.CONNECT.get;
+  let gate;
+  const both = new Promise((r) => { gate = r; });
+  let waiting = 0;
+  env.CONNECT.get = async (k) => {
+    const v = await get(k);
+    if (k === 'auto:index' && ++waiting <= 2) { if (waiting === 2) gate(); await both; }
+    return v;
+  };
+  const [a, b] = await Promise.all([
+    call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'First', every: 'hour' } }),
+    call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Second', every: 'hour' } }),
+  ]);
+  assert.equal(a.res.status, 201); assert.equal(b.res.status, 201);
+  env.CONNECT.get = get;
+  assert.equal(JSON.parse(env._m.get('auto:index')).length, 1, 'the shared INDEX lost one owner (last write wins)');
+  for (const k of [...env._m.keys()].filter((x) => /^auto:[^ic]/.test(x))) {
+    const list = JSON.parse(env._m.get(k));
+    for (const x of list) x.next = 0;
+    env._m.set(k, JSON.stringify(list));
+  }
+  assert.equal(await auto.runDue(env), 2, 'both owners ran');
+});

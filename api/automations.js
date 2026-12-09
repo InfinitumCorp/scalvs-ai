@@ -28,6 +28,10 @@ export const AGENT_TASK = 'Scheduled run. Carry out your standing instructions a
 const MAX_PER_OWNER = 20;
 const INDEX = 'auto:index';
 const CURSOR = 'auto:cursor';
+// One key per owner, next to the shared INDEX list: two people adding their first automation at the
+// same moment both rewrite INDEX (read-modify-write, last write wins), so one of them could drop
+// out of it for good. Their own marker key can't be lost that way; runDue reads both.
+const OWNER_MARK = 'autoidx:';
 // "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
 export const RUN_NOW_COOLDOWN = 60e3;
 const RUNNING_STALE = 10 * 60e3;
@@ -58,8 +62,31 @@ async function getJson(env, key) {
 const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
 async function addToIndex(env, owner) {
+  const store = kv(env);
+  if (typeof store.list === 'function' && !(await store.get(OWNER_MARK + owner))) await store.put(OWNER_MARK + owner, '1');
   const idx = (await getJson(env, INDEX)) || [];
-  if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
+  if (!idx.includes(owner)) { idx.push(owner); await store.put(INDEX, JSON.stringify(idx)); }
+}
+
+// Every owner with automations: the INDEX list (older records) plus the per-owner marker keys.
+// In INDEX order first, then the rest sorted, so the round-robin cursor stays meaningful.
+async function owners(env) {
+  const idx = (await getJson(env, INDEX)) || [];
+  const all = Array.isArray(idx) ? idx.filter((o) => typeof o === 'string') : [];
+  const store = kv(env);
+  if (typeof store.list !== 'function') return all;
+  const seen = new Set(all);
+  let cursor;
+  for (let page = 0; page < 50; page++) {
+    const res = await store.list({ prefix: OWNER_MARK, ...(cursor ? { cursor } : {}) });
+    for (const { name } of res?.keys || []) {
+      const owner = name.slice(OWNER_MARK.length);
+      if (owner && !seen.has(owner)) { seen.add(owner); all.push(owner); }
+    }
+    if (res?.list_complete !== false || !res.cursor) break;
+    cursor = res.cursor;
+  }
+  return all;
 }
 
 // Owners stay in the index after deleting everything (runDue skips empty lists): removing them
@@ -105,7 +132,7 @@ async function execute(env, a) {
 // go first next tick instead of the same owners always winning. One owner's broken record never
 // stops the others. Returns how many automations ran.
 export async function runDue(env, { now = Date.now } = {}) {
-  const idx = (await getJson(env, INDEX)) || [];
+  const idx = await owners(env);
   if (!idx.length) return 0;
   // The cursor is the owner to start with (an id, not a position, so it survives index changes).
   const start = Math.max(0, idx.indexOf(await kv(env).get(CURSOR)));
