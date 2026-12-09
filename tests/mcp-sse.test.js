@@ -26,3 +26,12 @@ test('a CRLF blank line split across two chunks ends the event', async () => {
   const got = await initWith((id) => [`data: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\r`, '\n\r', '\n']);
   assert.equal(got.serverInfo.name, 't');
 });
+
+test('a plain JSON answer that never ends is cut off with a clear error', async () => {
+  let pulled = 0;
+  const fetchImpl = async () => new Response(new ReadableStream({
+    pull(c) { pulled++; if (pulled > 5000) { c.close(); return; } c.enqueue(new Uint8Array(64 * 1024).fill(32)); },
+  }), { headers: { 'content-type': 'application/json' } });
+  await assert.rejects(mcpSession('https://mcp.example/mcp', {}, { fetchImpl }).initialize(), /oversized/);
+  assert.ok(pulled < 100, `pulled ${pulled} chunks`);
+});

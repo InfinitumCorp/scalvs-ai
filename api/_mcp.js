@@ -4,7 +4,11 @@
 // Replies may be plain JSON or an SSE stream; both are handled.
 
 const PROTOCOL = '2025-06-18';
+import { readUpTo } from './_vault.js';
+
 const TIMEOUT_MS = 25000;
+// Largest single answer read from a connector (one SSE event, or a plain JSON reply).
+const MAX_ANSWER = 4 * 1024 * 1024;
 
 export class AuthRequired extends Error {
   constructor(wwwAuthenticate) { super('Sign-in required'); this.wwwAuthenticate = wwwAuthenticate || ''; }
@@ -33,7 +37,7 @@ async function readSseFor(res, id) {
         buffer = buffer.slice(cut + 2);
         if (msg) return msg;
       }
-      if (buffer.length > 4 * 1024 * 1024) throw new Error('The connector sent an oversized event');
+      if (buffer.length > MAX_ANSWER) throw new Error('The connector sent an oversized event');
     }
     // A server that ends the stream right after its last event, without the blank line.
     const msg = answer((buffer + decoder.decode()).replace(/\r\n?/g, '\n').trim());
@@ -88,7 +92,14 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
       throw new Error(`Connector answered ${res.status}${text ? `: ${text.slice(0, 160)}` : ''}`);
     }
     const type = res.headers.get('content-type') || '';
-    const msg = type.includes('text/event-stream') ? await readSseFor(res, id) : await res.json();
+    let msg;
+    if (type.includes('text/event-stream')) msg = await readSseFor(res, id);
+    else {
+      const text = await readUpTo(res, MAX_ANSWER + 1);
+      if (text.length > MAX_ANSWER) throw new Error('The connector sent an oversized answer');
+      try { msg = JSON.parse(text); } catch { throw new Error('The connector answered with something that is not JSON'); }
+      if (!msg || typeof msg !== 'object') throw new Error('The connector answered with something that is not JSON');
+    }
     if (msg.error) throw new Error(`Connector error: ${msg.error.message || JSON.stringify(msg.error).slice(0, 160)}`);
     return msg.result;
   }
