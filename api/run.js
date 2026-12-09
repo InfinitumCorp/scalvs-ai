@@ -364,7 +364,8 @@ export function relayStream(upstream) {
         while (!failed && !stopped) {
           const { value, done } = await reader.read();
           if (done) break;
-          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+          // Normalize after joining, so a CRLF split across two chunks still counts.
+          buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
           let cut;
           while (!failed && !stopped && (cut = buffer.indexOf('\n\n')) >= 0) {
             const event = buffer.slice(0, cut);
