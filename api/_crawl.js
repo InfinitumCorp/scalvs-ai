@@ -248,7 +248,8 @@ function remember(url, page, waitUntil) {
   } catch { /* no cache here (Node) */ }
 }
 
-async function readCapped(res) {
+// The body up to MAX_BYTES (cancels the rest), decoded with the charset the server names.
+export async function readCapped(res) {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks = [];
