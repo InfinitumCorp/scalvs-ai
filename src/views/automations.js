@@ -20,7 +20,7 @@ async function api(path = '', opts = {}) {
   return data;
 }
 async function refresh() {
-  try { list = (await api()).automations; error = ''; } catch (e) { error = e.message; list = list || []; }
+  try { const d = await api(); list = Array.isArray(d?.automations) ? d.automations.filter((a) => a && typeof a === 'object') : []; error = ''; } catch (e) { error = e.message; list = list || []; }
   rerenderRef();
 }
 

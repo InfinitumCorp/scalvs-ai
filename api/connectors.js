@@ -46,7 +46,8 @@ export const allowed = (conn, tool) => (conn.perms && Object.hasOwn(conn.perms, 
 function publicConnection(conn) {
   return {
     id: conn.id, name: conn.name, auth: conn.auth, connectedAt: conn.connectedAt, error: conn.error || null,
-    tools: (conn.tools || []).map((t) => ({ name: t.name, description: t.description, readOnly: isReadOnlyTool(t), enabled: allowed(conn, t), inputSchema: t.inputSchema })),
+    // A connector's server may list a tool without a description (or with a non-string one).
+    tools: (conn.tools || []).map((t) => ({ name: String(t.name ?? ''), description: typeof t.description === 'string' ? t.description : '', readOnly: isReadOnlyTool(t), enabled: allowed(conn, t), inputSchema: t.inputSchema })),
   };
 }
 

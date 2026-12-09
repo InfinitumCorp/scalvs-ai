@@ -59,11 +59,11 @@ function manage(entry, c) {
   <div class="conn-manage">
     <p class="tiny muted">Read-only tools are on for agents by default. Tools that change things (send, post, create) start off; switch them on only if agents should do that without asking.</p>
     <ul class="list tools-list">
-      ${c.tools.map((tool) => `
+      ${(c.tools || []).map((tool) => `
       <li class="list-row">
         <div class="list-main"><div>
           <strong class="mono small">${esc(tool.name)}</strong> <span class="tag">${tool.readOnly ? 'reads' : 'writes'}</span>
-          <p class="muted tiny">${esc(tool.description.slice(0, 220))}</p>
+          <p class="muted tiny">${esc(String(tool.description || '').slice(0, 220))}</p>
         </div></div>
         <label class="switch" title="Agents can use this tool">
           <input type="checkbox" data-action="tool-perm" data-id="${esc(entry.id)}" data-tool="${esc(tool.name)}" ${tool.enabled ? 'checked' : ''} aria-label="Agents can use ${esc(tool.name)}"><span></span>
