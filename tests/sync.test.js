@@ -447,3 +447,14 @@ test('an oversized sync body is refused without being read whole', async () => {
   assert.equal(res.status, 413);
   assert.ok(pulled < 40, `pulled ${pulled} chunks`);
 });
+
+test('sanitizeDoc drops items whose id is missing or not a string', () => {
+  const out = sanitizeDoc({
+    agents: [agent(undefined, 'No id'), agent(123, 'Number id'), agent('a1', 'A')],
+    teams: [{ name: 'T', agentIds: ['a1'] }],
+    vault: [{ text: 'note' }, { id: 7, text: 'n' }],
+  });
+  assert.deepEqual(out.agents.map((a) => a.id), ['a1']);
+  assert.deepEqual(out.teams, []);
+  assert.deepEqual(out.vault, []);
+});
