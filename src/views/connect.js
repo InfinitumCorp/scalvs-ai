@@ -190,7 +190,7 @@ export function render() {
           </div>
           <div class="row-actions">
             ${c.url ? `<a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(c.name)} (opens in a new tab)">Open ↗</a>` : ''}
-            <button class="btn sm ${on ? '' : 'primary'}" data-action="toggle-builtin" data-id="${c.id}" aria-pressed="${on}">${on ? 'Disconnect' : 'Connect'}</button>
+            <button class="btn sm ${on ? '' : 'primary'}" data-action="toggle-builtin" data-id="${esc(c.id)}" aria-pressed="${on}">${on ? 'Disconnect' : 'Connect'}</button>
           </div>
         </li>`;
       }).join('')}
@@ -208,9 +208,9 @@ export function render() {
       <li class="list-row vault-row">
         <div class="list-main"><div>
           <p>${esc(m.text)}</p>
-          <div class="chips">${PRODUCTS.map((p) => `<button class="chip ${m.products.includes(p) ? 'sel' : ''}" data-action="vault-perm" data-id="${m.id}" data-product="${esc(p)}" aria-pressed="${m.products.includes(p)}">${esc(p)}</button>`).join('')}</div>
+          <div class="chips">${PRODUCTS.map((p) => `<button class="chip ${m.products.includes(p) ? 'sel' : ''}" data-action="vault-perm" data-id="${esc(m.id)}" data-product="${esc(p)}" aria-pressed="${m.products.includes(p)}">${esc(p)}</button>`).join('')}</div>
         </div></div>
-        <button class="btn ghost sm" data-action="vault-del" data-id="${m.id}">Remove</button>
+        <button class="btn ghost sm" data-action="vault-del" data-id="${esc(m.id)}">Remove</button>
       </li>`).join('') || '<li class="muted small">Nothing in the vault yet.</li>'}
     </ul>
     <form id="vault-form" class="row gap inline-form">

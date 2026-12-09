@@ -235,10 +235,10 @@ export function render() {
         <li class="list-row">
           <div class="list-main"><div><strong>${esc(d.name)}</strong><p class="muted small">${esc(d.size)} · list price $${d.price}</p></div></div>
           <div class="row gap">
-            ${st === 'private' ? `<button class="btn sm primary" data-action="ds-approve" data-id="${d.id}">Approve for licensing</button>` : `
+            ${st === 'private' ? `<button class="btn sm primary" data-action="ds-approve" data-id="${esc(d.id)}">Approve for licensing</button>` : `
               <span class="status-pill completed">Listed</span>
-              <button class="btn sm" data-action="ds-sale" data-id="${d.id}">Simulate sale</button>
-              <button class="btn ghost sm" data-action="ds-withdraw" data-id="${d.id}">Withdraw</button>`}
+              <button class="btn sm" data-action="ds-sale" data-id="${esc(d.id)}">Simulate sale</button>
+              <button class="btn ghost sm" data-action="ds-withdraw" data-id="${esc(d.id)}">Withdraw</button>`}
           </div>
         </li>`;
       }).join('')}

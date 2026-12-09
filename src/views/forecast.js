@@ -32,7 +32,7 @@ function card(f, index) {
   const open = (index === 0) !== toggled.has(f.id) || j.status === 'running';
   return `
   <article class="run ${esc(j.status)}">
-    <button class="run-head" data-action="toggle" data-id="${f.id}" aria-expanded="${open}">
+    <button class="run-head" data-action="toggle" data-id="${esc(f.id)}" aria-expanded="${open}">
       <span class="status-pill ${esc(j.status)}">${STATUS[j.status] || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
       <span class="tag">${esc(j.product)}</span>
       <span class="run-title">${esc(j.title)}</span>
@@ -45,10 +45,10 @@ function card(f, index) {
       ${stages(j)}
       <p class="small muted" ${j.status === 'running' ? 'role="status"' : ''}>${esc(j.message || '')}${j.stats?.actions != null ? ` · ${fmt(j.stats.actions)} agent actions simulated` : ''}</p>
       ${j.error ? `<p class="error small">${esc(j.error)}</p>` : ''}
-      ${j.status === 'running' ? `<div class="row"><button class="btn sm" data-action="stop" data-id="${f.id}">Stop</button></div>` : ''}
+      ${j.status === 'running' ? `<div class="row"><button class="btn sm" data-action="stop" data-id="${esc(f.id)}">Stop</button></div>` : ''}
       ${j.report ? `
       <div class="fc-report">
-        <div class="row between"><h3>Forecast report</h3><button class="btn ghost sm" data-action="copy" data-id="${f.id}">Copy report</button></div>
+        <div class="row between"><h3>Forecast report</h3><button class="btn ghost sm" data-action="copy" data-id="${esc(f.id)}">Copy report</button></div>
         <div class="prose" translate="no">${md(j.report)}</div>
       </div>` : ''}
       ${j.status === 'completed' ? `
@@ -56,7 +56,7 @@ function card(f, index) {
         <h3>Ask the ReportAgent</h3>
         ${f.chat.map((m) => `<div class="fc-msg ${m.role}" translate="no">${m.role === 'user' ? esc(m.content) : `<div class="prose">${md(m.content)}</div>`}</div>`).join('')}
         ${f.asking ? '<div class="typing" aria-label="ReportAgent is answering"><span></span><span></span><span></span></div>' : ''}
-        <form class="row gap inline-form" data-form="chat" data-id="${f.id}">
+        <form class="row gap inline-form" data-form="chat" data-id="${esc(f.id)}">
           <input name="chat-${f.id}" maxlength="2000" value="${esc(chatDrafts[f.id] || '')}" placeholder="Why did sentiment turn? Which group drove it?" aria-label="Question for the ReportAgent" ${f.asking ? 'disabled' : ''}>
           <button class="btn primary" type="submit" ${f.asking ? 'disabled' : ''}>Ask</button>
         </form>

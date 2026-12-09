@@ -39,10 +39,10 @@ function card(a) {
         <p class="small">Next run: ${a.enabled ? when(a.next) : 'paused'} · Last run: ${last ? `${when(last.at)} ${last.ok ? '✓' : '✗'}` : 'never'}</p>
       </div>
       <div class="row gap wrap">
-        <label class="switch"><input type="checkbox" data-a="toggle" data-id="${a.id}" ${a.enabled ? 'checked' : ''} aria-label="Enabled"> <span class="small">${a.enabled ? 'On' : 'Paused'}</span></label>
-        <button class="btn sm" data-a="run" data-id="${a.id}" ${running ? 'disabled' : ''}>${running ? 'Running…' : 'Run now'}</button>
-        <button class="btn sm" data-a="open" data-id="${a.id}" aria-expanded="${open === a.id}">${open === a.id ? 'Hide results' : `Results (${a.runs?.length || 0})`}</button>
-        <button class="btn sm danger" data-a="delete" data-id="${a.id}" aria-label="Delete ${esc(a.name)}">Delete</button>
+        <label class="switch"><input type="checkbox" data-a="toggle" data-id="${esc(a.id)}" ${a.enabled ? 'checked' : ''} aria-label="Enabled"> <span class="small">${a.enabled ? 'On' : 'Paused'}</span></label>
+        <button class="btn sm" data-a="run" data-id="${esc(a.id)}" ${running ? 'disabled' : ''}>${running ? 'Running…' : 'Run now'}</button>
+        <button class="btn sm" data-a="open" data-id="${esc(a.id)}" aria-expanded="${open === a.id}">${open === a.id ? 'Hide results' : `Results (${a.runs?.length || 0})`}</button>
+        <button class="btn sm danger" data-a="delete" data-id="${esc(a.id)}" aria-label="Delete ${esc(a.name)}">Delete</button>
       </div>
     </div>
     <details class="small"><summary>Task</summary><p>${esc(a.task)}</p></details>
@@ -64,7 +64,7 @@ export function render() {
     <form id="auto-form" class="card stack">
       <label>Task <textarea name="task" rows="2" maxlength="6000" required placeholder="e.g. Every morning, summarize the top AI news with sources"></textarea></label>
       <div class="row gap wrap">
-        <label>Agent <select name="agent">${s.agents.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>
+        <label>Agent <select name="agent">${s.agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label>
         <label>Mode <select name="mode">${MODES.filter((m) => m.id !== 'imagine').map((m) => `<option value="${m.id}" ${m.id === 'deepsearch' ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label>
         <label>Personality <select name="personality">${PERSONALITIES.map((p) => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
         <label>Repeat <select name="every"><option value="hour">Every hour</option><option value="day" selected>Every day</option><option value="week">Every week</option></select></label>
