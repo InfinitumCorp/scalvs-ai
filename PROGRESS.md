@@ -71,6 +71,21 @@ or BroadcastChannel).
 
 Result (01:52): `npm run check` OK, `npm test` 316/316, `npm run build` OK. No Android changes.
 
+### Fourth part (10 Dec, 01:53–02:20 MSK): stream readers and unbounded reads
+
+| Change | Where | Tests |
+|---|---|---|
+| Share: only raster images (png/jpeg/webp/gif) are stored, at most ~4 MB per snapshot; a body declaring more than 6 MB is 413; a damaged stored snapshot reads as 404. The shared view treats a non-JSON reply as a normal error | `api/grok.js`, `src/views/shared.js` | `share.test.js` (new) |
+| Stream readers: a CRLF blank line split across network chunks, or a last event without the closing blank line, was lost (MCP connector answers, Workers AI relay, search's model stream; the Anthropic relay had the split-CRLF case) | `api/_mcp.js`, `api/_workers-ai.js`, `api/search.js`, `api/run.js` | `mcp-sse.test.js`, `workers-ai-relay.test.js`, `search-events.test.js` (new) |
+| Gemma streams: text the thought-stripper still held was sent after `[DONE]`, where readers have stopped; a last line without a newline was dropped | `api/_google-ai.js` | `google-ai.test.js` |
+| Unbounded reads capped: Drive / OneDrive / Cumulus Drive file content (256 KB), robots.txt, OAuth discovery/registration/token answers (64 KB), MCP plain-JSON answers (4 MB). `readUpTo` helper in `_vault.js` | `api/_drive.js`, `api/_native.js`, `api/_crawl.js`, `api/_oauth.js`, `api/_mcp.js`, `api/_vault.js` | `drive.test.js`, `native-tools.test.js`, `oauth-limits.test.js` (new) |
+
+Not changed: Conjure local jobs round-trip unsigned through the browser (replaying a step re-spends AI, bounded by the
+shared daily budget and per-IP limit); sealing them needs a protocol change on both sides.
+
+Result (02:18): `npm run check` OK, `npm test` 333/333, `npm run build` OK. No Android changes (the phone shell loads
+the site remotely).
+
 ## 2 December 2026 build session (Claude Code)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the
