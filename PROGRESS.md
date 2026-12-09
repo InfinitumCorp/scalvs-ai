@@ -83,8 +83,11 @@ Result (01:52): `npm run check` OK, `npm test` 316/316, `npm run build` OK. No A
 Not changed: Conjure local jobs round-trip unsigned through the browser (replaying a step re-spends AI, bounded by the
 shared daily budget and per-IP limit); sealing them needs a protocol change on both sides.
 
-Result (02:18): `npm run check` OK, `npm test` 333/333, `npm run build` OK. No Android changes (the phone shell loads
-the site remotely).
+Also: the dev server (`dev-server.mjs`) served the whole checkout on every interface, including `.env`, `.dev.vars`,
+`.git`, `data/` and `node_modules/`; those now answer 404 (production serves only `dist/`).
+
+Result (02:25): `npm run check` OK, `npm test` 334/334, `npm run build` OK. No Android changes (the phone shell loads
+the site remotely). An independent review of this part's diff found no bugs.
 
 ## 2 December 2026 build session (Claude Code)
 
