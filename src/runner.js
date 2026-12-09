@@ -69,26 +69,27 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 export async function readStream(res, onText = () => {}, onExtra = () => {}) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  let rest = '';
   let full = '';
   let finished = false;
+  const handle = (events) => {
+    for (const evt of events) {
+      if (evt?.type === 'text' && typeof evt.text === 'string') { full += evt.text; onText(full); }
+      else if (evt?.type === 'thinking' || evt?.type === 'shot' || evt?.type === 'sources') onExtra(evt);
+      else if (evt?.type === 'error') { reader.cancel().catch(() => {}); throw new Error(evt.error || 'The model stream failed. Please retry.'); }
+      else if (evt?.type === 'done') finished = true;
+    }
+  };
+  // parseSse keeps the unfinished tail between reads, so a CRLF or an event split across chunks
+  // is joined before it is parsed; a last event without its blank line is still read at the end.
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-    let cut;
-    while ((cut = buffer.indexOf('\n\n')) >= 0) {
-      const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
-      buffer = buffer.slice(cut + 2);
-      if (!line) continue;
-      let evt;
-      try { evt = JSON.parse(line.slice(5).trim()); } catch { continue; }
-      if (evt.type === 'text' && typeof evt.text === 'string') { full += evt.text; onText(full); }
-      else if (evt.type === 'thinking' || evt.type === 'shot' || evt.type === 'sources') onExtra(evt);
-      else if (evt.type === 'error') { reader.cancel().catch(() => {}); throw new Error(evt.error || 'The model stream failed. Please retry.'); }
-      else if (evt.type === 'done') finished = true;
-    }
+    const out = parseSse(rest + decoder.decode(value, { stream: true }));
+    rest = out.rest;
+    handle(out.events);
   }
+  handle(parseSse(`${rest}${decoder.decode()}\n\n`).events);
   if (!finished) throw new Error('The model stream ended early. Please retry.');
   return full;
 }
