@@ -231,7 +231,7 @@ export async function handle(request, env) {
 
   let parts; // after /api/connectors
   try { parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); } catch { return withCookie(json({ error: 'Bad path' }, 400)); }
-  const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+  const body = request.method === 'POST' ? (await request.json().catch(() => null)) || {} : {};
 
   try {
     const record = await loadRecord(env, owner);

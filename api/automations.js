@@ -316,7 +316,7 @@ export async function handle(request, env) {
     return out({ automation: stored });
   }
   if (request.method === 'POST') {
-    const body = await request.json().catch(() => ({}));
+    const body = (await request.json().catch(() => null)) || {};
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
       if (a.enabled) a.next = nextRun(a);

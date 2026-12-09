@@ -331,3 +331,13 @@ test('two people adding their first automation at once both stay on the cron (pe
   }
   assert.equal(await auto.runDue(env), 2, 'both owners ran');
 });
+
+test('a JSON null body on the on/off switch is ignored (no TypeError / 500)', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'Check news', every: 'day' } });
+  const res = await auto.handle(new Request(`${ORIGIN}/api/automations/${data.automation.id}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: `scalvs_sid=${sid('A')}` }, body: 'null',
+  }), env);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).automation.enabled, true);
+});
