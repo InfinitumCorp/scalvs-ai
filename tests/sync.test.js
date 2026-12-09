@@ -410,3 +410,29 @@ test('a failed save is retried with backoff until it goes through', async () => 
   await s.push();
   assert.equal(timers.length, n); // nothing more scheduled once synced
 });
+
+test('keepalive is used only when the save fits the 64 KB keepalive limit in bytes (Cyrillic is 2 bytes a character)', async () => {
+  const env = makeEnv();
+  const real = client(createSyncHandler({ verify }), env);
+  const ru = 'Проверка памяти агента. '.repeat(40); // ~1 KB chars, ~1.8 KB bytes
+  // ~40K characters but ~70K bytes: under 60K by string length, over the browser's limit in bytes.
+  const state = { agents: [], teams: [], vault: Array.from({ length: 40 }, (_, i) => ({ id: `v${i}`, title: `Заметка ${i}`, text: ru, createdAt: i })), runs: [] };
+  const sent = [];
+  const s = createSync({
+    getState: () => state, update: (fn) => fn(state), subscribe: () => () => {},
+    token: () => tokenFor('cid_ru'),
+    // Browsers reject a keepalive request body over 64 KB with a TypeError.
+    fetch: async (url, init = {}) => {
+      const bytes = init.body ? new TextEncoder().encode(init.body).length : 0;
+      sent.push({ keepalive: Boolean(init.keepalive), bytes });
+      if (init.keepalive && bytes > 65536) throw new TypeError('Failed to fetch');
+      return real(url, init);
+    },
+    storage: { getItem: () => null, setItem: () => {} },
+    setTimer: () => 0, clearTimer: () => {},
+  });
+  assert.equal(await s.pull(), 'synced');
+  const post = sent.find((r) => r.bytes > 0);
+  assert.ok(post.bytes > 60_000, `test doc is big enough in bytes (${post.bytes})`);
+  assert.equal(post.keepalive, false);
+});

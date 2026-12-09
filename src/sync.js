@@ -35,6 +35,8 @@ export const pick = (state) => sanitizeDoc(Object.fromEntries(COLLECTIONS.map((k
  * Start syncing. Everything is injected so tests can drive it without a browser.
  * Returns { pull, push, flush, stop, status } where status() reports the last result.
  */
+const utf8 = new TextEncoder();
+
 export function createSync({
   getState, update, subscribe,
   token = () => null,
@@ -115,8 +117,9 @@ export function createSync({
       method,
       headers: { authorization: `Bearer ${t}`, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: text,
-      // A save started as the tab closes still reaches the server (browsers allow 64 KB with keepalive).
-      ...(text && text.length < 60_000 ? { keepalive: true } : {}),
+      // A save started as the tab closes still reaches the server (browsers allow 64 KB with keepalive,
+      // counted in bytes: Cyrillic text is two bytes a character, so string length is not enough).
+      ...(text && utf8.encode(text).length < 60_000 ? { keepalive: true } : {}),
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data };
