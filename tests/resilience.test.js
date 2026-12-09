@@ -137,3 +137,30 @@ test('openWeightsFetch redacts the prompt, fails over between listed servers, an
   await openWeightsFetch('/chat/completions', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: key }] }) });
   assert.ok(seen[0].body.includes(key));
 });
+
+test('a half-open probe cancelled by the caller does not lock the server out', async () => {
+  let t = 0;
+  const pool = new EndpointPool(['http://a/v1'], { retries: 0, ...noSleep, breaker: { failures: 1, cooldownMs: 10, now: () => t } });
+  await pool.fetch('/x', {}, { fetchImpl: async () => new Response('down', { status: 503 }) });
+  assert.equal(pool.health()[0].state, 'open');
+  t = 20; // cooldown over: the next request is the single probe, and the person presses Stop during it
+  const ctl = new AbortController();
+  await assert.rejects(() => pool.fetch('/x', { signal: ctl.signal }, { fetchImpl: async () => { ctl.abort(); throw new Error('aborted'); } }));
+  const res = await pool.fetch('/x', {}, { fetchImpl: async () => new Response('ok') });
+  assert.equal(await res.text(), 'ok');
+  assert.equal(pool.health()[0].state, 'closed');
+});
+
+test('error responses that are retried are closed; only the one returned stays readable', async () => {
+  const pool = new EndpointPool(['http://a/v1', 'http://b/v1'], { retries: 1, ...noSleep });
+  const made = [];
+  const res = await pool.fetch('/x', {}, { fetchImpl: async (url) => {
+    const r = new Response(`busy ${made.length}`, { status: 503 });
+    made.push(r);
+    return r;
+  } });
+  assert.equal(made.length, 4);
+  assert.equal(await res.text(), 'busy 3');
+  // A cancelled body reads as finished with no data; an untouched one would still yield its text.
+  for (const r of made.slice(0, 3)) assert.equal((await r.body.getReader().read()).done, true);
+});

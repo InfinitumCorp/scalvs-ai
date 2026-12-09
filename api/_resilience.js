@@ -39,6 +39,8 @@ export class CircuitBreaker {
     return false;
   }
   success() { this.count = 0; this.openedAt = null; this.probing = false; }
+  /** The request was cancelled by the caller: no verdict on the server, so a half-open probe is free again. */
+  release() { this.probing = false; }
   failure() {
     this.probing = false;
     if (++this.count >= this.threshold) this.openedAt = this.now();
@@ -46,6 +48,8 @@ export class CircuitBreaker {
 }
 
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Close a response we won't read, so its connection isn't held open (Workers caps open connections). */
+const discard = (res) => { try { res?.body?.cancel?.().catch?.(() => {}); } catch { /* already used */ } };
 const trim = (u) => String(u).trim().replace(/\/+$/, '');
 
 /** Comma-separated base URLs -> clean list. */
@@ -85,13 +89,16 @@ export class EndpointPool {
       if (!breaker.allow()) continue;
       tried++;
       for (let attempt = 0; attempt <= this.retries; attempt++) {
-        if (init.signal?.aborted) throw init.signal.reason ?? new Error('aborted');
+        if (init.signal?.aborted) { breaker.release(); discard(lastRes); throw init.signal.reason ?? new Error('aborted'); }
         try {
           const res = await fetchImpl(`${url}${path}`, init);
           if (!RETRYABLE_STATUS.has(res.status)) {
             breaker.success();
+            discard(lastRes);
             return res;
           }
+          // Only the newest error response is kept (to surface its message); earlier ones are closed.
+          discard(lastRes);
           lastRes = res;
           lastErr = null;
           if (attempt < this.retries) {
@@ -99,7 +106,7 @@ export class EndpointPool {
             continue;
           }
         } catch (err) {
-          if (init.signal?.aborted) throw err;
+          if (init.signal?.aborted) { breaker.release(); discard(lastRes); throw err; }
           lastErr = err;
           lastRes = null;
           if (attempt < this.retries) {
