@@ -394,9 +394,17 @@ test('a failed save is retried with backoff until it goes through', async () => 
   });
   assert.equal(await s.pull(), 'error');
   assert.equal(timers.at(-1).ms, 15000);
-  timers.at(-1).fn(); await s.flush().catch(() => {}); await new Promise((r) => setTimeout(r, 10));
+  // Each retry seals the record with WebCrypto; on a busy machine that takes
+  // longer than a fixed 10-20 ms sleep, so wait for the outcome instead.
+  const waitFor = async (pred) => {
+    for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  const before = timers.length;
+  timers.at(-1).fn(); await s.flush().catch(() => {});
+  await waitFor(() => timers.length > before);
   assert.equal(timers.at(-1).ms, 30000);
-  timers.at(-1).fn(); await new Promise((r) => setTimeout(r, 20));
+  timers.at(-1).fn();
+  await waitFor(() => s.status() === 'synced');
   assert.equal(s.status(), 'synced');
   const n = timers.length;
   await s.push();
