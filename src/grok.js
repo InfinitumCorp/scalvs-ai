@@ -63,11 +63,14 @@ function readImage(file) {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
+        // An SVG without a size (or a broken image) reports 0x0: the canvas would give "data:,".
+        if (!img.width || !img.height) { reject(new Error('Unreadable image')); return; }
         const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.85));
+        const url = c.toDataURL('image/jpeg', 0.85);
+        if (url.startsWith('data:image/')) resolve(url); else reject(new Error('Unreadable image'));
       };
       img.onerror = () => reject(new Error('Unreadable image'));
       img.src = reader.result;
@@ -124,7 +127,9 @@ function toggleMic(rerender, setText) {
   recognizer.onerror = (ev) => toast(ev.error === 'not-allowed' ? 'Microphone permission denied' : 'Voice input stopped');
   recognizer.onend = () => { state.listening = false; rerender(); };
   state.listening = true;
-  recognizer.start();
+  // start() throws (InvalidStateError) while a previous session is still ending: onend never comes,
+  // so the mic would stay "listening" until reload.
+  try { recognizer.start(); } catch { state.listening = false; toast('Voice input stopped'); }
   rerender();
 }
 
