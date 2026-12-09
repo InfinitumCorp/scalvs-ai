@@ -2,6 +2,33 @@
 
 Branch `feat/scalvs-8h-claude-build` (from `main` at 9041a2c). Times are Europe/Moscow.
 
+## 9–10 December 2026 build session (branch `qwen6h/scalvs-ai-20261209`, Claude Code)
+
+State at start: `npm run check` and `npm run build` OK; `npm test` failed on a machine with a real
+`GEMINI_API_KEY` (tests called the live API).
+
+| Change | Where | Tests |
+|---|---|---|
+| `npm test` preloads `tests/_isolate-env.mjs`, which removes host AI provider keys (`SCALVS_TEST_LIVE=1` keeps them), so tests never call live models | `package.json`, `tests/_isolate-env.mjs` | 267/267 in 7 s |
+| Phone shell probe was 12 KB (icon shrank in 374af38), below the ~16 KB where throttled links stall; now `public/connect-probe.png` (32 KB noise, never shown) | `mobile/www/index.html`, `public/connect-probe.png`, `mirror/README.md` | `tests/mobile-shell.test.js` |
+| Android: ads config script built by a pure, unit-tested `adsConfigScript()`; banner id escaping covers CR/LF and U+2028/9 | `MainActivity.java` | `AdsConfigScriptTest` (3) |
+| `/api/sync` and `/api/run`: non-object JSON and `agent: null` get 400/run instead of 500; Vault context (100) and agent tool names (30) capped | `api/sync.js`, `api/run.js` | `tests/hardening.test.js` |
+| Connector URL guard rejects trailing-dot hosts (`localhost.`); MCP client follows only same-origin redirects | `api/_vault.js`, `api/_mcp.js` | `tests/hardening.test.js` |
+| Cron skips an automation that Run now is still running (no double run / double spend) | `api/automations.js` | `tests/hardening.test.js` |
+| Google: `timeoutMs` bounds time to first byte; a streamed answer gets 180 s (was cut at 30 s) | `api/_google-ai.js` | `tests/hardening.test.js` |
+| Stop / closed tab aborts Google and open-weight calls (was Claude only); `@search` releases the model stream | `api/run.js`, `api/search.js` | `tests/hardening.test.js` |
+| Sync retry test waits for the result instead of a fixed 10–20 ms sleep (flaked under load) | `tests/sync.test.js` | — |
+
+Found, not changed here:
+- **Production is behind main.** On 9 Dec 2026 (23:30 MSK) https://scalvs.app returned 404 for `/public/icons/*` and
+  `/manifest.webmanifest`, and the mirror proxies it, so the phone apps stop at "Can't reach SCALVS.ai". Deploying main
+  (with `public/connect-probe.png`) fixes this; this session did not deploy.
+- The shared `mobile/node_modules` lacks `@capacitor-community/admob`, and the root one lacks `playwright-core`
+  (`npm run smoke`); `npm ci` is needed in those checkouts.
+- `auto:index` is a read-modify-write on one KV key (two new owners at once can drop one); `MAX_BYTES` on `/api/sync`
+  counts UTF-16 units; `hasAiProviders()` reports live when `AI_PROVIDERS_FILE` is set on Workers (no `fs`); Workers AI
+  calls get no abort signal.
+
 ## 2 December 2026 build session (Claude Code)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the
