@@ -105,3 +105,11 @@ test('fails over from a custom provider to the next one', async () => {
   globalThis.fetch = async () => new Response('x', { status: 500 });
   await assert.rejects(providerChat({ body: { messages: [] } }), AiUnavailable);
 });
+
+test('AI_PROVIDERS_FILE that cannot be read (e.g. Workers, no filesystem) stops counting once it has been tried', async () => {
+  delete process.env.AI_PROVIDERS_JSON;
+  process.env.AI_PROVIDERS_FILE = './does-not-exist/providers.json';
+  assert.equal(hasAiProviders(), true, 'not read yet: assume it may name a provider');
+  assert.deepEqual(await orderedProviders(), []);
+  assert.equal(hasAiProviders(), false, 'read and empty: no live model from it');
+});

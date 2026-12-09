@@ -29,7 +29,9 @@ async function registry() {
 /** Sync check used by callers deciding whether a live model exists at all. */
 export function hasAiProviders() {
   if (hasGoogleAi()) return true;
-  if (process.env.AI_PROVIDERS_FILE) return true; // read lazily; an empty file just falls through
+  // The file is read lazily: until then assume it may name a provider (an empty or unreadable file,
+  // e.g. on Workers with no filesystem, just falls through). Once read, answer from what it held.
+  if (process.env.AI_PROVIDERS_FILE) return cache ? cache.some(ready) : true;
   return parseProviders(process.env.AI_PROVIDERS_JSON).some(ready);
 }
 
