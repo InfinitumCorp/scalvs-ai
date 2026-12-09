@@ -77,6 +77,10 @@ export function normalizeSaved(saved, base = seed()) {
   if (!isObj(saved)) return base;
   const out = { ...base, ...saved };
   for (const k of LISTS) if (!Array.isArray(out[k])) out[k] = base[k];
+  // A forecast is driven by its job; one without (older copy, hand edit) would stop the app at start.
+  // `asking` was a request in flight when the page closed: nothing is waiting for it any more.
+  out.forecasts = out.forecasts.filter((f) => isObj(f) && isObj(f.job))
+    .map((f) => ({ ...f, chat: Array.isArray(f.chat) ? f.chat : [], asking: false }));
   const wallet = isObj(saved.wallet) ? saved.wallet : {};
   out.wallet = { ...base.wallet, ...wallet };
   if (!Array.isArray(out.wallet.ledger)) out.wallet.ledger = [];

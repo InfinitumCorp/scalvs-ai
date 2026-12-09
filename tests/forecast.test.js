@@ -308,3 +308,36 @@ test('only the server\'s "not configured" 503 switches to demo; another 503 is a
   assert.equal(d.forecast.mode, 'demo');
   assert.equal(forecaster.isForecastLive(), false);
 });
+
+test('a failed engine probe is asked again at start: no silent demo forecast after a network blip', async () => {
+  const before = store.getState().wallet.creditsUsed;
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await forecaster.checkForecastLive();
+  assert.equal(forecaster.isForecastLive(), false);
+  const r = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.match(r.error, /Could not reach SCALVS\.ai/);
+  assert.equal(store.getState().wallet.creditsUsed, before);
+  // Back online with the engine configured: the next start is live again.
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return Response.json({ live: true });
+    const body = JSON.parse(init.body);
+    if (body.action === 'create') return Response.json({ job: newJob() });
+    return new Promise(() => {});
+  };
+  const ok = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.equal(ok.forecast?.mode, 'live');
+});
+
+test('a JSON null answer from the forecast API is an error, not a TypeError', async () => {
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? Response.json(null, { status: 500 }) : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.match(r.error, /Could not start the forecast/);
+});
+
+test('a forecast without a job is dropped from saved state; asking is not restored', () => {
+  const out = store.normalizeSaved({ forecasts: [{ id: 'f1' }, null, { id: 'f2', job: { status: 'completed' }, asking: true }] });
+  assert.deepEqual(out.forecasts.map((f) => f.id), ['f2']);
+  assert.equal(out.forecasts[0].asking, false);
+  assert.deepEqual(out.forecasts[0].chat, []);
+});
