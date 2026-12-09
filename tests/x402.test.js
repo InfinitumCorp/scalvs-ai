@@ -131,3 +131,33 @@ test('worker: agents are asked to pay on /api/*; the site, people and x402-off a
   assert.equal(page.status, 200);
   assert.equal(await page.text(), '<html>site</html>');
 });
+
+test('one signed payment runs one call: parallel replays are refused, a failed call frees it', async () => {
+  const m = new Map();
+  const env = { ...ON, CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } } };
+  const sig = encode({ x402Version: 2, payload: { signature: '0xreplay', nonce: String(Math.random()) } });
+  let runs = 0;
+  let open;
+  const gate = new Promise((r) => { open = r; });
+  const run = async () => { runs++; await gate; return ok(); };
+  const fac = facilitator({ isValid: true }, { success: true, transaction: '0x1' });
+  const all = Array.from({ length: 4 }, () => withX402(agent({ 'PAYMENT-SIGNATURE': sig }), env, run, { fetch: fac }));
+  await new Promise((r) => setTimeout(r, 20));
+  open();
+  const res = await Promise.all(all);
+  assert.equal(runs, 1);
+  assert.deepEqual(res.map((r) => r.status).sort(), [200, 402, 402, 402]);
+  assert.equal(decode(res.find((r) => r.status === 402).headers.get('PAYMENT-REQUIRED')).error, 'payment_already_used');
+  // Another isolate later: the KV marker still refuses it.
+  assert.equal((await withX402(agent({ 'PAYMENT-SIGNATURE': sig }), env, ok, { fetch: fac })).status, 402);
+
+  const sig2 = encode({ x402Version: 2, payload: { signature: '0xretry', nonce: String(Math.random()) } });
+  assert.equal((await withX402(agent({ 'PAYMENT-SIGNATURE': sig2 }), env, () => new Response('x', { status: 500 }), { fetch: fac })).status, 500);
+  assert.equal((await withX402(agent({ 'PAYMENT-SIGNATURE': sig2 }), env, ok, { fetch: fac })).status, 200, 'a failed call does not use up the payment');
+});
+
+test('facilitator calls carry a timeout', async () => {
+  let signal;
+  await withX402(agent({ 'PAYMENT-SIGNATURE': encode({ n: Math.random() }) }), ON, ok, { fetch: async (url, init) => { signal = init.signal; return new Response(JSON.stringify({ isValid: false }), { status: 200 }); } });
+  assert.ok(signal instanceof AbortSignal);
+});

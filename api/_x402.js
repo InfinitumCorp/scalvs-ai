@@ -16,6 +16,9 @@
 // The browser signals (Sec-Fetch-*, Origin) can be imitated, so this is a toll for honest
 // agents, not access control. The per-IP rate limit in worker.js still applies to everyone.
 
+import { sha256 } from './_vault.js';
+
+const FACILITATOR_TIMEOUT_MS = 10_000;
 export const USDC_BASE = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 export const BASE_MAINNET = 'eip155:8453';
 export const DEFAULT_FACILITATOR = 'https://x402.org/facilitator';
@@ -118,6 +121,28 @@ function challenge(config, request, error, baseHeaders = {}) {
   });
 }
 
+// A signed payment pays for one call. It is settled only after the call succeeds (failed calls are
+// never charged), so until then the same signature could be sent many times at once: each would pass
+// /verify and run, and only one would settle. A payment is therefore claimed before the call runs:
+// in this isolate at once, and in KV (CONNECT, when bound) for other isolates — best effort there,
+// since KV is eventually consistent. Released again if the call fails or does not settle.
+const claimed = new Set();
+const USED_TTL = 7 * 86400; // seconds; payment authorizations expire well before this
+async function claim(env, signature) {
+  const key = `x402:used:${await sha256(signature)}`;
+  if (claimed.has(key)) return null;
+  claimed.add(key);
+  try {
+    if (env?.CONNECT && await env.CONNECT.get(key)) { claimed.delete(key); return null; }
+    await env?.CONNECT?.put(key, '1', { expirationTtl: USED_TTL });
+  } catch { /* KV down: the in-isolate claim still stops the simple replay */ }
+  return {
+    release: async () => { claimed.delete(key); try { await env?.CONNECT?.delete(key); } catch { /* expires anyway */ } },
+    // Settled: the facilitator now refuses this payment anyway; free the memory, keep the KV marker.
+    done: () => { claimed.delete(key); },
+  };
+}
+
 async function facilitatorCall(config, path, payload, requirements, fetchImpl) {
   const headers = { 'content-type': 'application/json' };
   if (config.facilitatorKey) headers.authorization = `Bearer ${config.facilitatorKey}`;
@@ -125,6 +150,8 @@ async function facilitatorCall(config, path, payload, requirements, fetchImpl) {
     method: 'POST',
     headers,
     body: JSON.stringify({ x402Version: 2, paymentPayload: payload, paymentRequirements: requirements }),
+    // A hung facilitator must not hold paying requests until the platform limit.
+    signal: AbortSignal.timeout(FACILITATOR_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`facilitator ${path} answered ${res.status}`);
   return res.json();
@@ -153,15 +180,20 @@ export async function withX402(request, env, run, { fetch: fetchImpl = globalThi
   } catch {
     return challenge(config, request, 'facilitator_unavailable', baseHeaders);
   }
-  const response = await run();
-  if (!response.ok) return response; // nothing delivered, nothing settled
+  const hold = await claim(env, signature);
+  if (!hold) return challenge(config, request, 'payment_already_used', baseHeaders);
+  let response;
+  try { response = await run(); } catch (e) { await hold.release(); throw e; }
+  if (!response.ok) { await hold.release(); return response; } // nothing delivered, nothing settled
   let settled;
   try {
     settled = await facilitatorCall(config, '/settle', payload, requirements, fetchImpl);
   } catch {
+    await hold.release();
     return challenge(config, request, 'settlement_failed', baseHeaders);
   }
-  if (!settled?.success) return challenge(config, request, settled?.errorReason || 'settlement_failed', baseHeaders);
+  if (!settled?.success) { await hold.release(); return challenge(config, request, settled?.errorReason || 'settlement_failed', baseHeaders); }
+  hold.done();
   const out = new Headers(response.headers);
   out.set('PAYMENT-RESPONSE', b64encode(settled));
   out.set('Access-Control-Expose-Headers', EXPOSE);
