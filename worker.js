@@ -53,6 +53,8 @@ export function rateLimitKey(request, env) {
   return ip;
 }
 
+export const MAX_API_BODY = 16 * 1024 * 1024;
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -71,6 +73,13 @@ export default {
     if (!api) return env.ASSETS.fetch(request);
     const handler = api[request.method];
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
+    // No API takes more than ~13 MB (a share with images); a larger declared body is refused before
+    // any handler parses it, so one request can't fill the isolate's memory.
+    if (Number(request.headers.get('content-length')) > MAX_API_BODY) {
+      return new Response(JSON.stringify({ error: 'Request too large.' }), {
+        status: 413, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json' },
+      });
+    }
     // Model calls cost money and the API is public: cap POSTs per client IP.
     if (request.method === 'POST' && env.API_LIMIT) {
       const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });

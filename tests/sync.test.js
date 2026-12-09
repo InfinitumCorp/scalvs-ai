@@ -436,3 +436,14 @@ test('keepalive is used only when the save fits the 64 KB keepalive limit in byt
   assert.ok(post.bytes > 60_000, `test doc is big enough in bytes (${post.bytes})`);
   assert.equal(post.keepalive, false);
 });
+
+test('an oversized sync body is refused without being read whole', async () => {
+  const env = makeEnv();
+  const handle = createSyncHandler({ verify });
+  let pulled = 0;
+  const chunk = new TextEncoder().encode('x'.repeat(64 * 1024));
+  const body = new ReadableStream({ pull(c) { pulled++; if (pulled > 400) c.close(); else c.enqueue(chunk); } });
+  const res = await handle(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_a')}` }, body, duplex: 'half' }), env);
+  assert.equal(res.status, 413);
+  assert.ok(pulled < 40, `pulled ${pulled} chunks`);
+});

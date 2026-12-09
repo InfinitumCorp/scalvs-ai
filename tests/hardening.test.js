@@ -129,3 +129,11 @@ test('Stop reaches the Google model call behind streamCompletion (@search)', asy
     resetGoogleAiState();
   }
 });
+
+test('worker refuses an API body declared larger than 16 MB before any handler runs', async () => {
+  const { default: worker, MAX_API_BODY } = await import('../worker.js');
+  const req = new Request('https://scalvs.app/api/run', { method: 'POST', headers: { 'content-length': String(MAX_API_BODY + 1), 'content-type': 'application/json' }, body: '{}' });
+  const res = await worker.fetch(req, { ASSETS: { fetch: () => new Response('') } }, { waitUntil() {} });
+  assert.equal(res.status, 413);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+});
