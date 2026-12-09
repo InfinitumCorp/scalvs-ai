@@ -150,7 +150,7 @@ export async function shareRun(run) {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ title: run.title, task: run.task, steps: run.steps.filter((s) => s.output).map((s) => ({ name: s.name, output: s.output })) }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({})); // a proxy error page is not JSON
     if (!res.ok) throw new Error(data.error || 'Share failed');
     const link = `${location.origin}${location.pathname}#/shared?id=${data.id}`;
     await navigator.clipboard?.writeText(link).catch(() => {});
@@ -171,7 +171,7 @@ export async function createAutomation(run) {
       method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ name: run.task.slice(0, 80), task: run.task, every: when, hour: new Date().getUTCHours(), mode: run.kind === 'imagine' ? 'auto' : run.kind || 'auto', ...(run.skill ? { skill: run.skill } : {}), agent: { name: agent.name, role: agent.role, instructions: agent.instructions } }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({})); // a proxy error page is not JSON
     if (!res.ok) throw new Error(data.error || 'Could not create the automation');
     toast('Automation created');
     location.hash = '#/automations';

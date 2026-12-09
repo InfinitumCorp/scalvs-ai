@@ -147,7 +147,7 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
       if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
         output = await readStream(res, onText, onExtra);
       } else {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({})); // an HTML page from a proxy is a failed run, not a SyntaxError
         if (data.mode !== 'live') throw new Error('The model returned no valid output. Please retry.');
         output = data.output;
         if (data.thinking) extra.thinking = data.thinking;
