@@ -63,13 +63,17 @@ export function formatPrice(plan) {
 /** SCALVS.ai plans from the public catalog, cheapest first. Contract-only plans are left out. */
 export async function loadCatalog({ fetch: fetchFn = globalThis.fetch } = {}) {
   const { plans } = await call(fetchFn, 'GET', '/v1/catalog');
-  return (Array.isArray(plans) ? plans : []).filter((p) => p && p.product === PRODUCT && p.channel !== 'contract').sort((a, b) => a.priceCents - b.priceCents);
+  // Shown in the plan cards: a name must be text and trial days a whole number (anything else is dropped).
+  return (Array.isArray(plans) ? plans : []).filter((p) => p && p.product === PRODUCT && p.channel !== 'contract')
+    .map((p) => ({ ...p, name: typeof p.name === 'string' ? p.name : String(p.id ?? 'Plan'), trialDays: Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 0 }))
+    .sort((a, b) => a.priceCents - b.priceCents);
 }
 
 /** This user's SCALVS.ai entitlement ({ plan, status, seats, ... }) or null. */
 export async function loadEntitlement({ token = cidToken(), fetch: fetchFn = globalThis.fetch } = {}) {
   const ent = await call(fetchFn, 'GET', '/v1/me/entitlements', { token: needToken(token) });
-  return (Array.isArray(ent?.products) ? ent.products : []).find((x) => x?.product === PRODUCT) ?? null;
+  const p = (Array.isArray(ent?.products) ? ent.products : []).find((x) => x?.product === PRODUCT) ?? null;
+  return p && { ...p, status: typeof p.status === 'string' ? p.status : '', seats: Number.isInteger(p.seats) ? p.seats : 1 };
 }
 
 /** The app plan id ('free' | 'pro' | 'business' | 'government') for an entitlement. Unpaid subscriptions fall back to Free. */

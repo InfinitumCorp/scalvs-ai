@@ -120,3 +120,12 @@ test('odd catalog or entitlement shapes give no plans / no entitlement instead o
     assert.equal(await loadEntitlement({ token: 't', fetch: recorder(() => json(body)).fetch }), null);
   }
 });
+
+test('catalog and entitlement fields shown on the page are typed: no markup through trialDays/seats, no missing name', async () => {
+  const [p] = await loadCatalog({ fetch: recorder(() => json({ plans: [{ id: 'scalvs_pro', product: 'scalvs', priceCents: 900, trialDays: '<b>7</b>' }] })).fetch });
+  assert.equal(p.trialDays, 0);
+  assert.equal(typeof p.name, 'string');
+  const ent = await loadEntitlement({ token: 't', fetch: recorder(() => json({ products: [{ product: 'scalvs', plan: 'scalvs_pro', status: 7, seats: '<i>9</i>' }] })).fetch });
+  assert.equal(ent.seats, 1);
+  assert.equal(ent.status, '');
+});
