@@ -19,12 +19,18 @@ test('a corrupted saved state still boots with usable defaults', () => {
 });
 
 test('normalizeSaved keeps valid data and fills only what is missing or broken', () => {
-  const out = store.normalizeSaved({ plan: 'free', runs: [{ id: 'r1' }], wallet: { creditsUsed: 30, ledger: 'x', exchange: 'bad' } });
-  assert.deepEqual(out.runs, [{ id: 'r1' }]);
+  const out = store.normalizeSaved({ plan: 'free', runs: [{ id: 'r1', steps: [] }], wallet: { creditsUsed: 30, ledger: 'x', exchange: 'bad' } });
+  assert.deepEqual(out.runs, [{ id: 'r1', steps: [] }]);
   assert.equal(out.wallet.creditsUsed, 30);
   assert.deepEqual(out.wallet.ledger, []);
   assert.equal(out.wallet.exchange, undefined);
   assert.ok(Array.isArray(out.vault) && out.vault.length > 0);
   assert.equal(store.normalizeSaved([1, 2]).plan, 'free');
   assert.equal(store.normalizeSaved(null).plan, 'free');
+});
+
+test('runs without a steps list are dropped and non-object steps removed (the credit reserve walks them at boot)', () => {
+  const out = store.normalizeSaved({ runs: [{ id: 'r1' }, null, { id: 'r2', status: 'running', steps: [null, { status: 'queued' }] }] });
+  assert.deepEqual(out.runs.map((r) => r.id), ['r2']);
+  assert.deepEqual(out.runs[0].steps, [{ status: 'queued' }]);
 });
