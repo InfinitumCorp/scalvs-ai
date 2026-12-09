@@ -161,3 +161,19 @@ test('facilitator calls carry a timeout', async () => {
   await withX402(agent({ 'PAYMENT-SIGNATURE': encode({ n: Math.random() }) }), ON, ok, { fetch: async (url, init) => { signal = init.signal; return new Response(JSON.stringify({ isValid: false }), { status: 200 }); } });
   assert.ok(signal instanceof AbortSignal);
 });
+
+test('an unexpected handler error is a JSON 500 with security headers, and its detail stays in the log', async () => {
+  const broken = { get: async () => { throw new Error('kv exploded: secret-detail'); }, put: async () => {}, delete: async () => {} };
+  const env = { CONNECT: broken, ASSETS: { fetch: () => new Response('') } };
+  const logged = [];
+  const realError = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const res = await worker.fetch(new Request('https://scalvs.app/api/automations', { headers: { cookie: `scalvs_sid=${'a'.repeat(43)}` } }), env, { waitUntil() {} });
+    assert.equal(res.status, 500);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    const body = await res.json();
+    assert.ok(!JSON.stringify(body).includes('secret-detail'));
+    assert.ok(logged.some((l) => l.includes('kv exploded')));
+  } finally { console.error = realError; }
+});

@@ -84,9 +84,16 @@ export default {
       try {
         return await handler(request, env, ctx);
       } catch (err) {
-        if (!(err instanceof FreeAllowanceUsed)) throw err;
-        return new Response(JSON.stringify({ error: err.message }), {
-          status: 429, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json' },
+        if (err instanceof FreeAllowanceUsed) {
+          return new Response(JSON.stringify({ error: err.message }), {
+            status: 429, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json' },
+          });
+        }
+        // Anything else: a JSON 500 with the usual headers instead of the platform's error page.
+        // Only the message is logged (never the request), and nothing internal goes to the caller.
+        console.error('api error', pathname, String(err?.message || err).slice(0, 300));
+        return new Response(JSON.stringify({ error: 'Something went wrong. Please try again.' }), {
+          status: 500, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' },
         });
       }
     };
