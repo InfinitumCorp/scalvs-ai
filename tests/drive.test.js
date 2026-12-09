@@ -66,3 +66,14 @@ test('when the files tool is live it is not also listed as simulated', () => {
   assert.ok(!live.includes(DRIVE_TOOL));
   assert.ok(live.includes('Slack'));
 });
+
+test('readUpTo stops reading at the byte limit even when the size was misreported', async () => {
+  const { readUpTo } = await import('../api/_drive.js');
+  let pulled = 0;
+  const body = new ReadableStream({
+    pull(c) { pulled++; if (pulled > 100) { c.close(); return; } c.enqueue(new Uint8Array(1000).fill(97)); },
+  });
+  const text = await readUpTo(new Response(body), 2500);
+  assert.equal(text.length, 2500);
+  assert.ok(pulled < 10, `pulled ${pulled} chunks`);
+});
