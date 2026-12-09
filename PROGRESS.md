@@ -89,6 +89,18 @@ Also: the dev server (`dev-server.mjs`) served the whole checkout on every inter
 Result (02:25): `npm run check` OK, `npm test` 334/334, `npm run build` OK. No Android changes (the phone shell loads
 the site remotely). An independent review of this part's diff found no bugs.
 
+### Fifth part (10 Dec, 02:26–03:00 MSK): request bodies, client modules not yet reviewed
+
+| Change | Where | Tests |
+|---|---|---|
+| A declared API body over 16 MB is refused (413) before any handler parses it; `/api/sync` reads at most 4× its limit instead of the whole body | `worker.js`, `api/sync.js` | `hardening.test.js`, `sync.test.js` |
+| Weather plug-in: one geocoder request per word of the place name (up to ~50 subrequests); now at most 6. A forecast reply without data is a plain answer | `api/plugins.js` | `plugins.test.js` |
+| Sync: `RegExp.test(undefined)` is true, so items with no id (or a numeric one) were synced and merged into one; ids must be strings | `src/sync-doc.js` | `sync.test.js` |
+| Saved state: a forecast without `job`, a run without `steps`, or a broken `wallet.exchange` part stopped the app (or Earnings) at start; a stale `asking` flag survived reloads | `src/store.js`, `src/exchange.js` | `store.test.js`, `forecast.test.js`, `exchange.test.js` |
+| Forecasts: one failed engine probe (offline, a 502 page) made every later forecast a silent demo until reload; it is asked again at start. A ReportAgent error removes only its own question | `src/forecaster.js` | `forecast.test.js` |
+| A JSON `null` reply reads as `{}` in the client's error paths (schedule, billing, Imagine, runs, forecasts) | `src/*.js` | `forecast.test.js` |
+| Composer: a 0×0 image (an SVG without a size) is refused instead of attached as `data:,`; a microphone start that throws no longer leaves voice input stuck on | `src/grok.js` | — (browser APIs) |
+
 ## 2 December 2026 build session (Claude Code)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the
