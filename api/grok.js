@@ -169,27 +169,38 @@ export async function imagine(request, env) {
 
 // Shared conversations live in KV for 90 days. Anyone with the link can read.
 const SHARE_TTL = 60 * 60 * 24 * 90;
+const SHARE_MAX_IMAGES = 4_000_000;
+const SHARE_MAX_BODY = 6_000_000;
+const SHARE_IMAGE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]*$/;
 export async function share(request, env) {
   const kv = vaultKv(env);
   if (request.method === 'GET') {
     const id = new URL(request.url).searchParams.get('id') || '';
     if (!/^[A-Za-z0-9_-]{10,40}$/.test(id)) return json({ error: 'Bad link' }, 400);
     const raw = await kv.get(`share:${id}`);
-    const snap = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+    let snap = null;
+    try { snap = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null; } catch { snap = null; }
     return snap ? json(snap) : json({ error: 'This shared chat was not found or has expired.' }, 404);
   }
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) return json({ error: 'Forbidden' }, 403);
+  // A snapshot is at most ~4 MB of images plus text, far under the KV value limit; anything
+  // claiming to be bigger is refused before it is read.
+  if (Number(request.headers.get('content-length')) > SHARE_MAX_BODY) return json({ error: 'This chat is too large to share.' }, 413);
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
+  let imageBudget = SHARE_MAX_IMAGES;
   const snap = {
     title: String(body?.title || '').slice(0, 200),
     task: String(body?.task || '').slice(0, 6000),
-    steps: (Array.isArray(body?.steps) ? body.steps : []).slice(0, 8).map((s) => ({
-      name: String(s?.name || 'Agent').slice(0, 80),
-      output: String(s?.output || '').slice(0, 40000),
-      image: typeof s?.image === 'string' && s.image.startsWith('data:image/') && s.image.length < 1_500_000 ? s.image : undefined,
-    })),
+    steps: (Array.isArray(body?.steps) ? body.steps : []).slice(0, 8).map((s) => {
+      // Raster images only (an SVG data URL can carry script), and ~4 MB in total per snapshot.
+      let image;
+      if (typeof s?.image === 'string' && SHARE_IMAGE.test(s.image) && s.image.length < 1_500_000 && s.image.length <= imageBudget) {
+        image = s.image; imageBudget -= s.image.length;
+      }
+      return { name: String(s?.name || 'Agent').slice(0, 80), output: String(s?.output || '').slice(0, 40000), image };
+    }),
     createdAt: Date.now(),
   };
   if (!snap.task || !snap.steps.length) return json({ error: 'Nothing to share yet.' }, 400);
