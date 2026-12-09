@@ -115,3 +115,22 @@ export function checkUrl(value, env) {
   }
   return u;
 }
+
+/** The body as UTF-8 text, reading at most `max` bytes (the rest is never downloaded). */
+export async function readUpTo(res, max) {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let text = '';
+  let left = max;
+  try {
+    while (left > 0) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const part = value.length > left ? value.subarray(0, left) : value;
+      left -= part.length;
+      text += decoder.decode(part, { stream: true });
+    }
+  } finally { reader.cancel().catch(() => {}); }
+  return text + decoder.decode();
+}

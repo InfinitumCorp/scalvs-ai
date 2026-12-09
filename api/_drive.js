@@ -7,6 +7,9 @@
 // then Drive answers 401 and the tool says so. Off unless CUMULUS_DRIVE_URL is set (the Drive API
 // origin, for example https://drive.cumuluscloud.app); no host is assumed here.
 
+import { readUpTo } from './_vault.js';
+
+export { readUpTo };
 export const DRIVE_TOOL = 'Cumulus://Cloud files';
 const TEXT_MAX = 20000;
 const READ_BYTES = 256 * 1024;
@@ -29,25 +32,6 @@ const bearerOf = (request) => {
 };
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
-
-/** The body as UTF-8 text, reading at most `max` bytes (the rest is never downloaded). */
-export async function readUpTo(res, max) {
-  const reader = res.body?.getReader();
-  if (!reader) return '';
-  const decoder = new TextDecoder();
-  let text = '';
-  let left = max;
-  try {
-    while (left > 0) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const part = value.length > left ? value.subarray(0, left) : value;
-      left -= part.length;
-      text += decoder.decode(part, { stream: true });
-    }
-  } finally { reader.cancel().catch(() => {}); }
-  return text + decoder.decode();
-}
 const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 
 /**

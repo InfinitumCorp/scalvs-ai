@@ -4,7 +4,7 @@
 // same as remote MCP servers. Sign-in uses the operator's OAuth app for that provider:
 // <APP>_CLIENT_ID and <APP>_CLIENT_SECRET as Worker secrets.
 
-import { readUpTo } from './_drive.js';
+import { readUpTo } from './_vault.js';
 
 const MAX_TEXT = 20000;
 // A file is read only this far (clip keeps 20,000 characters anyway): a huge Drive or OneDrive
