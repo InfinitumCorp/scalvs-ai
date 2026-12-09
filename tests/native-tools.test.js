@@ -34,3 +34,18 @@ test('counts from the model are clamped to whole numbers in range', async () => 
   assert.match(urls[1], /maxResults=10\b/);
   assert.match(urls[2], /pageSize=25\b/);
 });
+
+test('a huge Drive or OneDrive file is read only up to the byte limit', async () => {
+  let pulled = 0;
+  const huge = () => new Response(new ReadableStream({
+    pull(c) { pulled++; if (pulled > 5000) { c.close(); return; } c.enqueue(new Uint8Array(64 * 1024).fill(97)); },
+  }));
+  globalThis.fetch = async (url) => (/alt=media|\/content$/.test(String(url)) ? huge()
+    : Response.json({ name: 'big.txt', mimeType: 'text/plain', file: { mimeType: 'text/plain' } }));
+  const g = await runNativeTool({ provider: 'google', service: 'gdrive' }, 'tok', 'drive_read', { id: 'f1' });
+  assert.match(g.text, /^# big\.txt/);
+  assert.ok(pulled < 10, `Drive: pulled ${pulled} chunks`);
+  pulled = 0;
+  await runNativeTool({ provider: 'microsoft', service: 'm365' }, 'tok', 'onedrive_read', { id: 'f1' });
+  assert.ok(pulled < 10, `OneDrive: pulled ${pulled} chunks`);
+});

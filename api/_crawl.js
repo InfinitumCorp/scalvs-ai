@@ -219,7 +219,7 @@ async function robotsRules(origin) {
   let rules;
   try {
     const res = await fetch(`${origin}/robots.txt`, { headers: { 'user-agent': CRAWLER_UA }, redirect: 'follow', signal: AbortSignal.timeout(2500) });
-    if (res.ok) rules = parseRobots((await res.text()).slice(0, 500_000));
+    if (res.ok) rules = parseRobots(await readCapped(res)); // at most MAX_BYTES, never the whole body
     else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
     else rules = [];                                                    // 4xx: no rules
   } catch {

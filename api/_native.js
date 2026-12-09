@@ -4,7 +4,12 @@
 // same as remote MCP servers. Sign-in uses the operator's OAuth app for that provider:
 // <APP>_CLIENT_ID and <APP>_CLIENT_SECRET as Worker secrets.
 
+import { readUpTo } from './_drive.js';
+
 const MAX_TEXT = 20000;
+// A file is read only this far (clip keeps 20,000 characters anyway): a huge Drive or OneDrive
+// file must not be pulled whole into the Worker's memory.
+const READ_BYTES = 256 * 1024;
 const clip = (s, n = MAX_TEXT) => (String(s ?? '').length > n ? `${String(s).slice(0, n)}\n…(truncated)` : String(s ?? ''));
 const obj = (properties, required = []) => ({ type: 'object', properties, required });
 const str = (description) => ({ type: 'string', description });
@@ -153,7 +158,7 @@ const google = {
         if (exportAs) r = await api(t, `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(exportAs)}`);
         else if (/^text\/|json|xml|csv|markdown/.test(f.mimeType)) r = await api(t, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
         else return `${f.name} is a ${f.mimeType} file; only documents, sheets, slides and text files can be read.`;
-        return clip(`# ${f.name}\n\n${await r.text()}`);
+        return clip(`# ${f.name}\n\n${await readUpTo(r, READ_BYTES)}`);
       } },
   ],
 };
@@ -202,7 +207,7 @@ const microsoft = {
       async run(t, a) {
         const f = await getJson(t, `${GRAPH}/me/drive/items/${encodeURIComponent(a.id)}?$select=name,file`);
         if (!/^text\/|json|xml|csv/.test(f.file?.mimeType || '')) return `${f.name} is a ${f.file?.mimeType || 'binary'} file; only text files can be read here.`;
-        return clip(`# ${f.name}\n\n${await (await api(t, `${GRAPH}/me/drive/items/${encodeURIComponent(a.id)}/content`)).text()}`);
+        return clip(`# ${f.name}\n\n${await readUpTo(await api(t, `${GRAPH}/me/drive/items/${encodeURIComponent(a.id)}/content`), READ_BYTES)}`);
       } },
   ],
 };
