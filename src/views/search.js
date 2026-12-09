@@ -30,9 +30,24 @@ let controller = null;
 let rerenderRef = () => {};
 let frame = 0;
 
-function load() {
-  try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+function cleanTurn(x) {
+  const out = { ...x, answer: typeof x.answer === 'string' ? x.answer : '' };
+  for (const k of ['queries', 'related']) if (k in x) out[k] = Array.isArray(x[k]) ? x[k] : [];
+  if ('sources' in x) out.sources = Array.isArray(x.sources) ? x.sources.filter((s) => s && typeof s === 'object') : [];
+  return out;
 }
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || '[]');
+    // A thread from an older build (or edited by hand) without a turns list would stop the view.
+    return Array.isArray(v) ? v.filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && Array.isArray(t.turns))
+      .map((t) => ({ ...t, turns: t.turns.filter((x) => x && typeof x === 'object').map(cleanTurn) })) : [];
+  } catch { return []; }
+}
+// Sources open in a new tab: only http(s) links, never javascript: or data:.
+const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '#');
+const list = (v) => (Array.isArray(v) ? v : []);
+const sourceList = (v) => list(v).filter((s) => s && typeof s === 'object');
 function save() {
   try {
     const slim = threads.slice(0, MAX_THREADS).map((t) => ({ ...t, turns: t.turns.map(({ running, stage, ...turn }) => turn) }));
@@ -50,10 +65,11 @@ const paint = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 
 const initial = (site) => esc((site || '?').replace(/^www\./, '').charAt(0).toUpperCase());
 
 function cite(html, sources) {
-  return html.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (m, list) => list.split(/\s*,\s*/).map((n) => {
+  // Text between tags only: a "[1]" inside a link's href must not get a citation link put into it.
+  return html.split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part : part.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (m, list) => list.split(/\s*,\s*/).map((n) => {
     const s = sources[Number(n) - 1];
-    return s ? `<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(`${s.site} — ${s.title}`)}">${Number(n)}</a>` : '';
-  }).join(''));
+    return s ? `<a class="cite" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer" title="${esc(`${s.site} — ${s.title}`)}">${Number(n)}</a>` : '';
+  }).join('')))).join('');
 }
 
 function sourceCards(sources) {
@@ -61,8 +77,8 @@ function sourceCards(sources) {
   return `
   <div class="sx-sources" role="list" aria-label="Sources">
     ${sources.map((s) => `
-    <a class="sx-card" role="listitem" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(s.title)}">
-      <span class="sx-card-top"><span class="sx-fav" aria-hidden="true">${initial(s.site)}</span><span class="sx-site">${esc(s.site)}</span><span class="sx-n">${s.n}</span></span>
+    <a class="sx-card" role="listitem" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer" title="${esc(s.title)}">
+      <span class="sx-card-top"><span class="sx-fav" aria-hidden="true">${initial(s.site)}</span><span class="sx-site">${esc(s.site)}</span><span class="sx-n">${esc(s.n)}</span></span>
       <span class="sx-title">${esc(s.title)}</span>
     </a>`).join('')}
   </div>`;
@@ -170,10 +186,10 @@ async function runSearch(thread, turn) {
         let evt;
         try { evt = JSON.parse(line.slice(5)); } catch { continue; }
         if (evt.type === 'status') turn.stage = (STAGES[evt.stage] || (() => ''))(evt);
-        else if (evt.type === 'queries') turn.queries = evt.queries;
-        else if (evt.type === 'sources') turn.sources = evt.sources;
-        else if (evt.type === 'text') { turn.answer += evt.text; turn.stage = ''; }
-        else if (evt.type === 'related') turn.related = evt.questions;
+        else if (evt.type === 'queries') turn.queries = list(evt.queries);
+        else if (evt.type === 'sources') turn.sources = sourceList(evt.sources);
+        else if (evt.type === 'text') { turn.answer += String(evt.text ?? ''); turn.stage = ''; }
+        else if (evt.type === 'related') turn.related = list(evt.questions);
         else if (evt.type === 'error') turn.error = evt.message;
         else if (evt.type === 'done') { turn.model = evt.model; turn.ms = evt.ms; }
         paint();
