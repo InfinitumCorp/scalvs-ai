@@ -69,11 +69,30 @@ function seed() {
   };
 }
 
+// A saved copy from an older version (or edited by hand) may lack fields or hold the wrong types;
+// a list that isn't one, or a wallet that isn't an object, would stop the app at start.
+const LISTS = ['agents', 'teams', 'runs', 'forecasts', 'vault'];
+const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+export function normalizeSaved(saved, base = seed()) {
+  if (!isObj(saved)) return base;
+  const out = { ...base, ...saved };
+  for (const k of LISTS) if (!Array.isArray(out[k])) out[k] = base[k];
+  const wallet = isObj(saved.wallet) ? saved.wallet : {};
+  out.wallet = { ...base.wallet, ...wallet };
+  if (!Array.isArray(out.wallet.ledger)) out.wallet.ledger = [];
+  if (!isObj(out.wallet.datasets)) out.wallet.datasets = {};
+  if (out.wallet.exchange !== undefined && !isObj(out.wallet.exchange)) delete out.wallet.exchange; // rebuilt on use
+  for (const n of ['creditsUsed', 'activity', 'sclv', 'sclvThisWeek', 'usd', 'adsDays']) if (!Number.isFinite(out.wallet[n])) out.wallet[n] = 0;
+  if (!isObj(out.connections)) out.connections = base.connections;
+  if (typeof out.plan !== 'string' || !Object.hasOwn(PLANS, out.plan)) out.plan = base.plan;
+  return out;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...seed(), ...JSON.parse(raw) };
-  } catch { /* storage unavailable: fall back to memory */ }
+    if (raw) return normalizeSaved(JSON.parse(raw));
+  } catch { /* storage unavailable or unreadable: fall back to memory */ }
   return seed();
 }
 
