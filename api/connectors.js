@@ -55,21 +55,34 @@ async function fetchTools(entry, conn) {
   return listTools(entry.url, conn.tokens?.access_token ? { authorization: `Bearer ${conn.tokens.access_token}` } : {});
 }
 
+// One token refresh at a time per connection: parallel tool calls in a run share it. Two refreshes with
+// the same rotating refresh token would make the second fail and mark the connection expired.
+const refreshing = new WeakMap();
+
 // Run fn(conn) with a fresh token, refreshing once on expiry or a 401. Mutates conn.
-async function withToken(env, entry, conn, fn) {
-  const refresh = async () => {
-    if (conn.auth !== 'oauth') throw new Error('The token was rejected. Reconnect with a new token.');
-    const app = conn.app ? APPS[conn.app] : null;
-    const client = conn.app ? appClient(env, conn.app) : conn.client;
-    if (!client) throw new Error('This connector is no longer configured on the server.');
-    conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource }, env);
+export async function withToken(env, entry, conn, fn) {
+  const refresh = (used) => {
+    // Another call already refreshed past the token this one used: just use the new one.
+    if (used !== undefined && conn.tokens?.access_token !== used) return Promise.resolve();
+    if (refreshing.has(conn)) return refreshing.get(conn);
+    const p = (async () => {
+      if (conn.auth !== 'oauth') throw new Error('The token was rejected. Reconnect with a new token.');
+      const app = conn.app ? APPS[conn.app] : null;
+      const client = conn.app ? appClient(env, conn.app) : conn.client;
+      if (!client) throw new Error('This connector is no longer configured on the server.');
+      conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource }, env);
+    })().finally(() => refreshing.delete(conn));
+    refreshing.set(conn, p);
+    return p;
   };
+  let used;
   try {
     if (conn.auth === 'oauth' && expiresSoon(conn.tokens)) await refresh();
+    used = conn.tokens?.access_token;
     return await fn(conn);
   } catch (e) {
     if (!(e instanceof AuthRequired || e.auth)) throw e;
-    try { await refresh(); } catch (r) { conn.error = 'Sign-in expired. Reconnect.'; throw r; }
+    try { await refresh(used); } catch (r) { conn.error = 'Sign-in expired. Reconnect.'; throw r; }
     return fn(conn);
   }
 }

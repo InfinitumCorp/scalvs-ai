@@ -14,6 +14,8 @@ let base;
 let server;
 const challenges = new Map();
 const calls = [];
+const refreshes = [];
+const usedRefresh = new Set();
 const TOOLS = [
   { name: 'search_notes', description: 'Search notes', inputSchema: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] }, annotations: { readOnlyHint: true } },
   { name: 'create_note', description: 'Create a note', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, annotations: { readOnlyHint: false } },
@@ -79,6 +81,14 @@ before(async () => {
           return res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'invalid_grant' }));
         }
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: 'good-token', refresh_token: 'r1', expires_in: 3600, token_type: 'Bearer' }));
+      }
+      if (p.get('grant_type') === 'refresh_token' && p.get('refresh_token').startsWith('rot-')) {
+        // Rotating refresh tokens: each one works once.
+        refreshes.push(p.get('refresh_token'));
+        if (usedRefresh.has(p.get('refresh_token'))) return res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'invalid_grant' }));
+        usedRefresh.add(p.get('refresh_token'));
+        await new Promise((r) => setTimeout(r, 30));
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: `fresh-${refreshes.length}`, refresh_token: `rot-${refreshes.length}`, expires_in: 3600 }));
       }
     }
     res.writeHead(404).end();
@@ -326,4 +336,25 @@ test('OAuth fetches check every redirect hop, and POSTs never follow redirects',
     assert.ok(!seen.some(([u]) => u.includes('10.0.0.5') || u.includes('steal')), JSON.stringify(seen));
     assert.equal(seen.at(-1)[0], 'https://example.com/final');
   } finally { globalThis.fetch = real; }
+});
+
+test('parallel tool calls share one token refresh (rotating refresh tokens stay valid)', async () => {
+  const { withToken } = await import('../api/connectors.js');
+  const conn = { id: 'rot', auth: 'oauth', client: { client_id: 'cid-123', auth_method: 'none' }, oauth: { token_endpoint: `${base}/token` },
+    tokens: { access_token: 'old', refresh_token: 'rot-0', expires_at: Date.now() - 1 } };
+  const seen = await Promise.all([1, 2, 3].map(() => withToken({}, {}, conn, async (c) => c.tokens.access_token)));
+  assert.deepEqual(refreshes, ['rot-0']);
+  assert.deepEqual(seen, ['fresh-1', 'fresh-1', 'fresh-1']);
+  assert.equal(conn.error, undefined);
+  // Two calls whose token is rejected at once: one refresh, both retry with the new token.
+  let n = 0;
+  const rejectOld = async (c) => {
+    if (c.tokens.access_token === 'fresh-1') { n++; await new Promise((r) => setTimeout(r, 5)); const e = new Error('401'); e.auth = true; throw e; }
+    return c.tokens.access_token;
+  };
+  const again = await Promise.all([withToken({}, {}, conn, rejectOld), withToken({}, {}, conn, rejectOld)]);
+  assert.equal(n, 2);
+  assert.deepEqual(refreshes, ['rot-0', 'rot-1']);
+  assert.deepEqual(again, ['fresh-2', 'fresh-2']);
+  assert.equal(conn.error, undefined);
 });
