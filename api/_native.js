@@ -9,6 +9,10 @@ const clip = (s, n = MAX_TEXT) => (String(s ?? '').length > n ? `${String(s).sli
 const obj = (properties, required = []) => ({ type: 'object', properties, required });
 const str = (description) => ({ type: 'string', description });
 const num = (description) => ({ type: 'number', description });
+/** A model-supplied count: a whole number from 1 to `max`; `dflt` when missing or not a number. */
+const count = (v, dflt, max) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : dflt; };
+/** One mail header value: CR/LF (and other control characters) would start a new header, such as Bcc. */
+const oneLine = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
 
 // OAuth apps. `app` names the env prefix; `services` adds per-connector scopes.
 export const APPS = {
@@ -94,7 +98,7 @@ const google = {
     { name: 'gmail_search', readOnly: true, description: 'Search Gmail with Gmail query syntax (e.g. "from:anna newer_than:7d"). Returns id, from, subject, date and snippet.',
       inputSchema: obj({ query: str('Gmail search query'), max: num('Max results, 1-20 (default 10)') }),
       async run(t, a) {
-        const list = await getJson(t, `${GMAIL}/messages?${new URLSearchParams({ q: a.query || '', maxResults: String(Math.min(20, a.max || 10)) })}`);
+        const list = await getJson(t, `${GMAIL}/messages?${new URLSearchParams({ q: a.query || '', maxResults: String(count(a.max, 10, 20)) })}`);
         const msgs = await Promise.all((list.messages || []).map((m) => getJson(t, `${GMAIL}/messages/${m.id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`)));
         return msgs.map((m) => `id: ${m.id}\nfrom: ${header(m, 'From')}\nsubject: ${header(m, 'Subject')}\ndate: ${header(m, 'Date')}\n${m.snippet}`).join('\n\n') || 'No messages found.';
       } },
@@ -107,7 +111,7 @@ const google = {
     { name: 'gmail_create_draft', readOnly: false, description: 'Create a Gmail draft (not sent). The user reviews and sends it.',
       inputSchema: obj({ to: str('Recipient email'), subject: str('Subject'), body: str('Plain-text body') }, ['to', 'subject', 'body']),
       async run(t, a) {
-        const raw = b64urlUtf8(`To: ${a.to}\r\nSubject: =?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(a.subject)))}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${a.body}`);
+        const raw = b64urlUtf8(`To: ${oneLine(a.to)}\r\nSubject: =?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(oneLine(a.subject))))}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${a.body}`);
         const d = await getJson(t, `${GMAIL}/drafts`, { method: 'POST', body: JSON.stringify({ message: { raw } }) });
         return `Draft created (id ${d.id}). Open Gmail → Drafts to review and send.`;
       } },
@@ -116,7 +120,7 @@ const google = {
     { name: 'calendar_list_events', readOnly: true, description: 'List events on the primary calendar. Defaults to the next 7 days.',
       inputSchema: obj({ from: str('ISO start (default now)'), to: str('ISO end (default +7 days)'), query: str('Text to match'), max: num('Max events, 1-50') }),
       async run(t, a) {
-        const p = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: String(Math.min(50, a.max || 20)),
+        const p = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: String(count(a.max, 20, 50)),
           timeMin: new Date(a.from || Date.now()).toISOString(), timeMax: new Date(a.to || Date.now() + 7 * 864e5).toISOString() });
         if (a.query) p.set('q', a.query);
         const d = await getJson(t, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${p}`);
@@ -136,7 +140,7 @@ const google = {
       inputSchema: obj({ query: str('Words to search for'), max: num('Max files, 1-25') }, ['query']),
       async run(t, a) {
         const q = `fullText contains '${String(a.query).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`;
-        const d = await getJson(t, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, pageSize: String(Math.min(25, a.max || 10)), fields: 'files(id,name,mimeType,modifiedTime,webViewLink)' })}`);
+        const d = await getJson(t, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, pageSize: String(count(a.max, 10, 25)), fields: 'files(id,name,mimeType,modifiedTime,webViewLink)' })}`);
         return (d.files || []).map((f) => `id: ${f.id}\n${f.name} (${f.mimeType.split('.').pop()}, modified ${f.modifiedTime})\n${f.webViewLink}`).join('\n\n') || 'No files found.';
       } },
     { name: 'drive_read', readOnly: true, description: 'Read a Drive file as text: Docs and Slides as text, Sheets as CSV, text files as-is.',
@@ -161,7 +165,7 @@ const microsoft = {
     { name: 'outlook_search', readOnly: true, description: 'Search Outlook mail (or list the latest when no query). Returns id, from, subject, date and preview.',
       inputSchema: obj({ query: str('Search words'), max: num('Max results, 1-25') }),
       async run(t, a) {
-        const top = Math.min(25, a.max || 10);
+        const top = count(a.max, 10, 25);
         const url = a.query
           ? `${GRAPH}/me/messages?$search=${encodeURIComponent(`"${String(a.query).replace(/"/g, '')}"`)}&$top=${top}&$select=id,subject,from,receivedDateTime,bodyPreview`
           : `${GRAPH}/me/messages?$top=${top}&$orderby=receivedDateTime desc&$select=id,subject,from,receivedDateTime,bodyPreview`;
@@ -223,7 +227,7 @@ const slack = {
     { name: 'slack_read_channel', readOnly: true, description: 'Read recent messages in a channel.',
       inputSchema: obj({ channel: str('Channel id from slack_list_channels'), limit: num('Messages, 1-100 (default 30)') }, ['channel']),
       async run(t, a) {
-        const d = await slackApi(t, 'conversations.history', { channel: a.channel, limit: String(Math.min(100, a.limit || 30)) });
+        const d = await slackApi(t, 'conversations.history', { channel: a.channel, limit: String(count(a.limit, 30, 100)) });
         return clip(d.messages.reverse().map((m) => `[${new Date(Number(m.ts) * 1000).toISOString()}] ${m.user || m.bot_id || '?'}: ${m.text}`).join('\n')) || 'No messages.';
       } },
     { name: 'slack_search', readOnly: true, description: 'Search messages across Slack.',
