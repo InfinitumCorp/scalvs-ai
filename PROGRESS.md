@@ -54,6 +54,23 @@ Found, not changed: two tabs each write the whole state to `localStorage` (the l
 runs and credit use; needs a `storage`-event merge); on reload `src/app.js` marks interrupted runs failed before
 `recoverInterrupted()` sees them (changing it would change what people see).
 
+### Third part (10 Dec, 01:30–02:00 MSK): server modules not yet reviewed
+
+| Change | Where | Tests |
+|---|---|---|
+| AI budget: an inline image in a vision call is charged a fixed 2,500 tokens, not one per base64 character (one 1280 px photo reserved ~12.7k neurons, over the 9.5k daily cap, so Vision was always refused). Send this change back to conjure-llm's copy | `api/_ai-budget.js` | `ai-budget.test.js` |
+| Model-server pool: Stop during the circuit breaker's half-open probe no longer locks that server out for the isolate's life; retried error responses are closed (held connections). Same change is due in Conjure's `src/resilience.js` | `api/_resilience.js` | `resilience.test.js` |
+| Gmail draft: To/Subject can't carry CR/LF (a prompt-injected `to` could add a hidden Bcc); model-supplied counts clamped to 1..max | `api/_native.js` | `native-tools.test.js` (new) |
+
+Reviewed, no change: `_vault`, `_owner`, `_internal`, `_sync-store`, `scalvs-agent` (token checks), `grok.js` share
+(output escaped, images not rendered), `_ai-anthropic`, conjure local/API jobs (re-validated each step), desktop and
+phone shell. `api/openclaw/` and `_conjure-client.js` are synced copies and were not edited.
+Cross-tab state: a plain `storage`-event merge would be worse: a second tab's `recoverInterrupted()` marks the first
+tab's live runs stopped, and the first tab would adopt that and abort them. It needs run ownership per tab (Web Locks
+or BroadcastChannel).
+
+Result (01:52): `npm run check` OK, `npm test` 316/316, `npm run build` OK. No Android changes.
+
 ## 2 December 2026 build session (Claude Code)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the
