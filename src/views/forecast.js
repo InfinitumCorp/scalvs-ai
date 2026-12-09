@@ -166,10 +166,16 @@ export function bind(root, rerender) {
       const seed = vault ? `${form.seed.trim()}\n\n## Organization context (Nexus Context Vault)\n${vault}` : form.seed;
       busy = true;
       rerender();
-      const result = await startForecast({
-        question: form.question, seed, rounds: Number(form.rounds), platform: form.platform, product: form.product,
-      });
-      busy = false;
+      let result;
+      try {
+        result = await startForecast({
+          question: form.question, seed, rounds: Number(form.rounds), platform: form.platform, product: form.product,
+        });
+      } catch (err) {
+        result = { error: err?.message || 'Could not start the forecast. Please retry.' };
+      } finally {
+        busy = false; // never leave the form stuck after a failure
+      }
       if (result.error) { rerender(); toast(result.error); return; }
       form.question = '';
       form.seed = '';

@@ -66,7 +66,11 @@ export async function startForecast(input) {
   let job;
   let mode = 'demo';
   if (liveStatus) {
-    const { res, data } = await post({ action: 'create', ...input });
+    let res, data;
+    try { ({ res, data } = await post({ action: 'create', ...input })); } catch {
+      // Offline or the request was cut: say so, and leave the form usable.
+      return { error: 'Could not reach SCALVS.ai to start the forecast. Check your connection and retry.' };
+    }
     if (res.status === 503) liveStatus = false;
     else if (!res.ok || !data.job) return { error: data.error || 'Could not start the forecast. Please retry.' };
     else { job = data.job; mode = 'live'; }
@@ -77,6 +81,11 @@ export async function startForecast(input) {
     job = demoJob(input);
   }
 
+  // Checked again now: another tab or a second quick submit may have used the credit meanwhile.
+  if (cost > creditUsage().available) {
+    if (mode === 'live') post({ action: 'stop', job }).catch(() => {});
+    return { error: `A forecast uses ${cost} AI credits and you have ${creditUsage().available} left this month on the ${plan().label} plan.` };
+  }
   const forecast = { id: uid('fc'), createdAt: Date.now(), mode, job, chat: [] };
   update((st) => {
     st.wallet.creditsUsed += cost;

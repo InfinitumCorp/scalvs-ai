@@ -271,3 +271,27 @@ test('interrupted demo forecasts are stopped on reload; live ones resume', async
   assert.equal(get('fc_demo').job.status, 'stopped');
   assert.equal(get('fc_live').job.status, 'running');
 });
+
+test('a network failure starting a live forecast is an error message, not a rejected promise', async () => {
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? Promise.reject(new TypeError('Failed to fetch')) : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.match(r.error, /Could not reach SCALVS\.ai/);
+  assert.equal(store.getState().wallet.creditsUsed, 0);
+});
+
+test('two quick submits with credit for one forecast start only one', async () => {
+  store.update((s) => { s.wallet.creditsUsed = 140; }); // 60 left: one forecast
+  let n = 0;
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return Response.json({ live: true });
+    const body = JSON.parse(init.body);
+    if (body.action === 'create') { await new Promise((r) => setTimeout(r, 20)); return Response.json({ job: { ...newJob(), id: `j${++n}` } }); }
+    return new Promise(() => {}); // polling: never answers in this test
+  };
+  await forecaster.checkForecastLive();
+  const [a, b] = await Promise.all([1, 2].map(() => forecaster.startForecast({ question: 'Q?', seed: SEED })));
+  assert.equal([a, b].filter((r) => r.forecast).length, 1);
+  assert.match([a, b].find((r) => r.error).error, /60 AI credits/);
+  assert.equal(store.getState().wallet.creditsUsed, 200);
+});
