@@ -33,7 +33,7 @@ async function call(fetchFn, method, path, { token, body } = {}) {
   } catch {
     throw new BillingError(0, 'network', 'Billing is unreachable. Check your connection and try again.');
   }
-  const json = await res.json().catch(() => ({}));
+  const json = (await res.json().catch(() => null)) || {};
   if (!res.ok) throw new BillingError(res.status, json?.error?.code ?? 'http_error', json?.error?.message ?? `Billing request failed (${res.status}).`);
   return json && typeof json === 'object' ? json : {};
 }

@@ -25,7 +25,7 @@ export async function syncAgentSchedule(before, after, { fetch: fetchFn = (...a)
       agent: { name: agent.name, role: agent.role, instructions: agent.instructions, tools: agent.tools },
     }),
   });
-  const data = await res.json().catch(() => ({}));
+  const data = (await res.json().catch(() => null)) || {};
   if (!res.ok) throw new Error(data.error || `Could not update the schedule (${res.status})`);
   return data;
 }
