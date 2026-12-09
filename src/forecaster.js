@@ -71,7 +71,7 @@ export async function startForecast(input) {
       // Offline or the request was cut: say so, and leave the form usable.
       return { error: 'Could not reach SCALVS.ai to start the forecast. Check your connection and retry.' };
     }
-    if (res.status === 503) liveStatus = false;
+    if (res.status === 503 && data?.mode === 'demo') liveStatus = false; // not configured (any other 503 is an error to retry)
     else if (!res.ok || !data.job) return { error: data.error || 'Could not start the forecast. Please retry.' };
     else { job = data.job; mode = 'live'; }
   }

@@ -131,3 +131,11 @@ test('new runs do not discard active runs when history reaches 40 entries', asyn
   await tick(() => run.status === 'completed');
   assert.ok(store.getState().runs.some(r => r.id === 'active-39'));
 });
+
+test('a 503 that is not the server\'s "no model" answer fails the run and keeps live mode', async () => {
+  globalThis.fetch = async () => new Response('<html>Service Unavailable</html>', { status: 503 });
+  const { run } = runner.startRun({ task: 'Draft a memo', agentIds: [store.getState().agents[0].id] });
+  await tick(() => run.status !== 'running');
+  assert.equal(run.status, 'failed');
+  assert.equal(runner.isLive(), true);
+});

@@ -136,7 +136,10 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(agentPayload(agent, task, previous, getState().geoRouting === true, opts)),
     });
-    if (res.status === 503) {
+    // Only the server's own "no model configured" answer (503 with mode "demo") switches to demo;
+    // another 503 (an overloaded edge or mirror) is a failed run to retry, not demo for the session.
+    const unavailable = res.status === 503 ? await res.clone().json().catch(() => ({})) : null;
+    if (unavailable?.mode === 'demo') {
       liveStatus = false;
     } else {
       if (!res.ok) {

@@ -295,3 +295,16 @@ test('two quick submits with credit for one forecast start only one', async () =
   assert.match([a, b].find((r) => r.error).error, /60 AI credits/);
   assert.equal(store.getState().wallet.creditsUsed, 200);
 });
+
+test('only the server\'s "not configured" 503 switches to demo; another 503 is an error and live stays on', async () => {
+  let reply = () => new Response('Service Unavailable', { status: 503 });
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? reply() : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.ok(r.error);
+  assert.equal(forecaster.isForecastLive(), true);
+  reply = () => Response.json({ mode: 'demo', error: 'No forecasting engine is configured' }, { status: 503 });
+  const d = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.equal(d.forecast.mode, 'demo');
+  assert.equal(forecaster.isForecastLive(), false);
+});
