@@ -14,22 +14,30 @@ async function readSseFor(res, id) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  const answer = (event) => {
+    const data = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
+    if (!data) return null;
+    let msg;
+    try { msg = JSON.parse(data); } catch { return null; }
+    return msg?.id === id && ('result' in msg || 'error' in msg) ? msg : null;
+  };
   try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      // Normalize after joining, so a CRLF split across two network chunks still counts.
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
       let cut;
       while ((cut = buffer.indexOf('\n\n')) >= 0) {
-        const event = buffer.slice(0, cut);
+        const msg = answer(buffer.slice(0, cut));
         buffer = buffer.slice(cut + 2);
-        const data = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
-        if (!data) continue;
-        let msg;
-        try { msg = JSON.parse(data); } catch { continue; }
-        if (msg.id === id && ('result' in msg || 'error' in msg)) return msg;
+        if (msg) return msg;
       }
+      if (buffer.length > 4 * 1024 * 1024) throw new Error('The connector sent an oversized event');
     }
+    // A server that ends the stream right after its last event, without the blank line.
+    const msg = answer((buffer + decoder.decode()).replace(/\r\n?/g, '\n').trim());
+    if (msg) return msg;
   } finally { reader.cancel().catch(() => {}); }
   throw new Error('The connector closed the stream without answering');
 }
