@@ -51,26 +51,37 @@ export function relayWorkersAiStream(stream, model) {
       let finished = false;
       let failed = null;
       let usage = null;
+      // One SSE event; true once the model said [DONE].
+      const handle = (block) => {
+        const line = block.split('\n').find((l) => l.startsWith('data:'));
+        if (!line) return false;
+        const payload = line.slice(5).trim();
+        if (payload === '[DONE]') return true;
+        let data;
+        try { data = JSON.parse(payload); } catch { return false; }
+        if (data.usage) usage = data.usage;
+        const text = deltaText(data);
+        if (text) {
+          if (text.trim()) sawText = true;
+          send(controller, { type: 'text', text });
+        }
+        return false;
+      };
       try {
         while (!finished) {
           const { value, done } = await reader.read();
-          if (done) { finished = true; break; }
-          buffer += (typeof value === 'string' ? value : decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+          if (done) {
+            // The stream ended right after its last event, without the blank line: still use it.
+            if (buffer.trim()) handle(buffer.replace(/\r\n?/g, '\n'));
+            finished = true;
+            break;
+          }
+          // Normalize after joining, so a CRLF split across two chunks still counts.
+          buffer = (buffer + (typeof value === 'string' ? value : decoder.decode(value, { stream: true }))).replace(/\r\n/g, '\n');
           let cut;
-          while ((cut = buffer.indexOf('\n\n')) >= 0) {
-            const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
+          while (!finished && (cut = buffer.indexOf('\n\n')) >= 0) {
+            finished = handle(buffer.slice(0, cut));
             buffer = buffer.slice(cut + 2);
-            if (!line) continue;
-            const payload = line.slice(5).trim();
-            if (payload === '[DONE]') { finished = true; break; }
-            let data;
-            try { data = JSON.parse(payload); } catch { continue; }
-            if (data.usage) usage = data.usage;
-            const text = deltaText(data);
-            if (text) {
-              if (text.trim()) sawText = true;
-              send(controller, { type: 'text', text });
-            }
           }
         }
         if (!sawText) failed = 'The model returned no text. Please retry.';
