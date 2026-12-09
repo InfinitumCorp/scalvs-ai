@@ -74,3 +74,22 @@ test('the Worker trusts x-scalvs-client-ip only with the right MIRROR_KEY', () =
   assert.equal(rateLimitKey(req({ 'x-scalvs-mirror-key': '', 'x-scalvs-client-ip': '203.0.113.7' }), {}), '34.0.0.1');
   assert.equal(rateLimitKey(req({}), env), '34.0.0.1');
 });
+
+test('request targets that are not plain paths are refused (no open proxy)', async () => {
+  const net = await import('node:net');
+  const seen = [];
+  const fetchImpl = async (u) => { seen.push(String(u)); return new Response('ok'); };
+  const { server, url } = await serve(createHandler({ origin: 'https://origin.test', fetchImpl, log: () => {} }));
+  const port = new URL(url).port;
+  const raw = (target) => new Promise((resolve, reject) => {
+    const s = net.connect(port, '127.0.0.1', () => s.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`));
+    let out = ''; s.on('data', (d) => { out += d; }); s.on('end', () => resolve(out)); s.on('error', reject);
+  });
+  try {
+    for (const target of ['@evil.example/x', '//evil.example/x']) {
+      assert.match(await raw(target), /^HTTP\/1\.1 400/, target);
+    }
+    assert.match(await raw('/ok?x=1'), /^HTTP\/1\.1 200/);
+    assert.deepEqual(seen, ['https://origin.test/ok?x=1']);
+  } finally { server.close(); }
+});

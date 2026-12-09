@@ -35,6 +35,12 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableFinished) abort.abort(); });
     try {
+      // Only origin-form paths ("/..."): "@evil.example/x" or "//evil.example" would make
+      // origin + req.url point at another host, turning the mirror into an open proxy.
+      if (typeof req.url !== 'string' || !/^\/(?!\/)/.test(req.url) || new URL(req.url, origin).origin !== new URL(origin).origin) {
+        res.writeHead(400, { 'content-type': 'text/plain' });
+        return res.end('Bad request');
+      }
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) {
