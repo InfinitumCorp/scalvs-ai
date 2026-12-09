@@ -28,6 +28,11 @@ function rpc(req, res, body, { sse = false } = {}) {
   else if (msg.method === 'tools/list') result = { tools: TOOLS };
   else if (msg.method === 'tools/call') { calls.push(msg.params); result = { content: [{ type: 'text', text: `found: ${msg.params.arguments.q}` }] }; }
   const reply = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result });
+  if (msg.method === 'tools/call' && msg.params.arguments?.q === 'slow' && !rpc.slowDone) {
+    rpc.slowDone = true; // answer once, a little later (a slow remote tool)
+    setTimeout(() => rpc(req, res, body, { sse }), 150);
+    return;
+  }
   if (sse && msg.method === 'tools/call') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' });
     res.end(`event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}\n\nevent: message\ndata: ${reply}\n\n`);
@@ -287,4 +292,17 @@ test('a write tool named after an Object.prototype key is not switched on by def
 test('a malformed percent-encoded path is a 400, not a crash', async () => {
   const r = await call('/api/connectors/%E0%A4%A/connect', { method: 'POST', body: {} });
   assert.equal(r.status, 400);
+});
+
+test('a disconnect made while a tool call is in flight stays disconnected', async () => {
+  const { connections } = await (await call('/api/connectors')).json();
+  const id = Object.keys(connections).find((k) => connections[k].tools?.some((t) => t.name === 'search_notes'));
+  assert.ok(id);
+  rpc.slowDone = false;
+  const pending = call(`/api/connectors/${id}/call`, { method: 'POST', body: { tool: 'search_notes', args: { q: 'slow' } } });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal((await call(`/api/connectors/${id}/disconnect`, { method: 'POST', body: {} })).status, 200);
+  assert.equal((await pending).status, 200);
+  const after = await (await call('/api/connectors')).json();
+  assert.equal(after.connections[id], undefined, 'the slow call did not bring the connection back');
 });

@@ -84,6 +84,18 @@ async function saveConnection(env, sid, record, entry, conn) {
   return publicConnection(conn);
 }
 
+// After a slow remote call, write back only what it changed (tokens, error, and the tool list for a
+// refresh) into the record as it is now, so a disconnect or a permission change made meanwhile is kept.
+async function saveConnState(env, owner, conn, { tools = false } = {}) {
+  const fresh = await loadRecord(env, owner);
+  const now = fresh.connections?.[conn.id];
+  if (!now || now.connectedAt !== conn.connectedAt) return; // disconnected or reconnected meanwhile
+  now.tokens = conn.tokens;
+  now.error = conn.error ?? null;
+  if (tools) now.tools = conn.tools;
+  await saveRecord(env, owner, fresh);
+}
+
 // ---------- connect ----------
 async function startOAuth(env, request, who, entry, { endpoint, tokenEndpoint, client, scope, resource, app, extra, scopeParam }) {
   const state = randomId(24);
@@ -263,7 +275,7 @@ export async function handle(request, env) {
       try {
         conn.tools = await withToken(env, entry, conn, (c) => fetchTools(entry, c));
         conn.error = null;
-      } finally { await saveRecord(env, owner, record); }
+      } finally { await saveConnState(env, owner, conn, { tools: true }); }
       return json({ connection: publicConnection(conn) });
     }
     if (action === 'tools' && parts[2]) {
@@ -279,7 +291,7 @@ export async function handle(request, env) {
       try {
         const out = await withToken(env, entry, conn, (c) => runTool(entry, c, tool.name, args));
         return json({ ...out, text: out.text.slice(0, 20000) });
-      } finally { await saveRecord(env, owner, record); }
+      } finally { await saveConnState(env, owner, conn); }
     }
     return json({ error: 'Unknown action' }, 404);
   } catch (e) {
