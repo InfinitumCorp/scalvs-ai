@@ -109,21 +109,38 @@ async function cleanGemma(res, stream) {
   const enc = new TextEncoder(); const dec = new TextDecoder();
   const strip = makeThoughtStripper(); let tail = '';
   const sse = (o) => enc.encode('data: ' + JSON.stringify(o) + '\n\n');
+  // Text the stripper still holds goes out before [DONE]: readers stop at [DONE].
+  let flushed = false;
+  const release = (ctl) => {
+    if (flushed) return;
+    flushed = true;
+    const v = strip.flush();
+    if (v) ctl.enqueue(sse({ choices: [{ delta: { content: v } }] }));
+  };
+  const handle = (raw, ctl) => {
+    const line = raw.replace(/\r$/, '');
+    const m = line.match(/^data:\s*(.*)$/);
+    if (m && m[1].trim() === '[DONE]') release(ctl);
+    let c = null;
+    if (m && m[1].trim() !== '[DONE]') { try { c = JSON.parse(m[1]); } catch { c = null; } }
+    const t = c?.choices?.[0]?.delta?.content;
+    if (typeof t !== 'string') { if (line) ctl.enqueue(enc.encode(line + '\n\n')); return; }
+    const v = strip.push(t);
+    if (v) { c.choices[0].delta.content = v; ctl.enqueue(sse(c)); }
+  };
   const out = res.body.pipeThrough(new TransformStream({
     transform(chunk, ctl) {
       tail += dec.decode(chunk, { stream: true });
       const lines = tail.split('\n'); tail = lines.pop();
-      for (const line of lines) {
-        const m = line.match(/^data:\s*(.*)$/);
-        let c = null;
-        if (m && m[1] !== '[DONE]') { try { c = JSON.parse(m[1]); } catch { c = null; } }
-        const t = c?.choices?.[0]?.delta?.content;
-        if (typeof t !== 'string') { if (line) ctl.enqueue(enc.encode(line + '\n\n')); continue; }
-        const v = strip.push(t);
-        if (v) { c.choices[0].delta.content = v; ctl.enqueue(sse(c)); }
-      }
+      for (const line of lines) handle(line, ctl);
     },
-    flush(ctl) { const v = strip.flush(); if (v) ctl.enqueue(sse({ choices: [{ delta: { content: v } }] })); },
+    flush(ctl) {
+      // A last line without a newline (often `data: [DONE]`) is still handled.
+      tail += dec.decode();
+      if (tail.trim()) handle(tail, ctl);
+      tail = '';
+      release(ctl);
+    },
   }));
   return new Response(out, { status: 200, headers });
 }
