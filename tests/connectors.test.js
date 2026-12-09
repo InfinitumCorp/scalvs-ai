@@ -306,3 +306,24 @@ test('a disconnect made while a tool call is in flight stays disconnected', asyn
   const after = await (await call('/api/connectors')).json();
   assert.equal(after.connections[id], undefined, 'the slow call did not bring the connection back');
 });
+
+test('OAuth fetches check every redirect hop, and POSTs never follow redirects', async () => {
+  const { safeFetch } = await import('../api/_oauth.js');
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push([String(url), init.redirect]);
+    if (String(url).endsWith('/hop')) return new Response(null, { status: 302, headers: { location: 'http://10.0.0.5/meta' } });
+    if (String(url).endsWith('/token')) return new Response(null, { status: 307, headers: { location: 'https://example.org/steal' } });
+    if (String(url).endsWith('/ok-hop')) return new Response(null, { status: 301, headers: { location: '/final' } });
+    return new Response('{}', { status: 200 });
+  };
+  try {
+    await assert.rejects(safeFetch('https://example.com/hop', {}, {}), /public|https/);
+    await assert.rejects(safeFetch('https://example.com/token', { method: 'POST', body: 'client_secret=s' }, {}), /redirect/);
+    assert.equal((await safeFetch('https://example.com/ok-hop', {}, {})).status, 200);
+    assert.ok(seen.every(([, r]) => r === 'manual'));
+    assert.ok(!seen.some(([u]) => u.includes('10.0.0.5') || u.includes('steal')), JSON.stringify(seen));
+    assert.equal(seen.at(-1)[0], 'https://example.com/final');
+  } finally { globalThis.fetch = real; }
+});
