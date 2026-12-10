@@ -29,6 +29,17 @@ test('normalizeSaved keeps valid data and fills only what is missing or broken',
   assert.equal(store.normalizeSaved(null).plan, 'free');
 });
 
+test('non-object agents, teams and vault entries are dropped and their lists filled in (renders walk them)', () => {
+  const out = store.normalizeSaved({
+    agents: [null, 'x', { id: 'a1', name: 'A' }, { id: 'a2', tools: ['web'] }],
+    teams: [7, { id: 't1', name: 'T' }],
+    vault: [null, { id: 'm1', text: 'hi', products: 'SCALVS.ai' }],
+  });
+  assert.deepEqual(out.agents, [{ id: 'a1', name: 'A', tools: [] }, { id: 'a2', tools: ['web'] }]);
+  assert.deepEqual(out.teams, [{ id: 't1', name: 'T', agentIds: [] }]);
+  assert.deepEqual(out.vault, [{ id: 'm1', text: 'hi', products: [] }]);
+});
+
 test('runs without a steps list are dropped and non-object steps removed (the credit reserve walks them at boot)', () => {
   const out = store.normalizeSaved({ runs: [{ id: 'r1' }, null, { id: 'r2', status: 'running', steps: [null, { status: 'queued' }] }] });
   assert.deepEqual(out.runs.map((r) => r.id), ['r2']);
