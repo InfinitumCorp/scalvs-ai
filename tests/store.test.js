@@ -20,7 +20,7 @@ test('a corrupted saved state still boots with usable defaults', () => {
 
 test('normalizeSaved keeps valid data and fills only what is missing or broken', () => {
   const out = store.normalizeSaved({ plan: 'free', runs: [{ id: 'r1', steps: [] }], wallet: { creditsUsed: 30, ledger: 'x', exchange: 'bad' } });
-  assert.deepEqual(out.runs, [{ id: 'r1', steps: [] }]);
+  assert.deepEqual(out.runs, [{ id: 'r1', task: '', steps: [] }]);
   assert.equal(out.wallet.creditsUsed, 30);
   assert.deepEqual(out.wallet.ledger, []);
   assert.equal(out.wallet.exchange, undefined);
@@ -55,4 +55,13 @@ test('forecast chat keeps only user/assistant messages with text (the chat view 
   const chat = [null, 'hi', { role: 'user', content: 'Why?' }, { role: 'system', content: 'x' }, { role: 'assistant', content: { a: 1 } }, { role: 'assistant', content: 'Because.' }];
   const out = store.normalizeSaved({ forecasts: [{ id: 'fc1', job: { status: 'done' }, chat }] });
   assert.deepEqual(out.forecasts[0].chat, [{ role: 'user', content: 'Why?' }, { role: 'assistant', content: 'Because.' }]);
+});
+
+test('a saved run reads task, step name/output as text and attached as a list of names (Command and Remember slice them)', () => {
+  const out = store.normalizeSaved({ runs: [{ id: 'r1', task: 7, attached: 'a.txt', steps: [{ name: null, output: { x: 1 }, status: 'done' }, { name: 'B', output: 'ok' }] }, { id: 'r2', task: 't', attached: ['a.txt', 3], steps: [] }] });
+  assert.equal(out.runs[0].task, '');
+  assert.deepEqual(out.runs[0].attached, []);
+  assert.deepEqual(out.runs[0].steps, [{ name: '', output: '', status: 'done' }, { name: 'B', output: 'ok' }]);
+  assert.deepEqual(out.runs[1].attached, ['a.txt']);
+  assert.equal('attached' in store.normalizeSaved({ runs: [{ id: 'r3', task: 't', steps: [] }] }).runs[0], false);
 });

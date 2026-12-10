@@ -89,8 +89,20 @@ export function normalizeSaved(saved, base = seed()) {
   // A forecast is driven by its job; one without (older copy, hand edit) would stop the app at start.
   // `asking` was a request in flight when the page closed: nothing is waiting for it any more.
   // A run is its steps (credit reserve, recovery and the run view all walk them).
+  // Command, Remember, Forecast-this and sharing read r.task / st.output / st.name as text and
+  // r.attached as a list of names: a hand-edited value of another type stopped them (task.slice).
+  const text = (v) => (typeof v === 'string' ? v : '');
   out.runs = out.runs.filter((r) => isObj(r) && Array.isArray(r.steps))
-    .map((r) => (r.steps.every(isObj) ? r : { ...r, steps: r.steps.filter(isObj) }));
+    .map((r) => ({
+      ...r,
+      task: text(r.task),
+      ...(r.attached === undefined ? {} : { attached: Array.isArray(r.attached) ? r.attached.filter((a) => typeof a === 'string') : [] }),
+      steps: r.steps.filter(isObj).map((st) => ({
+        ...st,
+        ...(st.name === undefined ? {} : { name: text(st.name) }),
+        ...(st.output === undefined ? {} : { output: text(st.output) }),
+      })),
+    }));
   out.forecasts = out.forecasts.filter((f) => isObj(f) && isObj(f.job))
     .map((f) => ({ ...f, chat: Array.isArray(f.chat) ? f.chat.filter(isChatMsg) : [], asking: false }));
   const wallet = isObj(saved.wallet) ? saved.wallet : {};
