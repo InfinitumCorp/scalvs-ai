@@ -4,6 +4,7 @@ import { esc, toast } from '../ui.js';
 import { syncAgentSchedule } from '../agent-schedule.js';
 
 let draft = null;       // agent being created/edited
+let typed = null;       // what is in its form right now: any state update re-renders the page
 let teamDraft = null;   // { name, agentIds: [] }
 
 const tplOf = (id) => TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
@@ -36,6 +37,7 @@ function agentCard(a) {
 function editor() {
   if (!draft) return '';
   const t = tplOf(draft.template);
+  const v = { ...draft, ...typed };
   return `
   <section class="panel editor" aria-label="Agent editor">
     <div class="panel-head">
@@ -43,22 +45,22 @@ function editor() {
       <button class="btn ghost sm" data-action="close-editor">Cancel</button>
     </div>
     <form id="agent-form" class="form">
-      <label>Name<input name="name" required maxlength="40" value="${esc(draft.name)}" placeholder="e.g. Atlas"></label>
-      <label>Role<input name="role" required maxlength="200" value="${esc(draft.role)}"></label>
-      <label>Instructions<textarea name="instructions" rows="3" maxlength="2000" placeholder="How should this agent work? Tone, rules, sources…">${esc(draft.instructions)}</textarea></label>
+      <label>Name<input name="name" required maxlength="40" value="${esc(v.name)}" placeholder="e.g. Atlas"></label>
+      <label>Role<input name="role" required maxlength="200" value="${esc(v.role)}"></label>
+      <label>Instructions<textarea name="instructions" rows="3" maxlength="2000" placeholder="How should this agent work? Tone, rules, sources…">${esc(v.instructions)}</textarea></label>
       <fieldset>
         <legend>Tools</legend>
         <div class="checks">
-          ${ALL_TOOLS.map((tool) => `<label class="check"><input type="checkbox" name="tools" value="${esc(tool)}" ${draft.tools.includes(tool) ? 'checked' : ''}> ${esc(tool)}</label>`).join('')}
+          ${ALL_TOOLS.map((tool) => `<label class="check"><input type="checkbox" name="tools" value="${esc(tool)}" ${v.tools.includes(tool) ? 'checked' : ''}> ${esc(tool)}</label>`).join('')}
         </div>
       </fieldset>
       <div class="grid2">
-        <label class="check"><input type="checkbox" name="memory" ${draft.memory ? 'checked' : ''}> Use the Nexus Context Vault</label>
-        <label class="check"><input type="checkbox" name="approval" ${draft.approval ? 'checked' : ''}> Require my approval before finishing</label>
+        <label class="check"><input type="checkbox" name="memory" ${v.memory ? 'checked' : ''}> Use the Nexus Context Vault</label>
+        <label class="check"><input type="checkbox" name="approval" ${v.approval ? 'checked' : ''}> Require my approval before finishing</label>
       </div>
       <label>Schedule
         <select name="schedule">
-          ${['none', 'hourly', 'daily', 'weekly'].map((s) => `<option value="${s}" ${draft.schedule === s ? 'selected' : ''}>${s === 'none' ? 'On demand' : s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
+          ${['none', 'hourly', 'daily', 'weekly'].map((s) => `<option value="${s}" ${v.schedule === s ? 'selected' : ''}>${s === 'none' ? 'On demand' : s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
         </select>
       </label>
       <div class="row gap"><button class="btn primary" type="submit">${draft.id ? 'Save changes' : 'Create agent'}</button></div>
@@ -135,7 +137,28 @@ export function render() {
   ${teams()}`;
 }
 
+function readAgentForm(form) {
+  const fd = new FormData(form);
+  return {
+    name: String(fd.get('name') ?? ''),
+    role: String(fd.get('role') ?? ''),
+    instructions: String(fd.get('instructions') ?? ''),
+    tools: fd.getAll('tools'),
+    memory: fd.get('memory') === 'on',
+    approval: fd.get('approval') === 'on',
+    schedule: fd.get('schedule'),
+  };
+}
+
 export function bind(root, rerender) {
+  const remember = (e) => {
+    const form = e.target.closest?.('form');
+    if (form?.id === 'agent-form') typed = readAgentForm(form);
+    else if (form?.id === 'team-form' && teamDraft && e.target.name === 'name') teamDraft.name = e.target.value;
+  };
+  root.addEventListener('input', remember);
+  root.addEventListener('change', remember);
+
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -143,15 +166,17 @@ export function bind(root, rerender) {
     const s = getState();
     if (action === 'new-agent') {
       const t = tplOf(id);
+      typed = null;
       draft = { template: t.id, name: '', role: t.role, instructions: '', tools: [...t.tools], memory: true, approval: t.id === 'sales', schedule: 'none' };
       rerender();
       root.querySelector('#agent-form input[name=name]')?.focus();
     } else if (action === 'edit-agent') {
+      typed = null;
       draft = structuredClone(s.agents.find((a) => a.id === id));
       rerender();
       root.querySelector('.editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (action === 'close-editor') {
-      draft = null; rerender();
+      draft = null; typed = null; rerender();
     } else if (action === 'delete-agent') {
       const a = s.agents.find((x) => x.id === id);
       if (a && confirm(`Delete ${a.name}? Teams using it will skip it.`)) {
@@ -166,7 +191,6 @@ export function bind(root, rerender) {
     } else if (action === 'team-toggle') {
       const i = teamDraft.agentIds.indexOf(id);
       if (i >= 0) teamDraft.agentIds.splice(i, 1); else teamDraft.agentIds.push(id);
-      teamDraft.name = root.querySelector('#team-form input[name=name]')?.value ?? teamDraft.name;
       rerender();
     } else if (action === 'delete-team') {
       update((st) => { st.teams = st.teams.filter((t) => t.id !== id); });
@@ -178,15 +202,13 @@ export function bind(root, rerender) {
     const form = e.target;
     const fd = new FormData(form);
     if (form.id === 'agent-form') {
+      const fields = readAgentForm(form);
       const data = {
         ...draft,
-        name: fd.get('name').trim(),
-        role: fd.get('role').trim(),
-        instructions: fd.get('instructions').trim(),
-        tools: fd.getAll('tools'),
-        memory: fd.get('memory') === 'on',
-        approval: fd.get('approval') === 'on',
-        schedule: fd.get('schedule'),
+        ...fields,
+        name: fields.name.trim(),
+        role: fields.role.trim(),
+        instructions: fields.instructions.trim(),
       };
       const isNew = !data.id;
       // Recheck the plan limit on save: the draft may predate a plan change or another tab's agent.
@@ -195,6 +217,7 @@ export function bind(root, rerender) {
         if (getState().agents.length >= p.agents) { toast(`The ${p.label} plan allows ${p.agents} agents. Change plan to add more.`); return; }
       }
       draft = null;
+      typed = null;
       const before = isNew ? null : getState().agents.find((a) => a.id === data.id) || null;
       const saved = isNew ? { ...data, id: uid('agt'), createdAt: Date.now() } : data;
       update((st) => {
