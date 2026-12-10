@@ -136,7 +136,7 @@ test('a simulation sent back with wrong field types is rebuilt with the engine\'
   const { normalizeSim, chatLocal, advanceLocal } = await import('../api/_conjure-local.js');
   const job = { question: 'Will it rain?', rounds: 20, status: 'completed', report: '## Forecast', progress: 100, failures: 0 };
   const raw = {
-    id: 5, rounds: 4, round: 1, poles: null,
+    id: 5, rounds: 4, round: 0, poles: null,
     personas: [{ id: 'a1', name: 'Ann', role: 'x', stance: '0.5', influence: 'big', memory: 'oops' }, null, 'p'],
     feed: [{ id: 'p1', round: 1, authorId: 'a1', text: 7, likes: '3' }, null],
     stats: [{ round: 1, split: null }], injections: [null], entities: [{ id: 'e1', name: 'E', kind: 3 }], relations: [], facts: [1, 'f'],
@@ -158,7 +158,8 @@ test('a simulation sent back with wrong field types is rebuilt with the engine\'
   assert.equal(reply, 'Because.');
   assert.match(prompt, /Ann, x: stance 0\.00/);
 
-  // A round over the rebuilt copy reaches the model instead of failing on p.stance.toFixed.
+  // A round over the rebuilt copy reaches the model instead of failing on p.stance.toFixed
+  // (round 1, where every persona acts).
   let called = 0;
   const next = await advanceLocal({ ...job, status: 'running', step: 'run_start', sim: raw }, async () => { called++; return '{"actions":[]}'; }, 'm');
   assert.ok(called >= 1, 'the model was asked for the round');
