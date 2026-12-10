@@ -138,6 +138,25 @@ test('worker refuses an API body declared larger than 16 MB before any handler r
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 });
 
+test('worker counts a chunked API body and stops reading it at the limit', async () => {
+  const { default: worker, MAX_API_BODY } = await import('../worker.js');
+  const env = { ASSETS: { fetch: () => new Response('') } };
+  const MB = 1024 * 1024;
+  let sent = 0;
+  const huge = new ReadableStream({
+    pull(c) { if (sent >= 4 * MAX_API_BODY) return c.close(); sent += MB; c.enqueue(new Uint8Array(MB)); },
+  });
+  const res = await worker.fetch(new Request('https://scalvs.app/api/run', { method: 'POST', body: huge, duplex: 'half' }), env, { waitUntil() {} });
+  assert.equal(res.status, 413);
+  assert.ok(sent <= MAX_API_BODY + 2 * MB, `read ${sent} bytes`);
+
+  // A small chunked body still reaches the handler intact.
+  const small = new Blob(['not json']).stream();
+  const ok = await worker.fetch(new Request('https://scalvs.app/api/search', { method: 'POST', body: small, duplex: 'half' }), env, { waitUntil() {} });
+  assert.equal(ok.status, 400);
+  assert.match((await ok.json()).error, /Invalid JSON/);
+});
+
 test('worker answers 405 to a custom method naming an inherited property (no request echo)', async () => {
   const { default: worker } = await import('../worker.js');
   for (const method of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
