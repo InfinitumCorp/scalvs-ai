@@ -80,7 +80,7 @@ export async function loadEntitlement({ token = cidToken(), fetch: fetchFn = glo
 export function planFromEntitlement(p) {
   if (!p) return 'free';
   if (p.plan !== 'scalvs_free' && !PAID.has(p.status)) return 'free';
-  return FROM_REVENUE[p.plan] ?? 'free';
+  return typeof p.plan === 'string' && Object.hasOwn(FROM_REVENUE, p.plan) ? FROM_REVENUE[p.plan] : 'free';
 }
 
 /** Where Stripe and the portal send people back: this app's root, which reads ?billing= on load. */

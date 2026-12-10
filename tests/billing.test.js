@@ -46,6 +46,9 @@ test('unpaid or missing subscriptions count as Free', () => {
   assert.equal(planFromEntitlement(null), 'free');
   assert.equal(planFromEntitlement({ plan: 'scalvs_team', status: 'canceled' }), 'free');
   assert.equal(planFromEntitlement({ plan: 'scalvs_team', status: 'active' }), 'business');
+  // An odd reply naming an inherited property is not a plan (it became the app's plan id, a function).
+  assert.equal(planFromEntitlement({ plan: 'constructor', status: 'active' }), 'free');
+  assert.equal(planFromEntitlement({ plan: 'toString', status: 'active' }), 'free');
 });
 
 test('signed out: billing calls fail without touching the network', async () => {
