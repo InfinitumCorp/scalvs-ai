@@ -168,8 +168,8 @@ async function runSearch(thread, turn) {
       signal: controller.signal,
     });
     if (!res.ok || !(res.headers.get('content-type') || '').includes('event-stream')) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Search failed (${res.status}).`);
+      const data = (await res.json().catch(() => null)) || {};
+      throw new Error((typeof data.error === 'string' && data.error) || `Search failed (${res.status}).`);
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

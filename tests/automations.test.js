@@ -375,3 +375,12 @@ test('a stored list that is not an array, or holds null entries, does not break 
   assert.deepEqual(obj.data.automations, []);
   assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { task: 'Fresh' } })).res.status, 201);
 });
+
+test('syncAgentSchedule: a failed reply whose error is not text (or a JSON null body) gives a readable message', async () => {
+  const { syncAgentSchedule } = await import('../src/agent-schedule.js');
+  const atlas = { id: 'agt_e', name: 'Atlas', schedule: 'none' };
+  const reply = (body) => ({ fetch: async () => new Response(body, { status: 500, headers: { 'content-type': 'application/json' } }), token: () => null, hour: 7 });
+  await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply(JSON.stringify({ error: { code: 1 } }))), { message: 'Could not update the schedule (500)' });
+  await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply('null')), { message: 'Could not update the schedule (500)' });
+  await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply(JSON.stringify({ error: 'Too many automations' }))), { message: 'Too many automations' });
+});

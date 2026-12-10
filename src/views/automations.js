@@ -15,8 +15,8 @@ async function api(path = '', opts = {}) {
   const token = window.CumulusID?.token?.();
   const headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const res = await fetch(`api/automations${path}`, { headers, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  const data = (await res.json().catch(() => null)) || {}; // a JSON null body is no answer either
+  if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
   return data;
 }
 async function refresh() {

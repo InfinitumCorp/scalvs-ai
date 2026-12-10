@@ -26,6 +26,6 @@ export async function syncAgentSchedule(before, after, { fetch: fetchFn = (...a)
     }),
   });
   const data = (await res.json().catch(() => null)) || {};
-  if (!res.ok) throw new Error(data.error || `Could not update the schedule (${res.status})`);
+  if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Could not update the schedule (${res.status})`);
   return data;
 }

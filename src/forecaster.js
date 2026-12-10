@@ -131,7 +131,7 @@ async function driveLive(id, handle) {
     try {
       const { res, data } = await post({ action: 'advance', job: f.job });
       if (handle.stopped) return;
-      if (!res.ok || !data.job) throw new Error(data.error || `Request failed (${res.status})`);
+      if (!res.ok || !data.job) throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
       apiFailures = 0;
       mutate(id, (x) => { if (x.job.status === 'running') x.job = { ...data.job, report: data.job.report ?? x.job.report }; });
       if (/_wait$/.test(data.job.step) && data.job.status === 'running') await sleep(pollMs);
