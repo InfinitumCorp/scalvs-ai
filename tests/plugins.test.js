@@ -101,3 +101,23 @@ test('wikipedia answers plainly when the summary has no extract', async () => {
     assert.equal(await tool.run({ topic: 'oslo' }), 'No Wikipedia summary for "Oslo".');
   } finally { globalThis.fetch = real; }
 });
+
+test('read_url stays fast on hostile markup and still reads the title and text without scripts', async () => {
+  const real = globalThis.fetch;
+  let page = '';
+  globalThis.fetch = async () => new Response(page, { status: 200, headers: { 'content-type': 'text/html' } });
+  try {
+    const [reader] = pluginTools(['reader'], {});
+    for (const hostile of ['<title>'.repeat(50000), '<script>'.repeat(50000), '<'.repeat(390000)]) {
+      page = hostile;
+      const t = Date.now();
+      await reader.run({ url: 'https://example.com/' });
+      assert.ok(Date.now() - t < 2000, `${hostile.slice(0, 9)}… took ${Date.now() - t} ms`);
+    }
+    page = '<html><head><title> Hello page </title><script>var hidden = 1;</script></head><body><p>Visible text</p></body></html>';
+    const out = await reader.run({ url: 'https://example.com/' });
+    assert.match(out, /^Title: Hello page\n/);
+    assert.match(out, /Visible text/);
+    assert.doesNotMatch(out, /hidden/);
+  } finally { globalThis.fetch = real; }
+});

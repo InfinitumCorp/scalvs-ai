@@ -92,9 +92,9 @@ function stripComments(html) {
   }
 }
 
-// Removes <tag ...>...</tag> for the DROP_TAGS (the first closing tag ends it; an unclosed one is kept).
-function dropElements(html) {
-  const open = new RegExp(`<(${DROP_TAGS})\\b`, 'gi');
+// Removes <tag ...>...</tag> for the given tags (the first closing tag ends it; an unclosed one is kept).
+export function dropElements(html, tags = DROP_TAGS) {
+  const open = new RegExp(`<(${tags})\\b`, 'gi');
   const unclosed = new Set();
   let out = '';
   let at = 0;
@@ -124,7 +124,7 @@ function* inners(html, tag) {
     open.lastIndex = close.lastIndex;
   }
 }
-const firstInner = (html, tag) => inners(html, tag).next().value;
+export const firstInner = (html, tag) => inners(html, tag).next().value;
 
 function longest(html, tag) {
   let best = '';

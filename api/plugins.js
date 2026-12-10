@@ -3,7 +3,7 @@
 // programmatic use. The client sends the enabled ids as body.plugins.
 
 import { checkUrl } from './_vault.js';
-import { readCapped } from './_crawl.js';
+import { readCapped, dropElements, firstInner } from './_crawl.js';
 
 const UA = 'SCALVS.ai-plugins/1.0 (+https://scalvs.app)';
 async function getJson(url) {
@@ -135,8 +135,9 @@ export const PLUGINS = [
         if (res.status >= 300 && res.status < 400) return `The page redirects to ${res.headers.get('location')}. Call read_url with that URL if it is public.`;
         if (!res.ok) return `The site answered HTTP ${res.status}.`;
         const html = (await readCapped(res)).slice(0, 400000); // a huge page is not read whole
-        const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
-        const text = html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+        // Linear on hostile markup: an unclosed <title> or <script> repeated made each regex rescan to the end.
+        const title = firstInner(html, 'title') || '';
+        const text = dropElements(html, 'script|style|noscript|svg').replace(/<[^<>]+>/g, ' ')
           .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
           .replace(/\s+/g, ' ').trim();
         return `Title: ${title.trim()}\nURL: ${url}\n\n${text.slice(0, 8000)}`;
