@@ -345,7 +345,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
       if (!allowed(conn, t) || tools.length >= limit) continue;
       const safe = `${conn.id}_${t.name}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
       tools.push({
-        name: safe, label: `${entry.name} · ${t.name}`,
+        name: safe, label: `${entry.name} · ${t.name}`, readOnly: isReadOnlyTool(t),
         description: `[${entry.name}] ${t.description || t.name}`.slice(0, 1000),
         inputSchema: t.inputSchema || { type: 'object', properties: {} },
         async run(args) {

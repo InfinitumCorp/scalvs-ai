@@ -58,6 +58,13 @@ export const parseUrls = (value, fallback = []) => {
   return list.length ? list : fallback;
 };
 
+// An aborted request. A caller who left says nothing about the server, but running out of time
+// does: count it, or a hung server is picked forever and the next one is never tried.
+function abandon(breaker, signal) {
+  if (signal.reason?.name === 'TimeoutError') breaker.failure();
+  else breaker.release();
+}
+
 /**
  * An ordered set of interchangeable model servers. Requests go to the first
  * healthy one; retryable failures back off and retry, then fail over to the next.
@@ -89,7 +96,7 @@ export class EndpointPool {
       if (!breaker.allow()) continue;
       tried++;
       for (let attempt = 0; attempt <= this.retries; attempt++) {
-        if (init.signal?.aborted) { breaker.release(); discard(lastRes); throw init.signal.reason ?? new Error('aborted'); }
+        if (init.signal?.aborted) { abandon(breaker, init.signal); discard(lastRes); throw init.signal.reason ?? new Error('aborted'); }
         try {
           const res = await fetchImpl(`${url}${path}`, init);
           if (!RETRYABLE_STATUS.has(res.status)) {
@@ -106,7 +113,7 @@ export class EndpointPool {
             continue;
           }
         } catch (err) {
-          if (init.signal?.aborted) { breaker.release(); discard(lastRes); throw err; }
+          if (init.signal?.aborted) { abandon(breaker, init.signal); discard(lastRes); throw err; }
           lastErr = err;
           lastRes = null;
           if (attempt < this.retries) {

@@ -164,6 +164,7 @@ export function pluginTools(ids, env) {
   return PLUGINS.filter((p) => ids.includes(p.id)).map((p) => ({
     name: p.tool.name,
     label: `${p.name} · ${p.tool.name}`,
+    readOnly: true, // every plug-in only looks things up
     description: p.tool.description,
     inputSchema: p.tool.inputSchema,
     run: (args) => p.tool.run(args || {}, env),
