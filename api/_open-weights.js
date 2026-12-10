@@ -11,7 +11,7 @@
 // memory and model routing, including free local models via Ollama); SCALVS sends
 // the agent brief and streams the answer back. See docs/openclaw.md.
 
-import { parseUrls, poolFor, redactMessages } from './_resilience.js';
+import { parseUrls, poolFor, redactMessages, stripThinkBlocks } from './_resilience.js';
 
 export const DEFAULT_OPEN_WEIGHTS_MODEL = 'qwen3:8b';
 export const DEFAULT_OPENCLAW_AGENT = 'openclaw/default';
@@ -77,7 +77,7 @@ export const openWeightsHeaders = () => {
 };
 
 // Some servers inline the model's thinking; SCALVS only wants the answer.
-export const stripThink = (text) => String(text ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+export const stripThink = (text) => stripThinkBlocks(text).trim();
 
 // Text out of a non-streaming OpenAI-style result.
 export function openWeightsResultText(result) {

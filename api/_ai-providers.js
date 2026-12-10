@@ -6,6 +6,7 @@
 import { GoogleUnavailable, googleChat, googleKey, hasGoogleAi } from './_google-ai.js';
 import { loadProviders, parseProviders } from './_ai-registry.js';
 import { toAnthropicBody, fromAnthropicMessage, fromAnthropicStream } from './_ai-anthropic.js';
+import { stripThinkBlocks } from './_resilience.js';
 
 export const AiUnavailable = GoogleUnavailable;
 export const GOOGLE_PRIORITY = 10;
@@ -120,7 +121,7 @@ export function aiFirstComplete(fallback, tier = 'smart') {
     if (hasAiProviders()) {
       try {
         const { res } = await providerChat({ tier, body: { max_tokens: opts.maxTokens ?? 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } });
-        const text = String((await res.json())?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        const text = stripThinkBlocks((await res.json())?.choices?.[0]?.message?.content).trim();
         if (text) return text;
       } catch { /* fall through */ }
     }

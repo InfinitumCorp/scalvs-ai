@@ -133,8 +133,38 @@ export function poolFor(urls, opts = {}) {
 
 // ---------------------------------------------------------------------------- redaction
 
+/**
+ * Removes each `open` ... first following `close` block (an unclosed one is kept), in one pass:
+ * the regex /open[\s\S]*?close/g rescans to the end from every unclosed `open`, which is quadratic
+ * (100k unclosed "<think>" took 52 s). `open`/`close` are strings or global regexes. Calls `onBlock`
+ * for each removal and puts its return value in the block's place.
+ */
+export function removeBlocks(text, open, close, onBlock = () => '') {
+  const find = (re, from) => {
+    if (typeof re === 'string') { const i = text.indexOf(re, from); return i < 0 ? null : { at: i, end: i + re.length }; }
+    re.lastIndex = from;
+    const m = re.exec(text);
+    return m ? { at: m.index, end: re.lastIndex } : null;
+  };
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const o = find(open, at);
+    if (!o) break;
+    const c = find(close, o.end);
+    if (!c) break; // no closing marker after this one, so none after any later one either
+    out += text.slice(at, o.at) + onBlock();
+    at = c.end;
+  }
+  return out + text.slice(at);
+}
+
+/** A model's reply without its <think>…</think> reasoning blocks. */
+export const stripThinkBlocks = (text) => removeBlocks(String(text ?? ''), '<think>', '</think>');
+
+const PRIVATE_KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
+const PRIVATE_KEY_END = /-----END [A-Z ]*PRIVATE KEY-----/g;
 const SECRET_PATTERNS = [
-  ['private-key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g],
   ['aws-access-key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/g],
   ['anthropic-key', /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g],
@@ -148,7 +178,7 @@ const SECRET_PATTERNS = [
 /** Replace credentials with [REDACTED:kind] so they never leave for a model server. */
 export function redactSecrets(text) {
   let count = 0;
-  let out = String(text ?? '');
+  let out = removeBlocks(String(text ?? ''), PRIVATE_KEY_BEGIN, PRIVATE_KEY_END, () => { count++; return '[REDACTED:private-key]'; });
   for (const [kind, re] of SECRET_PATTERNS) {
     out = out.replace(re, (m, g1) => { count++; return g1 === 'Bearer' ? `Bearer [REDACTED:${kind}]` : `[REDACTED:${kind}]`; });
   }

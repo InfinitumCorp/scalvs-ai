@@ -164,3 +164,22 @@ test('error responses that are retried are closed; only the one returned stays r
   // A cancelled body reads as finished with no data; an untouched one would still yield its text.
   for (const r of made.slice(0, 3)) assert.equal((await r.body.getReader().read()).done, true);
 });
+
+test('redaction and <think> stripping are linear on unclosed markers, and match the old regexes otherwise', async () => {
+  const { stripThink } = await import('../api/_open-weights.js');
+  const t = Date.now();
+  // Each took about 50 s with the lazy regexes (every unclosed marker rescanned to the end).
+  assert.equal(redactSecrets('-----BEGIN PRIVATE KEY-----'.repeat(40000)).count, 0);
+  assert.equal(stripThink('<think>'.repeat(100000)).length, 700000);
+  assert.ok(Date.now() - t < 2000, `took ${Date.now() - t} ms`);
+  const old = (s) => s.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED:private-key]');
+  const samples = [
+    'a -----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY----- b -----BEGIN EC PRIVATE KEY-----y-----END EC PRIVATE KEY----- c',
+    '-----BEGIN RSA PRIVATE KEY----- one -----BEGIN RSA PRIVATE KEY----- two -----END RSA PRIVATE KEY----- tail -----BEGIN PRIVATE KEY----- open',
+    'no keys here',
+  ];
+  for (const s of samples) assert.equal(redactSecrets(s).text, old(s));
+  assert.equal(redactSecrets(samples[0]).count, 2);
+  const oldThink = (s) => s.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  for (const s of ['<think>a</think>b<think>c</think> d', '<think>x<think>y</think>z<think>open', 'plain']) assert.equal(stripThink(s), oldThink(s));
+});

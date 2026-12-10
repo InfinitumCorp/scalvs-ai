@@ -68,6 +68,20 @@ export function rankModels(ids, tier = 'smart') {
 }
 
 // ---- Gemma "<thought>" stripping ----
+// <think>…</think> blocks removed in one pass (an unclosed one is kept). The regex
+// /<think>[\s\S]*?<\/think>/g rescans to the end from every unclosed "<think>" (quadratic).
+function withoutThink(text) {
+  const s = String(text ?? '');
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const o = s.indexOf('<think>', at);
+    const c = o < 0 ? -1 : s.indexOf('</think>', o + 7);
+    if (c < 0) return out + s.slice(at);
+    out += s.slice(at, o);
+    at = c + 8;
+  }
+}
 const OPEN = /^\s*<(thought|think)>/;
 export function stripThought(text) {
   let s = String(text ?? '');
@@ -254,7 +268,7 @@ export function googleFirstComplete(fallback, tier = 'smart') {
       try {
         const { res } = await googleChat({ tier, body: { max_tokens: opts.maxTokens ?? 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } });
         const data = await res.json();
-        const text = String(data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        const text = withoutThink(data?.choices?.[0]?.message?.content).trim();
         if (text) return text;
       } catch { /* fall through */ }
     }
