@@ -69,7 +69,7 @@ function renderNav() {
   list.innerHTML = s.runs.slice(0, 30).map((r) => {
     const flag = STATUS_DOT[r.status];
     const on = r.id === runId && current === 'command';
-    return `<li><a href="#/command?run=${r.id}" class="${on ? 'active' : ''}" ${on ? 'aria-current="page"' : ''} title="${esc(r.task)}">
+    return `<li><a href="#/command?run=${esc(r.id)}" class="${on ? 'active' : ''}" ${on ? 'aria-current="page"' : ''} title="${esc(r.task)}">
       <span class="recent-title" translate="no">${esc(r.task)}</span>${flag ? `<span class="dot-badge ${r.status}" role="img" aria-label="${flag}"></span>` : ''}</a></li>`;
   }).join('') || '<li class="muted tiny recent-empty">Your tasks will appear here.</li>';
 

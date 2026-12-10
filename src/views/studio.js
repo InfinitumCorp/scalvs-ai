@@ -26,7 +26,7 @@ function agentCard(a) {
       <span class="${a.approval ? 'on' : ''}">● Approval ${a.approval ? 'required' : 'not required'}</span>
     </div>
     <div class="row gap">
-      <a class="btn primary sm" href="#/command?agent=${a.id}">Run</a>
+      <a class="btn primary sm" href="#/command?agent=${esc(a.id)}">Run</a>
       <button class="btn sm" data-action="edit-agent" data-id="${esc(a.id)}">Edit</button>
       <button class="btn ghost sm" data-action="delete-agent" data-id="${esc(a.id)}" aria-label="Delete ${esc(a.name)}">Delete</button>
     </div>
@@ -74,7 +74,7 @@ function teams() {
       <div><strong>${esc(tm.name)}</strong>
       <span class="muted small">${tm.agentIds.map((id) => esc(byId[id]?.name || 'deleted')).join(' → ')}</span></div>
       <div class="row gap">
-        <a class="btn sm primary" href="#/command?team=${tm.id}">Run</a>
+        <a class="btn sm primary" href="#/command?team=${esc(tm.id)}">Run</a>
         <button class="btn ghost sm" data-action="delete-team" data-id="${esc(tm.id)}">Delete</button>
       </div>
     </li>`).join('');
@@ -202,8 +202,9 @@ export function bind(root, rerender) {
         else st.agents = st.agents.map((a) => (a.id === data.id ? data : a));
       });
       toast(isNew ? `${data.name} is ready` : 'Changes saved');
-      // Hourly, daily and weekly agents run on the server's automations cron.
-      syncAgentSchedule(before, saved).catch((err) => toast(err.message));
+      // Hourly, daily and weekly agents run on the server's automations cron. An agent deleted
+      // meanwhile (another device, via sync) was not saved, so it must not get a schedule either.
+      if (isNew || before) syncAgentSchedule(before, saved).catch((err) => toast(err.message));
     } else if (form.id === 'team-form') {
       if (teamDraft.agentIds.length < 2) { toast('Pick at least two agents'); return; }
       const name = fd.get('name').trim();
