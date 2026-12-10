@@ -33,7 +33,7 @@ function card(f, index) {
   return `
   <article class="run ${esc(j.status)}">
     <button class="run-head" data-action="toggle" data-id="${esc(f.id)}" aria-expanded="${open}">
-      <span class="status-pill ${esc(j.status)}">${STATUS[j.status] || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
+      <span class="status-pill ${esc(j.status)}">${(Object.hasOwn(STATUS, j.status) && STATUS[j.status]) || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
       <span class="tag">${esc(j.product)}</span>
       <span class="run-title">${esc(j.title)}</span>
       <span class="muted small">${ago(f.createdAt)}</span>

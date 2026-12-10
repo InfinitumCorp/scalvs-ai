@@ -45,7 +45,7 @@ const ICON = {
 
 function message(r, st, i) {
   const busy = st.status === 'running';
-  const label = st.status === 'done' ? '' : statusLabel[st.status];
+  const label = st.status === 'done' ? '' : (Object.hasOwn(statusLabel, st.status) ? statusLabel[st.status] : undefined);
   const tools = st.output && !busy ? `
     <div class="msg-tools">
       <button class="tool" data-action="copy" data-id="${esc(r.id)}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
