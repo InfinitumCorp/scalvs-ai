@@ -384,3 +384,49 @@ test('syncAgentSchedule: a failed reply whose error is not text (or a JSON null 
   await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply('null')), { message: 'Could not update the schedule (500)' });
   await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply(JSON.stringify({ error: 'Too many automations' }))), { message: 'Too many automations' });
 });
+
+test('the cron claims an automation on the current list before its model call (Run now then waits; a pause or a Run now since the tick began is kept)', async () => {
+  const past = Date.now() - 1000;
+  const setup = () => {
+    const env = makeEnv();
+    env._m.set('auto:index', JSON.stringify(['c']));
+    env._m.set('auto:c', JSON.stringify([
+      { id: 'x', task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [] },
+      { id: 'y', task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [] },
+    ]));
+    return env;
+  };
+  const stored = (env) => JSON.parse(env._m.get('auto:c'));
+  // Read 1: runDue loads the list. Read 2: the claim re-reads it. Read 3: the result is stored.
+  const onRead = (env, fn) => {
+    const get = env.CONNECT.get;
+    let reads = 0;
+    env.CONNECT.get = async (k) => { if (k === 'auto:c') fn(++reads); return get(k); };
+  };
+
+  // While the model works, the stored entry carries the running marker, so Run now gets the cooldown.
+  let env = setup();
+  let markedDuringRun = null;
+  onRead(env, (n) => { if (n === 3) markedDuringRun = stored(env).find((a) => a.id === 'x').running; });
+  assert.equal(await auto.runDue(env), 2);
+  assert.equal(typeof markedDuringRun, 'number');
+  assert.ok(stored(env).every((a) => a.runs.length === 1 && !('running' in a)), 'the marker is cleared with the result');
+
+  // Paused after the tick read the list: it does not run.
+  env = setup();
+  onRead(env, (n) => { if (n === 2) env._m.set('auto:c', JSON.stringify(stored(env).map((a) => (a.id === 'x' ? { ...a, enabled: false } : a)))); });
+  assert.equal(await auto.runDue(env), 1);
+  assert.equal(stored(env).find((a) => a.id === 'x').runs.length, 0);
+
+  // Started with Run now after the tick read the list: not started a second time.
+  env = setup();
+  onRead(env, (n) => { if (n === 2) env._m.set('auto:c', JSON.stringify(stored(env).map((a) => (a.id === 'x' ? { ...a, running: Date.now() } : a)))); });
+  assert.equal(await auto.runDue(env), 1);
+  assert.equal(stored(env).find((a) => a.id === 'x').runs.length, 0);
+
+  // Edits made to another automation while one runs are kept (the claim re-reads, not the tick's copy).
+  env = setup();
+  onRead(env, (n) => { if (n === 3) env._m.set('auto:c', JSON.stringify(stored(env).map((a) => (a.id === 'y' ? { ...a, task: 'edited' } : a)))); });
+  await auto.runDue(env);
+  assert.equal(stored(env).find((a) => a.id === 'y').task, 'edited');
+});

@@ -110,6 +110,20 @@ async function storeResult(env, owner, a) {
   return cur;
 }
 
+// Mark a due automation as running on the owner's list as it is now (re-read, so edits made since
+// are kept), the same marker "Run now" sets, so a "Run now" while the cron's model call is working
+// is held by the cooldown instead of starting a second paid run. Returns the fresh entry, or null
+// when it is gone, paused, no longer due or already running.
+async function claim(env, owner, id, now) {
+  const list = await load(env, owner);
+  const cur = list.find((x) => x.id === id);
+  if (!cur?.enabled || cur.next > now()) return null;
+  if (cur.running && now() - cur.running < RUNNING_STALE) return null;
+  cur.running = now();
+  await save(env, owner, list);
+  return cur;
+}
+
 async function execute(env, a) {
   // An account's automation runs with that account's connected apps (and their permissions).
   const req = actFor(new Request('https://scalvs.internal/api/run', {
@@ -155,9 +169,13 @@ export async function runDue(env, { now = Date.now } = {}) {
         // A marker older than RUNNING_STALE is from a run that died, so it no longer blocks.
         if (a.running && now() - a.running < RUNNING_STALE) continue;
         if (budget <= 0) { resumeAt = owner; break; }
+        // Claim it on the owner's current list first: an earlier run this tick can take minutes, so
+        // it may have been paused, deleted or started with "Run now" since the list was read.
+        const claimed = await claim(env, owner, a.id, now);
+        if (!claimed) continue;
         budget--;
-        await execute(env, a);
-        await storeResult(env, owner, a);
+        await execute(env, claimed);
+        await storeResult(env, owner, claimed);
       }
     } catch (e) {
       console.error('automations: owner skipped', e?.message || e);
