@@ -2,7 +2,8 @@
 // /api/forecast one step at a time, persists it, and resumes after reloads.
 // Without CONJURE_URL it runs a clearly labeled demo that simulates nothing.
 
-import { getState, update, uid, plan } from './store.js';
+import { getState, update, uid, plan, refresh } from './store.js';
+import { withLock, claimedLocks, forecastLock } from './tab-locks.js';
 import { REWARD_RULES } from './data.js';
 import { creditUsage } from './runner.js';
 
@@ -117,8 +118,13 @@ function drive(id) {
   if (drivers.has(id)) return;
   const handle = { stopped: false };
   drivers.set(id, handle);
-  const f = find(id);
-  (f.mode === 'live' ? driveLive(id, handle) : driveDemo(id, handle))
+  const { mode } = find(id);
+  // One tab drives a forecast at a time; a second tab waits and takes over if this one closes.
+  Promise.resolve(withLock(forecastLock(id), () => {
+    refresh();
+    if (handle.stopped) return undefined;
+    return mode === 'live' ? driveLive(id, handle) : driveDemo(id, handle);
+  }))
     .catch((err) => console.error('forecast driver stopped', err?.message || err))
     .finally(() => { if (drivers.get(id) === handle) drivers.delete(id); });
 }
@@ -217,12 +223,16 @@ export async function stopForecast(id) {
 }
 
 // Live forecasts are stateless on the server, so they resume after a reload.
-// Demo forecasts can't, and are stopped.
-export function resumeForecasts() {
-  getState().forecasts.filter((f) => f.job?.status === 'running' && !drivers.has(f.id)).forEach((f) => {
-    if (f.mode === 'live') drive(f.id);
-    else mutate(f.id, (x) => { x.job.status = 'stopped'; x.job.message = 'Interrupted by a page reload'; });
-  });
+// Demo forecasts can't, and are stopped unless another open tab is still running them.
+export async function resumeForecasts() {
+  const orphans = getState().forecasts.filter((f) => f.job?.status === 'running' && !drivers.has(f.id));
+  orphans.filter((f) => f.mode === 'live').forEach((f) => drive(f.id));
+  const demos = orphans.filter((f) => f.mode !== 'live').map((f) => f.id);
+  if (!demos.length) return;
+  const claimed = await claimedLocks();
+  refresh();
+  demos.filter((id) => !drivers.has(id) && !claimed.has(forecastLock(id)) && find(id)?.job.status === 'running')
+    .forEach((id) => mutate(id, (x) => { x.job.status = 'stopped'; x.job.message = 'Interrupted by a page reload'; }));
 }
 
 export async function askReportAgent(id, message) {

@@ -88,10 +88,14 @@ export async function withToken(env, entry, conn, fn) {
   }
 }
 
-async function saveConnection(env, sid, record, entry, conn) {
+async function saveConnection(env, sid, entry, conn) {
   conn.tools = await fetchTools(entry, conn);
   conn.connectedAt = Date.now();
   conn.error = null;
+  // Signing in and listing tools take seconds: add this connection to the record as it is now, so
+  // another app disconnected (or connected) meanwhile stays that way.
+  const record = await loadRecord(env, sid);
+  if (!entryFor(record, entry.id)) throw new Error('That connector no longer exists.');
   conn.perms = record.connections[entry.id]?.perms || {};
   record.connections[entry.id] = conn;
   await saveRecord(env, sid, record);
@@ -100,12 +104,14 @@ async function saveConnection(env, sid, record, entry, conn) {
 
 // After a slow remote call, write back only what it changed (tokens, error, and the tool list for a
 // refresh) into the record as it is now, so a disconnect or a permission change made meanwhile is kept.
-async function saveConnState(env, owner, conn, { tools = false } = {}) {
+const stateOf = (conn) => ({ tokens: JSON.stringify(conn.tokens), error: conn.error ?? null });
+async function saveConnState(env, owner, conn, was, { tools = false } = {}) {
   const fresh = await loadRecord(env, owner);
   const now = fresh.connections?.[conn.id];
   if (!now || now.connectedAt !== conn.connectedAt) return; // disconnected or reconnected meanwhile
-  now.tokens = conn.tokens;
-  now.error = conn.error ?? null;
+  // Unchanged here means someone else's newer value (a rotated token) must not be written over.
+  if (JSON.stringify(conn.tokens) !== was.tokens) now.tokens = conn.tokens;
+  if ((conn.error ?? null) !== was.error) now.error = conn.error ?? null;
   if (tools) now.tools = conn.tools;
   await saveRecord(env, owner, fresh);
 }
@@ -122,7 +128,7 @@ async function startOAuth(env, request, who, entry, { endpoint, tokenEndpoint, c
   return { redirect: url };
 }
 
-async function connect(env, request, who, record, entry, body) {
+async function connect(env, request, who, entry, body) {
   if (entry.kind === 'builtin') return json({ error: 'Built-in products are switched on in the app.' }, 400);
   const app = appFor(entry);
 
@@ -139,7 +145,7 @@ async function connect(env, request, who, record, entry, body) {
   if (token) {
     if (token.length > 4000) return json({ error: 'That token is too long.' }, 400);
     try {
-      return json({ connection: await saveConnection(env, who.owner, record, entry, { id: entry.id, name: entry.name, auth: 'token', tokens: { access_token: token } }) });
+      return json({ connection: await saveConnection(env, who.owner, entry, { id: entry.id, name: entry.name, auth: 'token', tokens: { access_token: token } }) });
     } catch (e) {
       return json({ error: e instanceof AuthRequired ? 'The server rejected that token.' : errText(e) }, 400);
     }
@@ -148,7 +154,7 @@ async function connect(env, request, who, record, entry, body) {
   let challenge;
   try {
     // Open servers need no sign-in at all.
-    return json({ connection: await saveConnection(env, who.owner, record, entry, { id: entry.id, name: entry.name, auth: 'none' }) });
+    return json({ connection: await saveConnection(env, who.owner, entry, { id: entry.id, name: entry.name, auth: 'none' }) });
   } catch (e) {
     if (!(e instanceof AuthRequired)) return json({ error: `Could not reach ${entry.name}: ${errText(e)}` }, 502);
     challenge = e.wwwAuthenticate;
@@ -196,7 +202,7 @@ async function callback(env, request) {
     let data = await exchangeCode({ endpoint: pending.tokenEndpoint, client, code: url.searchParams.get('code'), verifier: pending.verifier, redirectUri: pending.redirectUri, resource: pending.resource }, env);
     if (pending.app && APPS[pending.app].readToken) data = APPS[pending.app].readToken(data);
     if (!data.access_token) throw new Error('No access token was returned');
-    await saveConnection(env, owner, record, entry, {
+    await saveConnection(env, owner, entry, {
       id: entry.id, name: entry.name, auth: 'oauth', app: pending.app || null, client: pending.app ? null : pending.client,
       oauth: { token_endpoint: pending.tokenEndpoint, resource: pending.resource || null }, tokens: tokenSet(data),
     });
@@ -275,7 +281,7 @@ export async function handle(request, env) {
     const action = parts[1];
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-    if (action === 'connect') return withCookie(await connect(env, request, who, record, entry, body));
+    if (action === 'connect') return withCookie(await connect(env, request, who, entry, body));
 
     const conn = record.connections[entry.id];
     if (action === 'disconnect') {
@@ -286,10 +292,11 @@ export async function handle(request, env) {
     if (!conn) return json({ error: `${entry.name} is not connected.` }, 409);
 
     if (action === 'refresh') {
+      const was = stateOf(conn);
       try {
         conn.tools = await withToken(env, entry, conn, (c) => fetchTools(entry, c));
         conn.error = null;
-      } finally { await saveConnState(env, owner, conn, { tools: true }); }
+      } finally { await saveConnState(env, owner, conn, was, { tools: true }); }
       return json({ connection: publicConnection(conn) });
     }
     if (action === 'tools' && parts[2]) {
@@ -302,10 +309,11 @@ export async function handle(request, env) {
       const tool = conn.tools.find((t) => t.name === body.tool);
       if (!tool) return json({ error: 'No such tool' }, 404);
       const args = body.args && typeof body.args === 'object' ? body.args : {};
+      const was = stateOf(conn);
       try {
         const out = await withToken(env, entry, conn, (c) => runTool(entry, c, tool.name, args));
         return json({ ...out, text: out.text.slice(0, 20000) });
-      } finally { await saveConnState(env, owner, conn); }
+      } finally { await saveConnState(env, owner, conn, was); }
     }
     return json({ error: 'Unknown action' }, 404);
   } catch (e) {
@@ -345,7 +353,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
       if (!allowed(conn, t) || tools.length >= limit) continue;
       const safe = `${conn.id}_${t.name}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
       tools.push({
-        name: safe, label: `${entry.name} · ${t.name}`,
+        name: safe, label: `${entry.name} · ${t.name}`, readOnly: isReadOnlyTool(t),
         description: `[${entry.name}] ${t.description || t.name}`.slice(0, 1000),
         inputSchema: t.inputSchema || { type: 'object', properties: {} },
         async run(args) {

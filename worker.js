@@ -55,6 +55,32 @@ export function rateLimitKey(request, env) {
 
 export const MAX_API_BODY = 16 * 1024 * 1024;
 
+const tooLarge = () => new Response(JSON.stringify({ error: 'Request too large.' }), {
+  status: 413, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json' },
+});
+
+/**
+ * A chunked upload declares no content-length, so it is counted as it is read. Returns the request
+ * with its body buffered, or null as soon as it passes the limit (the rest is never read).
+ */
+async function boundedBody(request, limit) {
+  if (!request.body || request.headers.has('content-length')) return request;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Request(request, { body: await new Blob(chunks).arrayBuffer() });
+}
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -77,11 +103,7 @@ export default {
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
     // No API takes more than ~13 MB (a share with images); a larger declared body is refused before
     // any handler parses it, so one request can't fill the isolate's memory.
-    if (Number(request.headers.get('content-length')) > MAX_API_BODY) {
-      return new Response(JSON.stringify({ error: 'Request too large.' }), {
-        status: 413, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json' },
-      });
-    }
+    if (Number(request.headers.get('content-length')) > MAX_API_BODY) return tooLarge();
     // Model calls cost money and the API is public: cap POSTs per client IP.
     if (request.method === 'POST' && env.API_LIMIT) {
       const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });
@@ -91,9 +113,11 @@ export default {
         });
       }
     }
+    const bounded = await boundedBody(request, MAX_API_BODY);
+    if (!bounded) return tooLarge();
     const call = async () => {
       try {
-        return await handler(request, env, ctx);
+        return await handler(bounded, env, ctx);
       } catch (err) {
         if (err instanceof FreeAllowanceUsed) {
           return new Response(JSON.stringify({ error: err.message }), {
@@ -111,7 +135,7 @@ export default {
     // x402: AI agents and scripts pay per request (default $0.001 USDC on Base); people on
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
     // OAuth, automations and sync are signed-in site features and are never gated.
-    const response = isConnectors || isAutomations || isSync ? await call() : await withX402(request, env, call);
+    const response = isConnectors || isAutomations || isSync ? await call() : await withX402(bounded, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
     // redirects (OAuth) keep their Location; Response.redirect headers are immutable, so copy

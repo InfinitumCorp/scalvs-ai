@@ -8,6 +8,7 @@ let list = null;     // null = loading
 let error = '';
 let busy = new Set();
 let open = null;     // automation id whose results are expanded
+let form = {};       // what is in the new-automation form: any state update re-renders the page
 let rerenderRef = () => {};
 
 async function api(path = '', opts = {}) {
@@ -62,13 +63,13 @@ export function render() {
     <h1>Automations</h1>
     <p class="muted">Agents that work on a schedule, even while this page is closed. Checked every 15 minutes.</p>
     <form id="auto-form" class="card stack">
-      <label>Task <textarea name="task" rows="2" maxlength="6000" required placeholder="e.g. Every morning, summarize the top AI news with sources"></textarea></label>
+      <label>Task <textarea name="task" rows="2" maxlength="6000" required placeholder="e.g. Every morning, summarize the top AI news with sources">${esc(form.task ?? '')}</textarea></label>
       <div class="row gap wrap">
-        <label>Agent <select name="agent">${s.agents.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label>
-        <label>Mode <select name="mode">${MODES.filter((m) => m.id !== 'imagine').map((m) => `<option value="${m.id}" ${m.id === 'deepsearch' ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label>
-        <label>Personality <select name="personality">${PERSONALITIES.map((p) => `<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
-        <label>Repeat <select name="every"><option value="hour">Every hour</option><option value="day" selected>Every day</option><option value="week">Every week</option></select></label>
-        <label>At (UTC) <select name="hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === 9 ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
+        <label>Agent <select name="agent">${s.agents.map((a) => `<option value="${esc(a.id)}" ${form.agent === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+        <label>Mode <select name="mode">${MODES.filter((m) => m.id !== 'imagine').map((m) => `<option value="${m.id}" ${m.id === (form.mode ?? 'deepsearch') ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label>
+        <label>Personality <select name="personality">${PERSONALITIES.map((p) => `<option value="${p.id}" ${form.personality === p.id ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
+        <label>Repeat <select name="every">${Object.entries(EVERY).map(([v, label]) => `<option value="${v}" ${v === (form.every ?? 'day') ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+        <label>At (UTC) <select name="hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === Number(form.hour ?? 9) ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
       </div>
       <div><button class="btn primary" type="submit">Create automation</button></div>
     </form>
@@ -81,6 +82,11 @@ export function bind(root, rerender) {
   rerenderRef = rerender;
   refresh();
   let creating = false; // a double click (or Enter twice) must not make the automation twice
+  const remember = (e) => {
+    if (e.target.name && e.target.closest?.('#auto-form')) form[e.target.name] = e.target.value;
+  };
+  root.addEventListener('input', remember);
+  root.addEventListener('change', remember);
   root.addEventListener('submit', async (e) => {
     if (e.target.id !== 'auto-form') return;
     e.preventDefault();
@@ -95,11 +101,12 @@ export function bind(root, rerender) {
         agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
       }) });
       toast('Automation created');
+      form = {};
       refresh();
     } catch (err) { toast(err.message); } finally { creating = false; }
   });
   root.addEventListener('change', async (e) => {
-    if (e.target.dataset.a !== 'toggle') return;
+    if (e.target.dataset?.a !== 'toggle') return;
     try { await api(`/${e.target.dataset.id}`, { method: 'POST', body: JSON.stringify({ enabled: e.target.checked }) }); refresh(); } catch (err) {
       e.target.checked = !e.target.checked; // the switch shows what the server still has
       toast(err.message);

@@ -127,15 +127,53 @@ export function normalizeSaved(saved, base = seed()) {
   return out;
 }
 
+// The saved text this tab last read or wrote: anything else in storage was written by another tab.
+let seen = null;
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return normalizeSaved(JSON.parse(raw));
+    if (raw) {
+      const saved = normalizeSaved(JSON.parse(raw));
+      seen = raw;
+      // A private chat is gone once its page is left (older builds wrote them here).
+      saved.runs = saved.runs.filter((r) => !r.private);
+      return saved;
+    }
   } catch { /* storage unavailable or unreadable: fall back to memory */ }
   return seed();
 }
 
 let state = load();
+
+/**
+ * Takes up what another tab saved since this tab last looked, so this tab's next save builds on it
+ * instead of replacing it. Listeners are told with { external: true }.
+ */
+export function refresh() {
+  let next;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw || raw === seen) return false;
+    next = normalizeSaved(JSON.parse(raw));
+    seen = raw;
+  } catch { return false; }
+  // Private chats are never saved, so only this tab's memory has them.
+  next.runs = [...state.runs.filter((r) => r.private), ...next.runs.filter((r) => !r.private)]
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  // A ReportAgent question this tab is still waiting on stays marked as asked.
+  const asking = new Set(state.forecasts.filter((f) => f.asking).map((f) => f.id));
+  next.forecasts.forEach((f) => { f.asking = asking.has(f.id); });
+  state = next;
+  notify({ external: true });
+  return true;
+}
+
+globalThis.addEventListener?.('storage', (e) => { if (e.key === KEY) refresh(); });
+
+function notify(info) {
+  listeners.forEach((fn) => fn(state, info));
+}
 
 /** Fresh starter agents, teams and vault (new ids), for an account signing in on a browser another account used. */
 export function starterDoc() {
@@ -143,12 +181,41 @@ export function starterDoc() {
   return { agents, teams, vault };
 }
 
+function write(value) {
+  try {
+    // Private chats stay in this tab's memory.
+    const raw = JSON.stringify(Array.isArray(value.runs) ? { ...value, runs: value.runs.filter((r) => !r?.private) } : value);
+    localStorage.setItem(KEY, raw);
+    seen = raw;
+    return true;
+  } catch { return false; }
+}
+
+// A lighter copy for a full localStorage: first without model thinking, then without the oldest
+// finished history. It never goes below what account sync keeps (25 runs, 10 forecasts), because a
+// synced item missing after a reload would count as deleted on every device.
+function lighter(source, runs, forecasts) {
+  const newest = (list, keep, active) => {
+    let n = 0;
+    return (Array.isArray(list) ? list : []).filter((x) => active(x) || n++ < keep);
+  };
+  return {
+    ...source,
+    runs: newest(source.runs, runs, (r) => r?.status === 'running' || r?.status === 'awaiting_approval')
+      .map((r) => (Array.isArray(r?.steps) ? { ...r, steps: r.steps.map(({ thinking, ...step }) => step) } : r)),
+    forecasts: newest(source.forecasts, forecasts, (f) => f?.job?.status === 'running'),
+  };
+}
+
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  // Without this, a full storage silently stopped saving everything, new agents and credits included.
+  if (write(state) || write(lighter(state, Infinity, Infinity))) return;
+  write(lighter(state, 25, 10));
 }
 
 export const getState = () => {
   const month = creditMonth();
+  if (!(state.wallet.creditMonth >= month)) refresh(); // another tab may already have started the month
   // Preserve legacy usage when upgrading; start tracking the period from now.
   if (!state.wallet.creditMonth) { state.wallet.creditMonth = month; persist(); }
   else if (state.wallet.creditMonth < month) {
@@ -161,9 +228,10 @@ export const getState = () => {
 };
 
 export function update(mutator) {
+  refresh();
   mutator(state);
   persist();
-  listeners.forEach((fn) => fn(state));
+  notify();
 }
 
 export function subscribe(fn) {
@@ -172,12 +240,13 @@ export function subscribe(fn) {
 }
 
 export function reset() {
+  refresh();
   // Keep the billing account and paid plan: resetting prototype data must not orphan a subscription.
   const { billing, plan } = state;
   state = seed();
   if (billing) Object.assign(state, { billing, plan });
   persist();
-  listeners.forEach((fn) => fn(state));
+  notify();
 }
 
 export const plan = () => PLANS[state.plan];

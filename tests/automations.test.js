@@ -384,3 +384,28 @@ test('syncAgentSchedule: a failed reply whose error is not text (or a JSON null 
   await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply('null')), { message: 'Could not update the schedule (500)' });
   await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply(JSON.stringify({ error: 'Too many automations' }))), { message: 'Too many automations' });
 });
+
+test('an automation paused while an earlier one is running does not run', async () => {
+  const env = makeEnv();
+  const base = { task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: 0, runs: [] };
+  env._m.set('auto:index', JSON.stringify(['q']));
+  env._m.set('auto:q', JSON.stringify([{ ...base, id: 'first' }, { ...base, id: 'second' }]));
+  const { put } = env.CONNECT;
+  let paused = false;
+  env.CONNECT.put = async (k, v) => {
+    // The first write marks "first" as running; the person pauses "second" right then.
+    if (k === 'auto:q' && !paused) {
+      paused = true;
+      const list = JSON.parse(v);
+      assert.ok(list[0].running, 'the run is marked before the model is called');
+      list[1].enabled = false;
+      return put(k, JSON.stringify(list));
+    }
+    return put(k, v);
+  };
+  assert.equal(await auto.runDue(env), 1);
+  const [first, second] = JSON.parse(env._m.get('auto:q'));
+  assert.equal(first.runs.length, 1);
+  assert.equal(first.running, undefined);
+  assert.equal(second.runs.length, 0);
+});

@@ -85,7 +85,10 @@ async function callCustom(p, body, tier, signal, timeoutMs) {
         method: 'POST', headers: headersFor(p), signal: signal ? AbortSignal.any([signal, guard]) : guard,
         body: JSON.stringify(p.kind === 'anthropic' ? toAnthropicBody(body, model) : { ...body, model }),
       });
-    } catch { cool(k, 30000); continue; }
+    } catch {
+      if (signal?.aborted) throw new AiUnavailable('aborted'); // the caller left; the model did nothing wrong
+      cool(k, 30000); continue;
+    }
     if (res.ok) {
       if (p.kind !== 'anthropic') return { res, model, provider: p.name };
       return { res: body.stream ? fromAnthropicStream(res, model) : new Response(JSON.stringify(fromAnthropicMessage(await res.json(), model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };

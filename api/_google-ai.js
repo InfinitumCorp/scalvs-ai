@@ -223,6 +223,8 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
       });
     } catch {
       clearTimeout(timer);
+      // Stop or a closed tab says nothing about the model: don't bench it for everyone else.
+      if (signal?.aborted) throw new GoogleUnavailable('aborted');
       cool(model, 30000);
       continue;
     }

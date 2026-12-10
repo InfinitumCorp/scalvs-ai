@@ -78,11 +78,12 @@ function historyBlock(history) {
   return history.map((h) => `Q: ${h.q}\nA: ${h.a}`).join('\n\n');
 }
 
-async function planQueries(env, q, history, pro) {
+async function planQueries(env, q, history, pro, signal) {
   const prior = history.length ? `Earlier in this conversation:\n${historyBlock(history)}\n\n` : '';
   const { output } = await generate({
     env,
     key: process.env.ANTHROPIC_API_KEY,
+    signal,
     system: 'You write web search engine queries. Reply with the queries only, one per line, no numbering, no commentary.',
     user: `${prior}Today is ${today()}.\nQuestion: ${q}\n\nWrite ${pro ? 'up to 3 short, different' : '1 short'} web search ${pro ? 'queries that together answer' : 'query that answers'} the question. Make each one self-contained (resolve words like "it" or "they" from the conversation). Add the year when the question is about recent events.`,
   });
@@ -169,7 +170,7 @@ export async function POST(request, env, ctx) {
         if (depth === 'pro' || history.length) {
           send({ type: 'status', stage: 'planning' });
           try {
-            const planned = await planQueries(env, q, history, depth === 'pro');
+            const planned = await planQueries(env, q, history, depth === 'pro', gone.signal);
             if (planned.length) queries = depth === 'pro' && !history.length ? [q, ...planned].slice(0, 4) : planned;
           } catch { /* plan failed: search the question as typed */ }
           send({ type: 'queries', queries });

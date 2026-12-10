@@ -7,6 +7,7 @@
 
 import { cfg, kv as vaultKv, randomId, readUpTo } from './_vault.js';
 import { crawl, terms } from './_crawl.js';
+import { stripElements, stripTags } from './_html.js';
 
 export const THINK_MODEL = '@cf/qwen/qwq-32b';
 export const VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
@@ -16,9 +17,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
 const UA = 'Mozilla/5.0 (compatible; SCALVS-DeepSearch/1.0; +https://scalvs.app)';
-const strip = (html) => (typeof html === 'string' ? html : '')
-  .replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')
-  .replace(/<[^>]+>/g, ' ')
+const strip = (html) => stripTags(stripElements(typeof html === 'string' ? html : '', 'script|style|noscript|svg|nav|footer|header'))
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .replace(/\s+/g, ' ').trim();
 

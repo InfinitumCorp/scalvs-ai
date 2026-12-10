@@ -78,7 +78,9 @@ export async function advanceLocal(job, complete, model) {
       Object.assign(next, { sim: created, step: 'run_start', progress: Math.max(next.progress, 30),
         message: `Built a world of ${created.entities.length} entities and ${created.personas.length} persona agents` });
     } else if (sim.round < sim.rounds) {
-      const after = await step(complete, sim);
+      // step() edits the simulation as it goes: work on a copy, so a round that fails halfway is
+      // retried from the start instead of applying its first posts twice.
+      const after = await step(complete, structuredClone(sim));
       const s = after.stats.at(-1);
       Object.assign(next, {
         sim: after,

@@ -88,7 +88,7 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
     const id = nextId++;
     const res = await post({ jsonrpc: '2.0', id, method, params });
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
+      const text = await readUpTo(res, 1024).catch(() => '');
       throw new Error(`Connector answered ${res.status}${text ? `: ${text.slice(0, 160)}` : ''}`);
     }
     const type = res.headers.get('content-type') || '';
