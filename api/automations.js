@@ -137,6 +137,9 @@ async function execute(env, a) {
 // go first next tick instead of the same owners always winning. One owner's broken record never
 // stops the others. Returns how many automations ran.
 export async function runDue(env, { now = Date.now } = {}) {
+  // "Run now" and an earlier tick mark a run in progress before calling the model; don't start it a
+  // second time. A marker older than RUNNING_STALE is from a run that died, so it no longer blocks.
+  const isDue = (a) => Boolean(a?.enabled) && !(a.next > now()) && !(a.running && now() - a.running < RUNNING_STALE);
   const idx = await owners(env);
   if (!idx.length) return 0;
   // The cursor is the owner to start with (an id, not a position, so it survives index changes).
@@ -149,13 +152,17 @@ export async function runDue(env, { now = Date.now } = {}) {
     resumeAt = idx[(at + 1) % idx.length];
     try {
       const list = await load(env, owner);
-      for (const a of list) {
-        if (!a?.enabled || a.next > now()) continue;
-        // "Run now" marks a run in progress before calling the model; don't start it a second time.
-        // A marker older than RUNNING_STALE is from a run that died, so it no longer blocks.
-        if (a.running && now() - a.running < RUNNING_STALE) continue;
+      for (const queued of list) {
+        if (!isDue(queued)) continue;
         if (budget <= 0) { resumeAt = owner; break; }
+        // Read again: earlier runs in this tick took a while, and this one may have been paused,
+        // deleted or started elsewhere since.
+        const current = await load(env, owner);
+        const a = current.find((x) => x.id === queued.id);
+        if (!isDue(a)) continue;
         budget--;
+        a.running = now();
+        await save(env, owner, current);
         await execute(env, a);
         await storeResult(env, owner, a);
       }
