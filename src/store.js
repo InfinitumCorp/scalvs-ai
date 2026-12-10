@@ -75,6 +75,8 @@ const LISTS = ['agents', 'teams', 'runs', 'forecasts', 'vault'];
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 // The ReportAgent chat renders m.role / m.content of every message and sends them back as history.
 const isChatMsg = (m) => isObj(m) && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
+const SCHEDULES = ['none', 'hourly', 'daily', 'weekly'];
+
 export function normalizeSaved(saved, base = seed()) {
   if (!isObj(saved)) return base;
   const out = { ...base, ...saved };
@@ -83,7 +85,13 @@ export function normalizeSaved(saved, base = seed()) {
   // tm.agentIds.map, m.products.includes): a non-object entry or a missing list stopped the app.
   const withList = (list, field) => list.filter(isObj)
     .map((x) => (Array.isArray(x[field]) ? x : { ...x, [field]: [] }));
-  out.agents = withList(out.agents, 'tools');
+  // A Studio schedule is one of the Studio's choices: a missing or unknown one showed "runs " on the
+  // agent card. Tool names are text (the card, runner and Web-search check read them as such).
+  out.agents = withList(out.agents, 'tools').map((a) => ({
+    ...a,
+    tools: a.tools.filter((t) => typeof t === 'string'),
+    schedule: SCHEDULES.includes(a.schedule) ? a.schedule : 'none',
+  }));
   out.teams = withList(out.teams, 'agentIds');
   // A vault entry is its text (Connect lists it, runs and forecasts send it as context): one
   // without text showed "undefined" there.

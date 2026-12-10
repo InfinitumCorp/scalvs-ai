@@ -35,9 +35,15 @@ test('non-object agents, teams and vault entries are dropped and their lists fil
     teams: [7, { id: 't1', name: 'T' }],
     vault: [null, { id: 'm1', text: 'hi', products: 'SCALVS.ai' }],
   });
-  assert.deepEqual(out.agents, [{ id: 'a1', name: 'A', tools: [] }, { id: 'a2', tools: ['web'] }]);
+  assert.deepEqual(out.agents, [{ id: 'a1', name: 'A', tools: [], schedule: 'none' }, { id: 'a2', tools: ['web'], schedule: 'none' }]);
   assert.deepEqual(out.teams, [{ id: 't1', name: 'T', agentIds: [] }]);
   assert.deepEqual(out.vault, [{ id: 'm1', text: 'hi', products: [] }]);
+});
+
+test('saved agents keep a Studio schedule and text tool names only (card showed "runs " for a missing one)', () => {
+  const out = store.normalizeSaved({ agents: [{ id: 'a1', schedule: 'daily', tools: ['Web search', null, 3] }, { id: 'a2', schedule: 'constructor', tools: [] }, { id: 'a3', tools: [] }] });
+  assert.deepEqual(out.agents.map((a) => a.schedule), ['daily', 'none', 'none']);
+  assert.deepEqual(out.agents[0].tools, ['Web search']);
 });
 
 test('vault entries without text are dropped (Connect, runs and forecasts read m.text)', () => {
