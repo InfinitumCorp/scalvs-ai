@@ -85,7 +85,9 @@ export const PLUGINS = [
         const w = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_days=3&timezone=auto`);
         const c = w.current;
         if (!c || !Array.isArray(w.daily?.time)) return `No weather data for ${p.name}.`;
-        const days = w.daily.time.map((d, k) => `${d}: ${WEATHER_CODES[w.daily.weather_code[k]] || 'mixed'}, ${w.daily.temperature_2m_min[k]}–${w.daily.temperature_2m_max[k]}°C, rain chance ${w.daily.precipitation_probability_max[k] ?? '?'}%`);
+        // A partial reply (one daily series missing) shows "?" for that value instead of a TypeError.
+        const at = (series, k) => (Array.isArray(w.daily[series]) ? w.daily[series][k] : undefined) ?? '?';
+        const days = w.daily.time.map((d, k) => `${d}: ${WEATHER_CODES[at('weather_code', k)] || 'mixed'}, ${at('temperature_2m_min', k)}–${at('temperature_2m_max', k)}°C, rain chance ${at('precipitation_probability_max', k)}%`);
         return `${p.name}${p.admin1 ? `, ${p.admin1}` : ''}, ${p.country} (local time ${c.time})\nNow: ${WEATHER_CODES[c.weather_code] || 'mixed'}, ${c.temperature_2m}°C (feels ${c.apparent_temperature}°C), humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h\n${days.join('\n')}\nSource: open-meteo.com`;
       },
     },
@@ -101,7 +103,9 @@ export const PLUGINS = [
         if (!/^[A-Z]{3}$/.test(f) || !/^[A-Z]{3}$/.test(t)) return 'Use 3-letter currency codes.';
         if (f === t) return `${amount} ${f} = ${amount} ${t}`;
         const d = await getJson(`https://api.frankfurter.dev/v1/latest?amount=${Number(amount) || 1}&from=${f}&to=${t}`);
-        return `${d.amount} ${d.base} = ${d.rates?.[t]} ${t} (ECB reference rate, ${d.date}). Source: frankfurter.dev`;
+        const rate = d?.rates?.[t];
+        if (!Number.isFinite(rate)) return `No ECB reference rate for ${f} to ${t}.`;
+        return `${d.amount} ${d.base} = ${rate} ${t} (ECB reference rate, ${d.date}). Source: frankfurter.dev`;
       },
     },
   },
@@ -115,7 +119,8 @@ export const PLUGINS = [
         const title = s.query?.search?.[0]?.title;
         if (!title) return `No Wikipedia article found for "${topic}".`;
         const d = await getJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
-        return `${d.title}: ${d.extract}\nSource: ${d.content_urls?.desktop?.page || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`}`;
+        if (typeof d?.extract !== 'string' || !d.extract.trim()) return `No Wikipedia summary for "${title}".`;
+        return `${d.title || title}: ${d.extract}\nSource: ${d.content_urls?.desktop?.page || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`}`;
       },
     },
   },
