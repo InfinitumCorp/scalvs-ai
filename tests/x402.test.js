@@ -177,3 +177,40 @@ test('an unexpected handler error is a JSON 500 with security headers, and its d
     assert.ok(logged.some((l) => l.includes('kv exploded')));
   } finally { console.error = realError; }
 });
+
+test('the same signed authorization re-encoded is still one payment', async () => {
+  const authorization = { from: '0xAbC0000000000000000000000000000000000001', nonce: '0xFEED' };
+  const a = { x402Version: 2, payload: { signature: '0xsig', authorization } };
+  const b = { payload: { authorization: { nonce: '0xfeed', from: authorization.from.toLowerCase() }, signature: '0xsig' }, x402Version: 2, extra: ' ' };
+  let release;
+  const running = new Promise((r) => { release = r; });
+  let runs = 0;
+  const send = (payload) => withX402(agent({ 'PAYMENT-SIGNATURE': encode(payload) }), ON, async () => { runs++; await running; return ok(); }, { fetch: facilitator({ isValid: true }, { success: true }) });
+  const first = send(a);
+  await new Promise((r) => setTimeout(r, 20));
+  const second = await send(b);
+  release();
+  assert.equal((await first).status, 200);
+  assert.equal(second.status, 402);
+  assert.equal(runs, 1);
+});
+
+test('a streamed answer is settled only when it finishes without an error', async () => {
+  const sse = (...events) => () => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  const pay = async (nonce, run) => {
+    const calls = [];
+    const header = encode({ payload: { authorization: { from: '0x1', nonce } } });
+    const res = await withX402(agent({ 'PAYMENT-SIGNATURE': header }), ON, run, { fetch: facilitator({ isValid: true }, { success: true }, calls) });
+    return { res, settled: calls.some((c) => c.url.endsWith('/settle')), text: await res.text() };
+  };
+  const good = await pay('s1', sse({ type: 'text', text: 'hi' }, { type: 'done' }));
+  assert.equal(good.settled, true);
+  assert.match(good.text, /"hi"/);
+  assert.ok(good.res.headers.get('PAYMENT-RESPONSE'));
+  const failed = await pay('s2', sse({ type: 'text', text: 'h' }, { type: 'error', error: 'model failed' }));
+  assert.equal(failed.settled, false);
+  assert.match(failed.text, /model failed/);
+  assert.equal((await pay('s3', sse({ type: 'text', text: 'cut off' }))).settled, false);
+  // A failed run didn't use the payment up.
+  assert.equal((await pay('s2', sse({ type: 'done' }))).settled, true);
+});

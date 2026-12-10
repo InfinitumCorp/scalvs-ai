@@ -128,8 +128,16 @@ function challenge(config, request, error, baseHeaders = {}) {
 // since KV is eventually consistent. Released again if the call fails or does not settle.
 const claimed = new Set();
 const USED_TTL = 7 * 86400; // seconds; payment authorizations expire well before this
-async function claim(env, signature) {
-  const key = `x402:used:${await sha256(signature)}`;
+// What makes two payments the same one: the signed authorization (payer + nonce), not the header
+// text, which can be re-encoded endlessly (spacing, key order) around the same signature.
+function paymentId(payload) {
+  const auth = payload?.payload?.authorization;
+  if (typeof auth?.from === 'string' && typeof auth?.nonce === 'string') return `${auth.from}:${auth.nonce}`.toLowerCase();
+  return JSON.stringify(payload?.payload ?? payload);
+}
+
+async function claim(env, payment) {
+  const key = `x402:used:${await sha256(payment)}`;
   if (claimed.has(key)) return null;
   claimed.add(key);
   try {
@@ -180,19 +188,33 @@ export async function withX402(request, env, run, { fetch: fetchImpl = globalThi
   } catch {
     return challenge(config, request, 'facilitator_unavailable', baseHeaders);
   }
-  const hold = await claim(env, signature);
+  const hold = await claim(env, paymentId(payload));
   if (!hold) return challenge(config, request, 'payment_already_used', baseHeaders);
   let response;
   try { response = await run(); } catch (e) { await hold.release(); throw e; }
   if (!response.ok) { await hold.release(); return response; } // nothing delivered, nothing settled
+  // A stream answers 200 before the model has said anything. Agents pay for an answer, so read it
+  // to the end first and settle only if it finished without an error.
+  if ((response.headers.get('content-type') || '').includes('text/event-stream')) {
+    let text;
+    try { text = await response.text(); } catch { text = ''; }
+    const types = [...text.matchAll(/^data: *(\{.*)$/gm)].map((m) => { try { return JSON.parse(m[1]).type; } catch { return null; } });
+    response = new Response(text, { status: response.status, headers: response.headers });
+    if (!types.includes('done') || types.includes('error')) { await hold.release(); return response; }
+  }
+  // Not settled means not delivered: stop the answer so nothing keeps generating it.
+  const refuse = async (reason) => {
+    await hold.release();
+    response.body?.cancel().catch(() => {});
+    return challenge(config, request, reason, baseHeaders);
+  };
   let settled;
   try {
     settled = await facilitatorCall(config, '/settle', payload, requirements, fetchImpl);
   } catch {
-    await hold.release();
-    return challenge(config, request, 'settlement_failed', baseHeaders);
+    return refuse('settlement_failed');
   }
-  if (!settled?.success) { await hold.release(); return challenge(config, request, settled?.errorReason || 'settlement_failed', baseHeaders); }
+  if (!settled?.success) return refuse(settled?.errorReason || 'settlement_failed');
   hold.done();
   const out = new Headers(response.headers);
   out.set('PAYMENT-RESPONSE', b64encode(settled));
