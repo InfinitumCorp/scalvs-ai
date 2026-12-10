@@ -68,11 +68,11 @@ function editor() {
 
 function teams() {
   const s = getState();
-  const byId = Object.fromEntries(s.agents.map((a) => [a.id, a]));
+  const byId = new Map(s.agents.map((a) => [a.id, a])); // a Map: a team member id "constructor" read Object as the agent
   const list = s.teams.map((tm) => `
     <li class="team">
       <div><strong>${esc(tm.name)}</strong>
-      <span class="muted small">${tm.agentIds.map((id) => esc(byId[id]?.name || 'deleted')).join(' → ')}</span></div>
+      <span class="muted small">${tm.agentIds.map((id) => esc(byId.get(id)?.name || 'deleted')).join(' → ')}</span></div>
       <div class="row gap">
         <a class="btn sm primary" href="#/command?team=${esc(tm.id)}">Run</a>
         <button class="btn ghost sm" data-action="delete-team" data-id="${esc(tm.id)}">Delete</button>
