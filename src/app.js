@@ -20,17 +20,6 @@ const main = document.getElementById('main');
 let current = null;
 let root = null;
 
-// Runs interrupted by a page reload can't resume.
-update((st) => {
-  st.runs.forEach((r) => {
-    if (r.status === 'running') {
-      r.status = 'failed';
-      r.error = 'Interrupted by a page reload.';
-      r.steps.forEach((s) => { if (s.status === 'running' || s.status === 'queued') s.status = 'failed'; });
-    }
-  });
-});
-
 function routeName() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
   return Object.hasOwn(ROUTES, name) ? name : 'command'; // own views only: "#/constructor" is not a view
@@ -141,7 +130,13 @@ window.addEventListener('cumulus-id', (e) => {
   if (e.detail) { refreshPlan(planAttempts); sync.pull(); }
   else { refreshedFor = null; renderView(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.maybePull(); else sync.flush(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { sync.flush(); return; }
+  sync.maybePull();
+  // Work another tab was doing when it was closed.
+  recoverInterrupted();
+  resumeForecasts();
+});
 window.addEventListener('pagehide', () => { sync.flush(); });
 
 navigate();

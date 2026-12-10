@@ -266,7 +266,7 @@ test('interrupted demo forecasts are stopped on reload; live ones resume', async
     s.forecasts.push({ id: 'fc_demo', mode: 'demo', createdAt: 1, job: { ...job }, chat: [] });
     s.forecasts.push({ id: 'fc_live', mode: 'live', createdAt: 1, job: { ...job }, chat: [] });
   });
-  forecaster.resumeForecasts();
+  await forecaster.resumeForecasts();
   const get = (id) => store.getState().forecasts.find((f) => f.id === id);
   assert.equal(get('fc_demo').job.status, 'stopped');
   assert.equal(get('fc_live').job.status, 'running');

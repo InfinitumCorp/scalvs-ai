@@ -192,8 +192,9 @@ export function createSync({
   const pull = () => run({ pullFirst: true });
   const push = () => run({ pullFirst: false });
 
-  const unsubscribe = subscribe(() => {
-    if (applying || !account()) return;
+  const unsubscribe = subscribe((_state, info) => {
+    // A change another tab saved is that tab's to upload.
+    if (applying || info?.external || !account()) return;
     if (timer) clearTimer(timer);
     timer = setTimer(() => { timer = null; push(); }, delay);
   });

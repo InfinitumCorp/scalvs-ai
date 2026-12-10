@@ -2,7 +2,8 @@
 // approvals and stops, meters prototype credits. Draft completion never
 // settles rewards.
 
-import { getState, update, uid, plan } from './store.js';
+import { getState, update, uid, plan, subscribe, refresh } from './store.js';
+import { holdLock, releaseLock, claimedLocks, runLock } from './tab-locks.js';
 import { REWARD_RULES, TEMPLATES } from './data.js';
 import { enabledPlugins } from './grok.js';
 
@@ -14,6 +15,35 @@ const controllers = new Map(); // runId -> AbortController for the active step
 const runOpts = new Map();
 const media = new Map();
 export const mediaFor = (runId, i) => media.get(`${runId}:${i}`) || {};
+
+// While this tab is working on a run it holds the run's lock, so other tabs leave the run alone.
+function claim(runId, controller) {
+  holdLock(runLock(runId));
+  controllers.set(runId, controller);
+}
+// A new run: locked before it is saved, so no other tab ever sees it unowned; the controller is
+// registered after, because saving first takes up other tabs' changes, which don't have this run yet.
+function saveAndClaim(run, controller) {
+  holdLock(runLock(run.id));
+  update((st) => { st.runs.unshift(run); });
+  controllers.set(run.id, controller);
+}
+function unclaim(runId) {
+  controllers.delete(runId);
+  releaseLock(runLock(runId));
+}
+
+// Stop, Clear history or Reset in another tab ends the work this tab is doing for that run.
+subscribe((state, info) => {
+  if (!info?.external) return;
+  for (const [runId, controller] of controllers) {
+    if (state.runs.find((r) => r.id === runId)?.status !== 'running' && !isPrivate(runId)) {
+      controller.abort();
+      unclaim(runId);
+    }
+  }
+});
+const isPrivate = (runId) => getState().runs.some((r) => r.id === runId && r.private);
 
 export async function checkLive() {
   try {
@@ -241,6 +271,7 @@ export function startRun({ task, agentIds, title, opts = {} }) {
     attached: [...(opts.images || []).map(() => 'image'), ...(opts.files || []).map((f) => f.name)],
   };
   runOpts.set(run.id, { ...opts, history: historyFor(opts.parentId) });
+  holdLock(runLock(run.id)); // before it is saved, so no other tab ever sees it unowned
   update((st) => {
     st.runs.unshift(run);
     let finished = 0;
@@ -258,20 +289,23 @@ function mutateRun(id, fn) {
 }
 
 async function advance(runId) {
+  refresh(); // Stop in another tab must be seen before the next step is charged
   const run = getState().runs.find((r) => r.id === runId);
   if (!run || run.status !== 'running') return;
   const idx = run.current;
-  if (idx >= run.steps.length) return complete(runId);
+  if (idx >= run.steps.length) { releaseLock(runLock(runId)); return complete(runId); }
 
   const step = run.steps[idx];
   const agent = findAgent(step.agentId);
   if (!agent) {
     mutateRun(runId, (r) => { r.status = 'failed'; r.error = 'Agent was deleted.'; r.steps[idx].status = 'failed'; });
+    releaseLock(runLock(runId));
     return;
   }
   // Check again after approvals or a plan change. Never charge beyond the limit.
   if (getState().wallet.creditsUsed + REWARD_RULES.creditsPerRun > plan().credits) {
     mutateRun(runId, r => { r.status = 'failed'; r.error = 'Not enough AI credits to continue this run.'; r.steps[idx].status = 'failed'; });
+    releaseLock(runLock(runId));
     return;
   }
   mutateRun(runId, (r, st) => {
@@ -281,7 +315,7 @@ async function advance(runId) {
 
   const previous = idx > 0 ? run.steps[idx - 1].output : undefined;
   const controller = new AbortController();
-  controllers.set(runId, controller);
+  claim(runId, controller);
   const stillRunning = (r) => !controller.signal.aborted && r.status === 'running' && r.steps[idx].status === 'running';
 
   // Throttle streamed text into state (each update re-renders and persists).
@@ -329,7 +363,7 @@ async function advance(runId) {
       r.error = err?.message || 'The agent step failed. Please retry.';
     });
   } finally {
-    if (controllers.get(runId) === controller) controllers.delete(runId);
+    if (controllers.get(runId) === controller) unclaim(runId);
   }
 }
 
@@ -339,7 +373,7 @@ export function stopRun(runId, reason) {
   const target = getState().runs.find(r => r.id === runId);
   if (!target || !isActive(target)) return;
   controllers.get(runId)?.abort();
-  controllers.delete(runId);
+  unclaim(runId);
   mutateRun(runId, (r) => {
     r.steps.forEach((st) => {
       if (st.status === 'running' || st.status === 'queued' || st.status === 'awaiting_approval') st.status = 'stopped';
@@ -350,18 +384,31 @@ export function stopRun(runId, reason) {
   });
 }
 
-// Runs persisted as "running" with no live controller were cut off by a page
-// reload. Stop them so they no longer hold credit reservations.
-export function recoverInterrupted() {
-  if (getState().runs.some((r) => r.private)) update((st) => { st.runs = st.runs.filter((r) => !r.private); });
-  getState().runs
-    .filter(r => r.status === 'running' && !controllers.has(r.id))
-    .forEach(r => stopRun(r.id, 'Interrupted when the page was closed or reloaded.'));
+// A run saved as "running" that no open tab is working on was cut off by a reload or a closed tab.
+// Fail it so it no longer holds credit reservations.
+export async function recoverInterrupted() {
+  const orphans = getState().runs.filter((r) => r.status === 'running' && !controllers.has(r.id)).map((r) => r.id);
+  if (!orphans.length) return;
+  const claimed = await claimedLocks();
+  refresh(); // the tab that had a run may have finished it just before letting go
+  const dead = new Set(orphans.filter((id) => !controllers.has(id) && !claimed.has(runLock(id))));
+  if (!getState().runs.some((r) => dead.has(r.id) && r.status === 'running')) return;
+  update((st) => {
+    st.runs.forEach((r) => {
+      if (!dead.has(r.id) || r.status !== 'running') return;
+      r.status = 'failed';
+      r.error = 'Interrupted by a page reload.';
+      r.finishedAt = Date.now();
+      r.steps.forEach((s) => { if (s.status === 'running' || s.status === 'queued') s.status = 'failed'; });
+    });
+  });
 }
 
 export function approve(runId) {
+  refresh(); // another tab may have approved or rejected it a moment ago
   const pending = getState().runs.find(r => r.id === runId);
   if (pending?.status !== 'awaiting_approval' || pending.steps[pending.current]?.status !== 'awaiting_approval') return;
+  holdLock(runLock(runId));
   mutateRun(runId, (r) => {
     r.steps[r.current].status = 'done';
     r.current += 1;
@@ -371,6 +418,7 @@ export function approve(runId) {
 }
 
 export function reject(runId) {
+  refresh(); // another tab may have approved or rejected it a moment ago
   const pending = getState().runs.find(r => r.id === runId);
   if (pending?.status !== 'awaiting_approval' || pending.steps[pending.current]?.status !== 'awaiting_approval') return;
   mutateRun(runId, (r) => {
@@ -435,9 +483,8 @@ export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
     private: opts.private || undefined,
     attached: [],
   };
-  update((st) => { st.runs.unshift(run); });
   const ctrl = new AbortController();
-  controllers.set(run.id, ctrl);
+  saveAndClaim(run, ctrl);
   (async () => {
     let answer = '';
     let sources = [];
@@ -488,7 +535,7 @@ export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
         if (!stopped) r.error = err.message || 'Search failed. Please retry.';
       });
     } finally {
-      controllers.delete(run.id);
+      unclaim(run.id);
     }
   })();
   return { run };
@@ -513,9 +560,8 @@ export function startScalvsAgentRun({ task, opts = {}, token }) {
     private: opts.private || undefined,
     attached: [],
   };
-  update((st) => { st.runs.unshift(run); });
   const ctrl = new AbortController();
-  controllers.set(run.id, ctrl);
+  saveAndClaim(run, ctrl);
   (async () => {
     try {
       const res = await fetch('api/openclaw', {
@@ -527,12 +573,12 @@ export function startScalvsAgentRun({ task, opts = {}, token }) {
       const data = (await res.json().catch(() => null)) || {};
       if (res.status === 401) throw new Error('Sign in with Cumulus ID to use @scalvs.');
       if (!res.ok || !data.mention) throw new Error((typeof data.error === 'string' && data.error) || 'Write a task after @scalvs.');
-      mutateRun(run.id, (r) => { r.steps[0].status = 'done'; r.steps[0].output = String(data.text || ''); r.status = 'completed'; r.verified = false; r.finishedAt = Date.now(); });
+      mutateRun(run.id, (r) => { if (r.status !== 'running') return; r.steps[0].status = 'done'; r.steps[0].output = String(data.text || ''); r.status = 'completed'; r.verified = false; r.finishedAt = Date.now(); });
     } catch (err) {
       const stopped = ctrl.signal.aborted;
-      mutateRun(run.id, (r) => { r.steps[0].status = stopped ? 'stopped' : 'failed'; r.status = stopped ? 'stopped' : 'failed'; r.finishedAt = Date.now(); if (!stopped) r.error = err.message; });
+      mutateRun(run.id, (r) => { if (r.status !== 'running') return; r.steps[0].status = stopped ? 'stopped' : 'failed'; r.status = stopped ? 'stopped' : 'failed'; r.finishedAt = Date.now(); if (!stopped) r.error = err.message; });
     } finally {
-      controllers.delete(run.id);
+      unclaim(run.id);
     }
   })();
   return { run };
