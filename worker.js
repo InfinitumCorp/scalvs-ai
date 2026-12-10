@@ -71,7 +71,9 @@ export default {
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
     if (!api) return env.ASSETS.fetch(request);
-    const handler = api[request.method];
+    // Own handlers only: a custom method such as "constructor" must not reach an inherited
+    // Object.prototype function (Object(request) would echo the request and its headers back).
+    const handler = Object.hasOwn(api, request.method) && typeof api[request.method] === 'function' ? api[request.method] : null;
     if (!handler) return new Response('Method Not Allowed', { status: 405, headers: SECURITY_HEADERS });
     // No API takes more than ~13 MB (a share with images); a larger declared body is refused before
     // any handler parses it, so one request can't fill the isolate's memory.

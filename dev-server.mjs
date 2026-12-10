@@ -46,7 +46,7 @@ createServer(async (req, res) => {
     const isAutomations = url.pathname.startsWith('/api/automations');
     const api = isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : APIS[url.pathname];
     if (api) {
-      const handler = api[req.method];
+      const handler = Object.hasOwn(api, req.method) && typeof api[req.method] === 'function' ? api[req.method] : null;
       if (!handler) { res.writeHead(405).end(); return; }
       const chunks = [];
       for await (const c of req) chunks.push(c);
