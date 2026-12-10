@@ -17,7 +17,6 @@ export class AuthRequired extends Error {
 async function readSseFor(res, id) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
   const answer = (event) => {
     const data = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
     if (!data) return null;
@@ -25,22 +24,49 @@ async function readSseFor(res, id) {
     try { msg = JSON.parse(data); } catch { return null; }
     return msg?.id === id && ('result' in msg || 'error' in msg) ? msg : null;
   };
+  // The current event is kept as a list of parts and only new text is normalized and searched for the
+  // blank line (a CR at a chunk's end waits for the next chunk, so a CRLF split across two still
+  // counts). Joining and rescanning the whole buffer on every chunk was quadratic in an event's size.
+  let parts = [];
+  let size = 0;
+  let endsWithLf = false;
+  let cr = '';
   try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      // Normalize after joining, so a CRLF split across two network chunks still counts.
-      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
-      let cut;
-      while ((cut = buffer.indexOf('\n\n')) >= 0) {
-        const msg = answer(buffer.slice(0, cut));
-        buffer = buffer.slice(cut + 2);
+      let text = cr + decoder.decode(value, { stream: true });
+      cr = text.endsWith('\r') ? '\r' : '';
+      if (cr) text = text.slice(0, -1);
+      text = text.replace(/\r\n/g, '\n');
+      for (;;) {
+        let event = null;
+        if (endsWithLf && text[0] === '\n') {
+          event = parts.join('').slice(0, -1);
+          text = text.slice(1);
+        } else {
+          const cut = text.indexOf('\n\n');
+          if (cut >= 0) {
+            event = parts.join('') + text.slice(0, cut);
+            text = text.slice(cut + 2);
+          }
+        }
+        if (event === null) break;
+        parts = [];
+        size = 0;
+        endsWithLf = false;
+        const msg = answer(event);
         if (msg) return msg;
       }
-      if (buffer.length > MAX_ANSWER) throw new Error('The connector sent an oversized event');
+      if (text) {
+        parts.push(text);
+        size += text.length;
+        endsWithLf = text.endsWith('\n');
+      }
+      if (size > MAX_ANSWER) throw new Error('The connector sent an oversized event');
     }
     // A server that ends the stream right after its last event, without the blank line.
-    const msg = answer((buffer + decoder.decode()).replace(/\r\n?/g, '\n').trim());
+    const msg = answer((parts.join('') + cr + decoder.decode()).replace(/\r\n?/g, '\n').trim());
     if (msg) return msg;
   } finally { reader.cancel().catch(() => {}); }
   throw new Error('The connector closed the stream without answering');
@@ -88,7 +114,7 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
     const id = nextId++;
     const res = await post({ jsonrpc: '2.0', id, method, params });
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
+      const text = await readUpTo(res, 2048).catch(() => ''); // only the start is shown; a huge error body isn't held
       throw new Error(`Connector answered ${res.status}${text ? `: ${text.slice(0, 160)}` : ''}`);
     }
     const type = res.headers.get('content-type') || '';
