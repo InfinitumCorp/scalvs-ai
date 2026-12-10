@@ -17,7 +17,7 @@ function ensureLoaded() {
     .then(async (res) => {
       // A proxy error page is not JSON: show the normal message instead of a SyntaxError.
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data || !Array.isArray(data.steps)) throw new Error(data?.error || 'Not found');
+      if (!res.ok || !data || !Array.isArray(data.steps)) throw new Error((typeof data?.error === 'string' && data.error) || 'Not found');
       // Only the chat still asked for: a slower answer for a link opened earlier must not replace it.
       if (id === loadedId) snap = { ...data, steps: data.steps.filter((x) => x && typeof x === 'object') };
     })

@@ -81,7 +81,7 @@ export async function startForecast(input) {
       return { error: 'Could not reach SCALVS.ai to start the forecast. Check your connection and retry.' };
     }
     if (res.status === 503 && data?.mode === 'demo') liveStatus = false; // not configured (any other 503 is an error to retry)
-    else if (!res.ok || !data.job) return { error: data.error || 'Could not start the forecast. Please retry.' };
+    else if (!res.ok || !data.job) return { error: (typeof data.error === 'string' && data.error) || 'Could not start the forecast. Please retry.' };
     else { job = data.job; mode = 'live'; }
   }
   if (!job) {
@@ -237,7 +237,8 @@ export async function askReportAgent(id, message) {
   if (f.mode === 'live') {
     try {
       const { res, data } = await post({ action: 'chat', job: f.job, message, history });
-      if (!res.ok || !data.reply) error = data.error || 'The ReportAgent could not answer. Please retry.';
+      // Only a text reply is shown; an error that isn't text reads as the plain message.
+      if (!res.ok || typeof data.reply !== 'string' || !data.reply) error = (typeof data.error === 'string' && data.error) || 'The ReportAgent could not answer. Please retry.';
       else reply = data.reply;
     } catch {
       error = 'The ReportAgent could not be reached. Please retry.';

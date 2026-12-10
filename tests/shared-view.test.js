@@ -20,3 +20,11 @@ test('the answer for an earlier link does not replace the open one', async () =>
   assert.match(html, /B task/);
   assert.doesNotMatch(html, /A task/);
 });
+
+test('an error that is not text reads as "Not found", not "[object Object]"', async () => {
+  globalThis.location.hash = '#/shared?id=c';
+  view.render();
+  pending.c(Response.json({ error: { code: 404 } }, { status: 404 }));
+  await tick(); await tick();
+  assert.match(view.render(), /Not found/);
+});
