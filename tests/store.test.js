@@ -40,6 +40,11 @@ test('non-object agents, teams and vault entries are dropped and their lists fil
   assert.deepEqual(out.vault, [{ id: 'm1', text: 'hi', products: [] }]);
 });
 
+test('vault entries without text are dropped (Connect, runs and forecasts read m.text)', () => {
+  const out = store.normalizeSaved({ vault: [{ id: 'm1', products: [] }, { id: 'm2', text: 5, products: [] }, { id: 'm3', text: 'kept', products: ['SCALVS.ai'] }] });
+  assert.deepEqual(out.vault.map((m) => m.id), ['m3']);
+});
+
 test('non-object wallet ledger entries are dropped (the Earnings table reads each one)', () => {
   const out = store.normalizeSaved({ wallet: { ledger: [null, 3, { id: 'tx1', at: 1, note: 'n', amount: 1, unit: 'SCLV' }] } });
   assert.deepEqual(out.wallet.ledger.map((t) => t.id), ['tx1']);

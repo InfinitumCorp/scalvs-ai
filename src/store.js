@@ -85,7 +85,9 @@ export function normalizeSaved(saved, base = seed()) {
     .map((x) => (Array.isArray(x[field]) ? x : { ...x, [field]: [] }));
   out.agents = withList(out.agents, 'tools');
   out.teams = withList(out.teams, 'agentIds');
-  out.vault = withList(out.vault, 'products');
+  // A vault entry is its text (Connect lists it, runs and forecasts send it as context): one
+  // without text showed "undefined" there.
+  out.vault = withList(out.vault.filter((m) => typeof m?.text === 'string'), 'products');
   // A forecast is driven by its job; one without (older copy, hand edit) would stop the app at start.
   // `asking` was a request in flight when the page closed: nothing is waiting for it any more.
   // A run is its steps (credit reserve, recovery and the run view all walk them).
