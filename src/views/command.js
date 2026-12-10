@@ -171,7 +171,9 @@ export function bind(root, rerender) {
       return;
     }
     const open = selectedRun();
-    const followUp = open && open.status !== 'running' && open.status !== 'awaiting_approval' ? { parentId: open.id, private: open.private || undefined } : {};
+    const parent = open && open.status !== 'running' && open.status !== 'awaiting_approval' ? open : null;
+    // The lock applies to every kind of run, @search and @scalvs included; a private chat's follow-ups stay private.
+    const followUp = { parentId: parent?.id, private: parent?.private || attachState.private || undefined };
     // "@scalvs <task>" or "@scalus <task>": the SCALVS agent on OpenClaw answers.
     if (mention === 'scalvs') {
       const res = startScalvsAgentRun({ task, opts: followUp, token: cidToken() });
