@@ -178,6 +178,25 @@ test("a shared browser: the next account sees its own copy, never the previous a
   assert.deepEqual(again.state.agents.map((x) => x.name), ['A private']);
 });
 
+test("a shared browser: none of the previous account's history stays or is uploaded to the next one", async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const storage = new Map();
+  const a = device(handler, env, 'cid_a', [], storage);
+  await a.s.pull();
+  // Past the sync budget, private and running items never reach A's server copy.
+  const run = (i, extra = {}) => ({ id: `run_${i}`, title: 't', task: `A secret ${i}`, status: 'completed', createdAt: 1000 + i, steps: [], ...extra });
+  a.edit((st) => { st.runs = [run(900, { private: true }), run(901, { status: 'running' }), ...Array.from({ length: 40 }, (_, i) => run(i))]; });
+  await a.s.flush();
+  const b = device(handler, env, 'cid_b', [], storage);
+  b.edit((st) => { st.runs = a.state.runs; });
+  assert.equal(await b.s.pull(), 'synced');
+  assert.deepEqual(b.state.runs, []);
+  const other = device(handler, env, 'cid_b', []);
+  await other.s.pull();
+  assert.deepEqual(other.state.runs || [], []);
+});
+
 test('an edit made while a save is in flight survives the 409 merge', async () => {
   const env = makeEnv();
   const handler = createSyncHandler({ verify });
