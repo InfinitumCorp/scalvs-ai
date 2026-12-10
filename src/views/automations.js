@@ -35,7 +35,7 @@ function card(a) {
     <div class="row between wrap gap">
       <div>
         <h3>${esc(a.name)}</h3>
-        <p class="small muted">${EVERY[a.every]}${a.every !== 'hour' ? ` at ${String(a.hour).padStart(2, '0')}:00 UTC` : ''} · ${esc(a.agent?.name || 'Agent')} · ${esc(MODES.find((m) => m.id === a.mode)?.label || 'Auto')}</p>
+        <p class="small muted">${Object.hasOwn(EVERY, a.every) ? EVERY[a.every] : esc(a.every)}${a.every !== 'hour' ? ` at ${String(a.hour).padStart(2, '0')}:00 UTC` : ''} · ${esc(a.agent?.name || 'Agent')} · ${esc(MODES.find((m) => m.id === a.mode)?.label || 'Auto')}</p>
         <p class="small">Next run: ${a.enabled ? when(a.next) : 'paused'} · Last run: ${last ? `${when(last.at)} ${last.ok ? '✓' : '✗'}` : 'never'}</p>
       </div>
       <div class="row gap wrap">
