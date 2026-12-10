@@ -93,7 +93,8 @@ export function normalizeSaved(saved, base = seed()) {
     .map((f) => ({ ...f, chat: Array.isArray(f.chat) ? f.chat : [], asking: false }));
   const wallet = isObj(saved.wallet) ? saved.wallet : {};
   out.wallet = { ...base.wallet, ...wallet };
-  if (!Array.isArray(out.wallet.ledger)) out.wallet.ledger = [];
+  // The Earnings table reads t.at / t.note / t.amount from every entry.
+  out.wallet.ledger = Array.isArray(out.wallet.ledger) ? out.wallet.ledger.filter(isObj) : [];
   if (!isObj(out.wallet.datasets)) out.wallet.datasets = {};
   if (out.wallet.exchange !== undefined && !isObj(out.wallet.exchange)) delete out.wallet.exchange; // rebuilt on use
   for (const n of ['creditsUsed', 'activity', 'sclv', 'sclvThisWeek', 'usd', 'adsDays']) if (!Number.isFinite(out.wallet[n])) out.wallet[n] = 0;

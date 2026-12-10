@@ -40,6 +40,11 @@ test('non-object agents, teams and vault entries are dropped and their lists fil
   assert.deepEqual(out.vault, [{ id: 'm1', text: 'hi', products: [] }]);
 });
 
+test('non-object wallet ledger entries are dropped (the Earnings table reads each one)', () => {
+  const out = store.normalizeSaved({ wallet: { ledger: [null, 3, { id: 'tx1', at: 1, note: 'n', amount: 1, unit: 'SCLV' }] } });
+  assert.deepEqual(out.wallet.ledger.map((t) => t.id), ['tx1']);
+});
+
 test('runs without a steps list are dropped and non-object steps removed (the credit reserve walks them at boot)', () => {
   const out = store.normalizeSaved({ runs: [{ id: 'r1' }, null, { id: 'r2', status: 'running', steps: [null, { status: 'queued' }] }] });
   assert.deepEqual(out.runs.map((r) => r.id), ['r2']);
