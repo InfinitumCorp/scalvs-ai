@@ -341,3 +341,18 @@ test('a JSON null body on the on/off switch is ignored (no TypeError / 500)', as
   assert.equal(res.status, 200);
   assert.equal((await res.json()).automation.enabled, true);
 });
+
+test('a cadence or Studio schedule naming an inherited property ("constructor", "toString") is not a real cadence', async () => {
+  const env = makeEnv();
+  const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Odd cadence', every: 'constructor' } });
+  assert.equal(a.res.status, 201);
+  assert.equal(a.data.automation.every, 'day');
+  const b = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Array cadence', every: ['hour'] } });
+  assert.equal(b.data.automation.every, 'day');
+  // "constructor" is not hourly/daily/weekly: it removes (or never creates) the agent's automation.
+  const s = await call(env, '/api/automations/agent/agt_p', { method: 'POST', cookie: sid('P'), body: { schedule: 'toString', agent: { name: 'P' } } });
+  assert.equal(s.res.status, 200);
+  assert.equal(s.data.automation, null);
+  const list = (await call(env, '/api/automations', { cookie: sid('P') })).data.automations;
+  assert.ok(!list.some((x) => x.agentId === 'agt_p'));
+});
