@@ -269,12 +269,31 @@ export function parseRobots(txt, agent = ROBOTS_AGENT) {
   return chosen.flatMap((x) => x.rules).filter((r) => r.path);
 }
 
+// RFC 9309 path match: "*" is any run of characters, a final "$" anchors the end, otherwise the rule is
+// a prefix. Matched without a regex: "/*a*a*a*a*a*a*a*a*a*a*a*a*b" as ".*a.*a…" backtracked for over a
+// minute on a 41-character path, so a hostile robots.txt could stall a crawl. This greedy matcher keeps
+// one backtrack point (the last "*"), at most path × pattern steps.
+export function robotsPathMatches(rule, path) {
+  const anchored = rule.endsWith('$');
+  const pat = anchored ? rule.slice(0, -1) : `${rule}*`;
+  let p = 0;
+  let s = 0;
+  let star = -1;
+  let mark = 0;
+  while (s < path.length) {
+    if (p < pat.length && pat[p] === '*') { star = p++; mark = s; }
+    else if (p < pat.length && pat[p] === path[s]) { p++; s++; }
+    else if (star >= 0) { p = star + 1; s = ++mark; }
+    else return false;
+  }
+  while (p < pat.length && pat[p] === '*') p++;
+  return p === pat.length;
+}
+
 export function robotsAllows(rules, pathAndQuery) {
   let best = null;
   for (const r of rules) {
-    const src = r.path.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-    const re = new RegExp(`^${src.endsWith('$') ? src : `${src}`}`);
-    if (!re.test(pathAndQuery)) continue;
+    if (!robotsPathMatches(r.path, pathAndQuery)) continue;
     const len = r.path.length;
     if (!best || len > best.len || (len === best.len && r.allow)) best = { len, allow: r.allow };
   }

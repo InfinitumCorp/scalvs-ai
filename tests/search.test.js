@@ -36,6 +36,20 @@ Disallow: /*.pdf$
   assert.equal(robotsAllows(parseRobots('User-agent: *\nDisallow:'), '/a'), true);
 });
 
+test('robots.txt wildcards are matched without backtracking (a hostile rule cannot stall the crawl)', () => {
+  const t = Date.now();
+  // As a regex (".*a.*a…b") this ran for over a minute on a 41-character path.
+  assert.equal(robotsAllows(parseRobots(`User-agent: *\nDisallow: /${'*a'.repeat(12)}*b\n`), `/${'a'.repeat(40)}`), true);
+  assert.equal(robotsAllows(parseRobots(`User-agent: *\nDisallow: /${'*a'.repeat(200)}*b\n`), `/${'a'.repeat(2000)}b`), false);
+  assert.ok(Date.now() - t < 1000, `took ${Date.now() - t} ms`);
+  const rules = parseRobots('User-agent: *\nDisallow: /*.php$\nDisallow: /a*b*c\nAllow: /a*b*c/ok');
+  assert.equal(robotsAllows(rules, '/x/index.php'), false);
+  assert.equal(robotsAllows(rules, '/x/index.php?q=1'), true);
+  assert.equal(robotsAllows(rules, '/a-b-c-d'), false);
+  assert.equal(robotsAllows(rules, '/a-b-c/ok/1'), true);
+  assert.equal(robotsAllows(rules, '/a-c-b'), true);
+});
+
 test('extraction keeps the article, drops scripts and navigation, decodes escaped tags', () => {
   const page = extract(html(`
     <nav>${para('Home About Contact Pricing Careers Blog Login Signup Menu')}</nav>
