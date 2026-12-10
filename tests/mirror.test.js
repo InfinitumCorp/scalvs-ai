@@ -93,3 +93,20 @@ test('request targets that are not plain paths are refused (no open proxy)', asy
     assert.deepEqual(seen, ['https://origin.test/ok?x=1']);
   } finally { server.close(); }
 });
+
+test('a slow visitor holds back the upstream read instead of buffering the whole reply', async () => {
+  let pulled = 0;
+  const body = new ReadableStream({
+    pull(c) { pulled += 1; if (pulled > 20) c.close(); else c.enqueue(new Uint8Array(1024)); },
+  }, { highWaterMark: 0 });
+  const { EventEmitter } = await import('node:events');
+  const res = Object.assign(new EventEmitter(), { writeHead() {}, write: () => false, end() { this.ended = true; } });
+  const handler = createHandler({ origin: 'https://origin.test', fetchImpl: async () => new Response(body) });
+  const done = handler({ method: 'GET', url: '/big', headers: {}, socket: {} }, res);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(pulled, 1, 'nothing more is read until the visitor takes the first piece');
+  while (!res.ended) { res.emit('drain'); await new Promise((r) => setTimeout(r, 1)); }
+  await done;
+  assert.equal(pulled, 21);
+  assert.equal(res.listenerCount('drain'), 0);
+});
