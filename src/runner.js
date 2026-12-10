@@ -212,6 +212,10 @@ function historyFor(parentId) {
   });
 }
 
+// A run's mode, skill and conversation. They live in memory; after a reload (approving a team's next
+// step) they are rebuilt from the saved run.
+const optsFor = (run) => runOpts.get(run.id) || { mode: run.kind, skill: run.skill, private: run.private, history: historyFor(run.parentId) };
+
 export function startRun({ task, agentIds, title, opts = {} }) {
   if (typeof task !== 'string' || !task.trim() || task.length > 6000) return { error: 'Enter a task between 1 and 6000 characters.' };
   if (!Array.isArray(agentIds) || !agentIds.length || agentIds.some(id => !findAgent(id))) return { error: 'Choose existing agents for every team step.' };
@@ -293,7 +297,7 @@ async function advance(runId) {
   const onText = (text) => { pending = text; if (!timer) timer = setTimeout(flush, 80); };
 
   try {
-    const { output, mode, extra = {} } = await callAgent(agent, run.task, previous, { signal: controller.signal, onText, opts: { ...(runOpts.get(runId) || {}), ...(idx > 0 ? { images: [], files: [] } : {}) } });
+    const { output, mode, extra = {} } = await callAgent(agent, run.task, previous, { signal: controller.signal, onText, opts: { ...optsFor(run), ...(idx > 0 ? { images: [], files: [] } : {}) } });
     if (extra.image || extra.shots?.length) media.set(`${runId}:${idx}`, { image: extra.image, shots: extra.shots });
     clearTimeout(timer);
     let next = false;
