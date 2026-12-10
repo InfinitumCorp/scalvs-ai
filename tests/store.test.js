@@ -50,3 +50,9 @@ test('runs without a steps list are dropped and non-object steps removed (the cr
   assert.deepEqual(out.runs.map((r) => r.id), ['r2']);
   assert.deepEqual(out.runs[0].steps, [{ status: 'queued' }]);
 });
+
+test('forecast chat keeps only user/assistant messages with text (the chat view reads m.role / m.content of each)', () => {
+  const chat = [null, 'hi', { role: 'user', content: 'Why?' }, { role: 'system', content: 'x' }, { role: 'assistant', content: { a: 1 } }, { role: 'assistant', content: 'Because.' }];
+  const out = store.normalizeSaved({ forecasts: [{ id: 'fc1', job: { status: 'done' }, chat }] });
+  assert.deepEqual(out.forecasts[0].chat, [{ role: 'user', content: 'Why?' }, { role: 'assistant', content: 'Because.' }]);
+});

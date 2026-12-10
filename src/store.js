@@ -73,6 +73,8 @@ function seed() {
 // a list that isn't one, or a wallet that isn't an object, would stop the app at start.
 const LISTS = ['agents', 'teams', 'runs', 'forecasts', 'vault'];
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+// The ReportAgent chat renders m.role / m.content of every message and sends them back as history.
+const isChatMsg = (m) => isObj(m) && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
 export function normalizeSaved(saved, base = seed()) {
   if (!isObj(saved)) return base;
   const out = { ...base, ...saved };
@@ -90,7 +92,7 @@ export function normalizeSaved(saved, base = seed()) {
   out.runs = out.runs.filter((r) => isObj(r) && Array.isArray(r.steps))
     .map((r) => (r.steps.every(isObj) ? r : { ...r, steps: r.steps.filter(isObj) }));
   out.forecasts = out.forecasts.filter((f) => isObj(f) && isObj(f.job))
-    .map((f) => ({ ...f, chat: Array.isArray(f.chat) ? f.chat : [], asking: false }));
+    .map((f) => ({ ...f, chat: Array.isArray(f.chat) ? f.chat.filter(isChatMsg) : [], asking: false }));
   const wallet = isObj(saved.wallet) ? saved.wallet : {};
   out.wallet = { ...base.wallet, ...wallet };
   // The Earnings table reads t.at / t.note / t.amount from every entry.
