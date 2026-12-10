@@ -91,6 +91,9 @@ test('anthropic adapter maps messages, tools and the reply', async () => {
   const out = await res.json();
   assert.equal(out.choices[0].message.content, 'ok'); assert.equal(out.choices[0].message.tool_calls[0].function.arguments, '{"a":1}');
   assert.equal(toAnthropicBody({ messages: [] }, 'm').max_tokens, 2000); assert.ok(fromAnthropicMessage({}, 'm').choices);
+  // stop_reason maps through own keys only; an inherited name falls back to 'stop'.
+  assert.equal(fromAnthropicMessage({ stop_reason: 'max_tokens' }, 'm').choices[0].finish_reason, 'length');
+  assert.equal(fromAnthropicMessage({ stop_reason: 'constructor' }, 'm').choices[0].finish_reason, 'stop');
 });
 
 test('fails over from a custom provider to the next one', async () => {
