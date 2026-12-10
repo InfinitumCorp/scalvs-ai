@@ -33,7 +33,7 @@ update((st) => {
 
 function routeName() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  return ROUTES[name] ? name : 'command';
+  return Object.hasOwn(ROUTES, name) ? name : 'command'; // own views only: "#/constructor" is not a view
 }
 
 function renderView() {
