@@ -356,3 +356,22 @@ test('a cadence or Studio schedule naming an inherited property ("constructor", 
   const list = (await call(env, '/api/automations', { cookie: sid('P') })).data.automations;
   assert.ok(!list.some((x) => x.agentId === 'agt_p'));
 });
+
+test('a stored list that is not an array, or holds null entries, does not break requests or the cron', async () => {
+  const { sha256 } = await import('../api/_vault.js');
+  const env = makeEnv();
+  const owner = await sha256(`auto:${sid('N')}`);
+  env._m.set(`auto:${owner}`, JSON.stringify([null, 7, { id: 'ok', task: 't', agent: {}, every: 'day', enabled: true, next: 0, runs: [] }]));
+  env._m.set('auto:index', JSON.stringify([owner]));
+  const got = await call(env, '/api/automations', { cookie: sid('N') });
+  assert.equal(got.res.status, 200);
+  assert.deepEqual(got.data.automations.map((a) => a.id), ['ok']);
+  assert.equal((await call(env, '/api/automations/agent/ag1', { method: 'POST', cookie: sid('N'), body: { schedule: 'daily', agent: { name: 'A' } } })).res.status, 200);
+  assert.equal((await call(env, '/api/automations/missing', { method: 'DELETE', cookie: sid('N') })).res.status, 404);
+  assert.equal(await auto.runDue(env), 1);
+  env._m.set(`auto:${owner}`, JSON.stringify({ id: 'not-a-list' }));
+  const obj = await call(env, '/api/automations', { cookie: sid('N') });
+  assert.equal(obj.res.status, 200);
+  assert.deepEqual(obj.data.automations, []);
+  assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { task: 'Fresh' } })).res.status, 201);
+});

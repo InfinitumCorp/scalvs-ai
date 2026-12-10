@@ -59,7 +59,12 @@ async function getJson(env, key) {
   if (!v) return null;
   try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; }
 }
-const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
+// Only object entries count: a stored list that isn't an array, or a null entry in it (a bad
+// write, a hand-edited record), would otherwise stop every request and the cron at x.id.
+const load = async (env, owner) => {
+  const list = await getJson(env, `auto:${owner}`);
+  return Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+};
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
 async function addToIndex(env, owner) {
   const store = kv(env);
