@@ -36,7 +36,8 @@ export function decodeEntities(s) {
 const squash = (s) => s.replace(/\s+/g, ' ').trim();
 // Strip tags, decode, then strip again: escaped markup (&lt;a href…&gt;) decodes into tags.
 const TAG = /<\/?[a-z][a-z0-9-]*(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*\s*\/?>?/gi;
-const textOf = (html) => squash(decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(TAG, ' '));
+// Tag patterns stop at the next "<" ([^<>]) so an unclosed "<x" can't make each later "<" scan to the end.
+const textOf = (html) => squash(decodeEntities(html.replace(/<[^<>]+>/g, ' ')).replace(TAG, ' '));
 
 const STOP = new Set(('a an and are as at be but by can could did do does for from had has have how i if in into is it its '
   + 'me my no not of on or our so than that the their them then there these they this to too was we were what when where '
@@ -62,7 +63,7 @@ export const siteOf = (url) => { try { return new URL(url).hostname.replace(/^ww
 
 function metaTags(html) {
   const out = {};
-  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+  for (const tag of html.match(/<meta\b[^<>]*>/gi) || []) {
     const attrs = {};
     for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
     const name = (attrs.property || attrs.name || attrs.itemprop || '').toLowerCase();
@@ -71,36 +72,104 @@ function metaTags(html) {
   return out;
 }
 
-const DROP = /<(script|style|noscript|svg|template|iframe|object|form|nav|footer|header|aside|button|select|textarea|dialog|menu)\b[\s\S]*?<\/\1\s*>/gi;
-const BLOCK = /<\/?(p|div|section|article|main|li|h[1-6]|br|hr|tr|td|th|blockquote|pre|dd|dt|table|ul|ol|figure|figcaption|summary|details)\b[^>]*>/gi;
+// A hostile (or broken) page must not cost seconds of CPU: lazy "<x>[\s\S]*?</x>" regexes rescan to the
+// end of the page from every unclosed "<x", which is quadratic (45k "<article>" took 12 s, 100k "<!--"
+// 88 s). These helpers find each closing tag once and stop looking for a tag after it has none.
+const DROP_TAGS = 'script|style|noscript|svg|template|iframe|object|form|nav|footer|header|aside|button|select|textarea|dialog|menu';
+const BLOCK = /<\/?(p|div|section|article|main|li|h[1-6]|br|hr|tr|td|th|blockquote|pre|dd|dt|table|ul|ol|figure|figcaption|summary|details)\b[^<>]*>/gi;
+
+// Removes <!-- comments -->; an unclosed one runs to the end of the page, as in a browser.
+function stripComments(html) {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', at);
+    if (open < 0) return out + html.slice(at);
+    out += `${html.slice(at, open)} `;
+    const close = html.indexOf('-->', open + 4);
+    if (close < 0) return out;
+    at = close + 3;
+  }
+}
+
+// Removes <tag ...>...</tag> for the DROP_TAGS (the first closing tag ends it; an unclosed one is kept).
+function dropElements(html) {
+  const open = new RegExp(`<(${DROP_TAGS})\\b`, 'gi');
+  const unclosed = new Set();
+  let out = '';
+  let at = 0;
+  for (let m; (m = open.exec(html));) {
+    const name = m[1].toLowerCase();
+    if (unclosed.has(name)) continue;
+    const close = new RegExp(`<\\/${name}\\s*>`, 'gi');
+    close.lastIndex = open.lastIndex;
+    const c = close.exec(html);
+    if (!c) { unclosed.add(name); continue; }
+    out += `${html.slice(at, m.index)} `;
+    at = close.lastIndex;
+    open.lastIndex = at;
+  }
+  return out + html.slice(at);
+}
+
+// The inner HTML of each <tag ...>...</tag>, in order (the first closing tag ends one).
+function* inners(html, tag) {
+  const open = new RegExp(`<${tag}\\b[^<>]*>`, 'gi');
+  const close = new RegExp(`<\\/${tag}>`, 'gi');
+  for (let m; (m = open.exec(html));) {
+    close.lastIndex = open.lastIndex;
+    const c = close.exec(html);
+    if (!c) return; // no closing tag after this one, so none after any later one either
+    yield html.slice(open.lastIndex, c.index);
+    open.lastIndex = close.lastIndex;
+  }
+}
+const firstInner = (html, tag) => inners(html, tag).next().value;
 
 function longest(html, tag) {
   let best = '';
-  for (const m of html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))) {
-    if (m[1].length > best.length) best = m[1];
-  }
+  for (const inner of inners(html, tag)) if (inner.length > best.length) best = inner;
   return best;
+}
+
+// The <body> content: from the first <body> to the last </body> (undefined without both).
+function bodyOf(html) {
+  const m = /<body\b[^<>]*>/i.exec(html);
+  if (!m) return undefined;
+  const close = /<\/body>/gi;
+  close.lastIndex = m.index + m[0].length;
+  let last = -1;
+  for (let c; (c = close.exec(html));) last = c.index;
+  return last < 0 ? undefined : html.slice(m.index + m[0].length, last);
 }
 
 // HTML -> { title, description, site, published, paragraphs[], links[] }
 export function extract(html, url) {
-  html = String(html).slice(0, MAX_BYTES).replace(/<!--[\s\S]*?-->/g, ' ');
+  html = stripComments(String(html).slice(0, MAX_BYTES));
   const meta = metaTags(html.slice(0, 60_000));
-  const titleTag = textOf((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
-  const body = html.replace(DROP, ' ');
+  const titleTag = textOf(firstInner(html, 'title') || '');
+  const body = dropElements(html);
   // Main content: the longest <article>, else <main>, else <body>, else everything.
   const article = longest(body, 'article');
-  const mainEl = article.length > 1500 ? article : (longest(body, 'main') || (body.match(/<body\b[^>]*>([\s\S]*)<\/body>/i) || [])[1] || body);
+  const mainEl = article.length > 1500 ? article : (longest(body, 'main') || bodyOf(body) || body);
   const content = mainEl.length > 400 ? mainEl : body;
 
   const links = [];
-  for (const m of content.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    if (links.length >= 150) break;
+  // An <a> without a usable href is skipped without taking its text, so a link inside it still counts.
+  const aOpen = /<a\b[^<>]*>/gi;
+  const aClose = /<\/a>/gi;
+  for (let m; links.length < 150 && (m = aOpen.exec(content));) {
+    const href = /href\s*=\s*["']([^"'#][^"']*)["']/i.exec(m[0])?.[1];
+    if (!href) continue;
+    aClose.lastIndex = aOpen.lastIndex;
+    const c = aClose.exec(content);
+    if (!c) break; // no </a> after this one, so none after any later one either
     try {
-      const href = new URL(decodeEntities(m[1]), url);
-      const text = textOf(m[2]);
-      if (href.protocol === 'https:' && text.length >= 4) links.push({ url: href.toString(), text: text.slice(0, 160) });
+      const u = new URL(decodeEntities(href), url);
+      const text = textOf(content.slice(aOpen.lastIndex, c.index));
+      if (u.protocol === 'https:' && text.length >= 4) links.push({ url: u.toString(), text: text.slice(0, 160) });
     } catch { /* bad href */ }
+    aOpen.lastIndex = aClose.lastIndex;
   }
 
   const paragraphs = [];
@@ -114,12 +183,12 @@ export function extract(html, url) {
     total += line.length;
     if (total > MAX_TEXT) break;
   }
-  const h1 = textOf((content.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '');
+  const h1 = textOf(firstInner(content, 'h1') || '');
   return {
     title: (meta['og:title'] || titleTag || h1 || siteOf(url)).slice(0, 300),
     description: (meta['og:description'] || meta.description || '').slice(0, 500),
     site: (meta['og:site_name'] || siteOf(url)).slice(0, 80),
-    published: meta['article:published_time'] || meta['datepublished'] || meta['date'] || (html.match(/<time\b[^>]*datetime=["']([^"']+)/i) || [])[1] || '',
+    published: meta['article:published_time'] || meta['datepublished'] || meta['date'] || (html.match(/<time\b[^<>]*datetime=["']([^"']+)/i) || [])[1] || '',
     paragraphs,
     links,
   };

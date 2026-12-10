@@ -56,6 +56,28 @@ test('extraction keeps the article, drops scripts and navigation, decodes escape
   assert.deepEqual(page.links.map((l) => l.url), ['https://news.test/more/webb-galaxy-details']);
 });
 
+test('extraction stays fast on hostile markup (unclosed tags, comments and anchors) and keeps a link inside an <a> without href', () => {
+  const hostile = [
+    '<article>'.repeat(45000), '<script>'.repeat(50000), '<main>'.repeat(60000), '<title>'.repeat(60000),
+    '<a href="x">'.repeat(30000), '<h1>'.repeat(80000), '<meta a=b '.repeat(40000), '<!--'.repeat(100000),
+    '<time '.repeat(60000), '<'.repeat(400000), '<a '.repeat(100000), '<body>'.repeat(60000),
+  ];
+  for (const h of hostile) {
+    const t = Date.now();
+    extract(h, 'https://e.test/');
+    // Each took 2.6-88 s before (quadratic rescans to the end of the page); now tens of ms.
+    assert.ok(Date.now() - t < 2000, `${JSON.stringify(h.slice(0, 12))}… took ${Date.now() - t} ms`);
+  }
+  const page = extract(html(`<a name="top">Top <a href="https://e.test/in">Inner link text</a></a>
+    <!-- <p>${'hidden comment text '.repeat(3)}</p> -->${para('Visible paragraph of the page body that is long enough.')}
+    <SCRIPT type="x">${'bad() '.repeat(10)}</SCRIPT  >`), 'https://e.test/p');
+  assert.deepEqual(page.links.map((l) => l.url), ['https://e.test/in']);
+  assert.doesNotMatch(page.paragraphs.join(' '), /hidden comment|bad\(\)/);
+  assert.match(page.paragraphs.join(' '), /Visible paragraph/);
+  // An unclosed comment hides the rest of the page, as in a browser.
+  assert.doesNotMatch(extract(html(`${para('Before the comment opens.')}<!-- ${para('never shown')}`), 'https://e.test/c').paragraphs.join(' '), /never shown/);
+});
+
 test('passage ranking returns the passage about the question', () => {
   const filler = Array.from({ length: 6 }, (_, i) => `Unrelated paragraph number ${i} about cooking pasta, gardening tips and weather patterns in spring.`);
   const paragraphs = [...filler, 'Cloudflare Workers pricing charges for CPU time, not for time spent waiting on I/O, since the 2024 change.', ...filler];
