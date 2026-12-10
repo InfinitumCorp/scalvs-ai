@@ -112,6 +112,11 @@ the Earnings page shows them (`shared-view.test.js` new, `billing.test.js`).
 
 Result (02:52): `npm run check` OK, `npm test` 348/348, `npm run build` OK. No Android changes.
 
+Later (03:00): ids written into `data-id` attributes and the agent picker are HTML-escaped (defence in depth; normal
+ids render the same), and a JSON `null` POST body to `/api/automations/:id` (was a 500 TypeError) or
+`/api/connectors` is treated as empty (`automations.test.js` +1). `npm run check` OK, `npm test` 349/349,
+`npm run build` OK.
+
 ## 2 December 2026 build session (Claude Code)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the
