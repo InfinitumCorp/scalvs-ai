@@ -11,6 +11,9 @@ import { createSimulation, step, writeReport, ConjureError } from './_conjure-en
 export const LOCAL_LIMITS = { agents: 12, maxRounds: 6, maxCalls: 30, maxSimBytes: 400000 };
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
+const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const clampNum = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 const pct = (n) => `${Math.round(n * 100)}%`;
 
 // Rounds requested in the UI (5-40, MiroFish scale) mapped onto CONJURE rounds.
@@ -26,8 +29,35 @@ export function normalizeSim(raw, job) {
   if (raw.personas.length > LOCAL_LIMITS.agents) throw new ConjureError('Invalid forecast state');
   const rounds = Math.min(roundsFor(job), Number(raw.rounds) || 0);
   const round = Math.max(0, Math.min(rounds, Math.floor(Number(raw.round) || 0)));
+  // The engine reads these fields as their types (p.stance.toFixed, p.memory.slice, s.split.for…):
+  // each item is rebuilt with those types, so an edited copy can't stop a round or the analyst chat.
+  const pole = (v, d) => (typeof v === 'string' && v ? v.slice(0, 300) : d);
   return {
     ...raw,
+    id: text(raw.id, 100) || 'fc_local',
+    poles: { for: pole(raw.poles?.for, 'yes'), against: pole(raw.poles?.against, 'no') },
+    seedSummary: text(raw.seedSummary, 4000),
+    entities: raw.entities.filter(isObj).map((e) => ({ id: text(e.id, 100), name: text(e.name, 200), kind: text(e.kind, 20) || 'group', description: text(e.description, 1000) })),
+    relations: raw.relations.filter(isObj).map((r) => ({ from: text(r.from, 100), to: text(r.to, 100), type: text(r.type, 200) })),
+    facts: raw.facts.filter((f) => typeof f === 'string').map((f) => f.slice(0, 1000)),
+    personas: raw.personas.filter(isObj).map((p) => ({
+      id: text(p.id, 100), name: text(p.name, 200), ...(typeof p.entityId === 'string' ? { entityId: p.entityId.slice(0, 100) } : {}),
+      role: text(p.role, 300), traits: text(p.traits, 500), goals: text(p.goals, 500),
+      stance: clampNum(p.stance, -1, 1, 0), influence: Math.round(clampNum(p.influence, 1, 5, 2)),
+      memory: Array.isArray(p.memory) ? p.memory.filter((m) => typeof m === 'string').map((m) => m.slice(0, 1000)) : [],
+    })),
+    feed: raw.feed.filter(isObj).map((x) => ({
+      id: text(x.id, 100), round: clampNum(x.round, 0, 1000, 0), authorId: text(x.authorId, 100), text: text(x.text, 4000),
+      ...(typeof x.replyTo === 'string' ? { replyTo: x.replyTo.slice(0, 100) } : {}),
+      likes: clampNum(x.likes, 0, 1e6, 0), reposts: clampNum(x.reposts, 0, 1e6, 0),
+    })),
+    injections: raw.injections.filter(isObj).map((i) => ({ round: clampNum(i.round, 0, 1000, 0), text: text(i.text, 2000) })),
+    stats: raw.stats.filter(isObj).map((x) => ({
+      round: clampNum(x.round, 0, 1000, 0), posts: clampNum(x.posts, 0, 1e6, 0), replies: clampNum(x.replies, 0, 1e6, 0),
+      likes: clampNum(x.likes, 0, 1e6, 0), reposts: clampNum(x.reposts, 0, 1e6, 0), idle: clampNum(x.idle, 0, 1e6, 0),
+      meanStance: clampNum(x.meanStance, -1, 1, 0),
+      split: { for: clampNum(x.split?.for, 0, 1, 0), against: clampNum(x.split?.against, 0, 1, 0), undecided: clampNum(x.split?.undecided, 0, 1, 0) },
+    })),
     question: job.question,
     rounds,
     round,

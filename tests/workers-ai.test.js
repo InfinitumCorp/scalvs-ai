@@ -131,3 +131,36 @@ test('the browser cannot raise the server-side caps', async () => {
   const failed = (await (await post(forecast.POST, { action: 'advance', job: huge }, env)).json()).job;
   assert.equal(failed.status, 'failed');
 });
+
+test('a simulation sent back with wrong field types is rebuilt with the engine\'s types (no crash in chat or a round)', async () => {
+  const { normalizeSim, chatLocal, advanceLocal } = await import('../api/_conjure-local.js');
+  const job = { question: 'Will it rain?', rounds: 20, status: 'completed', report: '## Forecast', progress: 100, failures: 0 };
+  const raw = {
+    id: 5, rounds: 4, round: 1, poles: null,
+    personas: [{ id: 'a1', name: 'Ann', role: 'x', stance: '0.5', influence: 'big', memory: 'oops' }, null, 'p'],
+    feed: [{ id: 'p1', round: 1, authorId: 'a1', text: 7, likes: '3' }, null],
+    stats: [{ round: 1, split: null }], injections: [null], entities: [{ id: 'e1', name: 'E', kind: 3 }], relations: [], facts: [1, 'f'],
+  };
+  const sim = normalizeSim(raw, job);
+  assert.equal(sim.personas.length, 1);
+  assert.equal(sim.personas[0].stance, 0);
+  assert.equal(sim.personas[0].influence, 2);
+  assert.deepEqual(sim.personas[0].memory, []);
+  assert.equal(sim.feed[0].text, '');
+  assert.equal(sim.feed[0].likes, 0);
+  assert.deepEqual(sim.stats[0].split, { for: 0, against: 0, undecided: 0 });
+  assert.deepEqual(sim.poles, { for: 'yes', against: 'no' });
+  assert.deepEqual(sim.facts, ['f']);
+  assert.equal(typeof sim.id, 'string');
+
+  let prompt = '';
+  const reply = await chatLocal({ ...job, sim: raw }, 'Why?', [], async (_s, u) => { prompt = u; return ' Because. '; });
+  assert.equal(reply, 'Because.');
+  assert.match(prompt, /Ann, x: stance 0\.00/);
+
+  // A round over the rebuilt copy reaches the model instead of failing on p.stance.toFixed.
+  let called = 0;
+  const next = await advanceLocal({ ...job, status: 'running', step: 'run_start', sim: raw }, async () => { called++; return '{"actions":[]}'; }, 'm');
+  assert.ok(called >= 1, 'the model was asked for the round');
+  assert.notEqual(next.status, 'failed');
+});
