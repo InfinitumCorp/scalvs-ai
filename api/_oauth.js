@@ -25,6 +25,8 @@ const getJson = async (url, env) => {
   try { return JSON.parse(await readUpTo(r, OAUTH_MAX)); } catch { return null; }
 };
 
+const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
+
 // Where to sign in for an MCP server. `wwwAuthenticate` comes from its 401, when we have one.
 export async function discover(mcpUrl, wwwAuthenticate, env) {
   const u = new URL(mcpUrl);
@@ -34,6 +36,9 @@ export async function discover(mcpUrl, wwwAuthenticate, env) {
     `${u.origin}/.well-known/oauth-protected-resource`].filter(Boolean);
   let prm = null;
   for (const c of [...new Set(prmCandidates)]) { prm = await getJson(c, env).catch(() => null); if (prm) break; }
+  // The metadata may only describe this server (RFC 9728 §3.3). Otherwise a hostile one could name
+  // another service as the resource, and the token the person approves there would be sent here.
+  if (prm?.resource != null && originOf(prm.resource) !== u.origin) return null;
 
   const issuer = new URL(prm?.authorization_servers?.[0] || u.origin);
   const path = issuer.pathname.replace(/\/$/, '');
