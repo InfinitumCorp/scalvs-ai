@@ -94,7 +94,7 @@ function gmailBody(part) {
   if (!part) return '';
   if (part.mimeType === 'text/plain' && part.body?.data) return fromB64url(part.body.data);
   for (const p of part.parts || []) { const t = gmailBody(p); if (t) return t; }
-  if (part.mimeType === 'text/html' && part.body?.data) return fromB64url(part.body.data).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  if (part.mimeType === 'text/html' && part.body?.data) return fromB64url(part.body.data).replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ');
   return '';
 }
 
