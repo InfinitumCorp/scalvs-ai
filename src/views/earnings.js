@@ -263,6 +263,12 @@ export function bind(root) {
     if (e.target.name === 'business-name') bill.businessName = e.target.value;
     else if (e.target.name === 'seats') bill.seats = Math.max(1, Math.min(10000, Math.floor(Number(e.target.value) || 1)));
   });
+  // Back from Stripe can restore this page as it was left, still waiting: let the buttons work again.
+  globalThis.addEventListener?.('pageshow', (e) => {
+    if (!e.persisted || !bill.busy) return;
+    bill.busy = '';
+    rerender();
+  });
   if (!bill.plans) loadPlans();
   root.addEventListener('change', (e) => {
     const t = e.target;

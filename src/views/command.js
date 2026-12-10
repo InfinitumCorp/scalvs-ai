@@ -204,7 +204,8 @@ export function bind(root, rerender) {
     if (slash) opts.skill = slash.skill.id;
     if (followUp.parentId) { opts.parentId = followUp.parentId; if (followUp.private) opts.private = true; }
     const res = startRun({ task: slash ? slash.task : task, agentIds, title, opts });
-    if (res.error) { toast(res.error); return; }
+    // A refused run (no credits, say) gives the attached images and files back.
+    if (res.error) { Object.assign(attachState, { images: opts.images, files: opts.files }); toast(res.error); return; }
     taskDraft = '';
     location.hash = `#/command?run=${res.run.id}`;
   });
