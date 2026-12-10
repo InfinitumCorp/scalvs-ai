@@ -55,6 +55,29 @@ export function rateLimitKey(request, env) {
 
 export const MAX_API_BODY = 16 * 1024 * 1024;
 
+/**
+ * The request with its body capped at `max` bytes as it streams. The content-length check below
+ * only sees a declared size; a chunked upload declares none, so its body is counted here instead
+ * and errors once it passes the cap (the handler's JSON read then fails as a bad body).
+ */
+export function limitBody(request, max = MAX_API_BODY) {
+  if (!request.body) return request;
+  let seen = 0;
+  const cap = new TransformStream({
+    transform(chunk, controller) {
+      seen += chunk.byteLength ?? chunk.length ?? 0;
+      if (seen > max) controller.error(new Error('Request too large.'));
+      else controller.enqueue(chunk);
+    },
+  });
+  const headers = new Headers(request.headers);
+  headers.delete('content-length');
+  return new Request(request.url, {
+    method: request.method, headers, body: request.body.pipeThrough(cap), duplex: 'half',
+    redirect: request.redirect, signal: request.signal,
+  });
+}
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -82,6 +105,7 @@ export default {
         status: 413, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json' },
       });
     }
+    request = limitBody(request);
     // Model calls cost money and the API is public: cap POSTs per client IP.
     if (request.method === 'POST' && env.API_LIMIT) {
       const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });

@@ -147,3 +147,34 @@ test('worker answers 405 to a custom method naming an inherited property (no req
     assert.equal(res.headers.get('authorization'), null, method);
   }
 });
+
+test('worker caps a chunked API body that declares no size (the stream errors past the cap)', async () => {
+  const { limitBody } = await import('../worker.js');
+  const chunks = (n, size) => new ReadableStream({
+    start(c) { for (let i = 0; i < n; i++) c.enqueue(new Uint8Array(size).fill(0x20)); c.close(); },
+  });
+  const big = limitBody(new Request('https://scalvs.app/api/run', { method: 'POST', body: chunks(5, 1024), duplex: 'half' }), 4096);
+  await assert.rejects(big.text(), /too large/i);
+  const small = limitBody(new Request('https://scalvs.app/api/run', { method: 'POST', headers: { 'content-type': 'application/json', 'x-k': 'v' }, body: chunks(2, 1024), duplex: 'half' }), 4096);
+  assert.equal((await small.text()).length, 2048);
+  assert.equal(small.headers.get('x-k'), 'v');
+  const get = new Request('https://scalvs.app/api/sync');
+  assert.equal(limitBody(get), get, 'a request without a body is passed as it is');
+});
+
+test('worker answers a chunked API body past 16 MB as a bad body, not by holding it whole', async () => {
+  const { default: worker, MAX_API_BODY } = await import('../worker.js');
+  let sent = 0;
+  const body = new ReadableStream({
+    pull(c) {
+      if (sent > MAX_API_BODY + 32 * 1024 * 1024) return c.close();
+      const chunk = new Uint8Array(1024 * 1024).fill(0x20); sent += chunk.length; c.enqueue(chunk);
+    },
+  });
+  const req = new Request('https://scalvs.app/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body, duplex: 'half' });
+  const env = { ASSETS: { fetch: () => new Response('') }, AI: { run: async () => ({ response: 'x' }) } };
+  const res = await worker.fetch(req, env, { waitUntil() {} });
+  assert.equal(res.status, 400);
+  assert.ok(sent > MAX_API_BODY, 'the body was read up to the cap');
+  assert.ok(sent <= MAX_API_BODY + 4 * 1024 * 1024, 'reading stopped near the cap');
+});
