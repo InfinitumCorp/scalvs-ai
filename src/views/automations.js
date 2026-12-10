@@ -15,8 +15,8 @@ async function api(path = '', opts = {}) {
   const token = window.CumulusID?.token?.();
   const headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const res = await fetch(`api/automations${path}`, { headers, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  const data = (await res.json().catch(() => null)) || {}; // a JSON null body is no answer either
+  if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
   return data;
 }
 async function refresh() {
@@ -35,7 +35,7 @@ function card(a) {
     <div class="row between wrap gap">
       <div>
         <h3>${esc(a.name)}</h3>
-        <p class="small muted">${EVERY[a.every]}${a.every !== 'hour' ? ` at ${String(a.hour).padStart(2, '0')}:00 UTC` : ''} · ${esc(a.agent?.name || 'Agent')} · ${esc(MODES.find((m) => m.id === a.mode)?.label || 'Auto')}</p>
+        <p class="small muted">${Object.hasOwn(EVERY, a.every) ? EVERY[a.every] : esc(a.every)}${a.every !== 'hour' ? ` at ${String(a.hour).padStart(2, '0')}:00 UTC` : ''} · ${esc(a.agent?.name || 'Agent')} · ${esc(MODES.find((m) => m.id === a.mode)?.label || 'Auto')}</p>
         <p class="small">Next run: ${a.enabled ? when(a.next) : 'paused'} · Last run: ${last ? `${when(last.at)} ${last.ok ? '✓' : '✗'}` : 'never'}</p>
       </div>
       <div class="row gap wrap">

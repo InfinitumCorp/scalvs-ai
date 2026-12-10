@@ -59,7 +59,12 @@ async function getJson(env, key) {
   if (!v) return null;
   try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; }
 }
-const load = async (env, owner) => (await getJson(env, `auto:${owner}`)) || [];
+// Only object entries count: a stored list that isn't an array, or a null entry in it (a bad
+// write, a hand-edited record), would otherwise stop every request and the cron at x.id.
+const load = async (env, owner) => {
+  const list = await getJson(env, `auto:${owner}`);
+  return Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+};
 const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
 async function addToIndex(env, owner) {
   const store = kv(env);
@@ -163,7 +168,7 @@ export async function runDue(env, { now = Date.now } = {}) {
 }
 
 function clean(body) {
-  const every = EVERY[body?.every] ? body.every : 'day';
+  const every = typeof body?.every === 'string' && Object.hasOwn(EVERY, body.every) ? body.every : 'day';
   const hour = Number.isInteger(body?.hour) && body.hour >= 0 && body.hour < 24 ? body.hour : 9;
   const agent = body?.agent || {};
   return {
@@ -255,7 +260,7 @@ export async function handle(request, env) {
     if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(action)) return out({ error: 'Unknown agent' }, 400);
     const body = (await request.json().catch(() => null)) || {};
-    const every = AGENT_EVERY[body.schedule];
+    const every = typeof body.schedule === 'string' && Object.hasOwn(AGENT_EVERY, body.schedule) ? AGENT_EVERY[body.schedule] : null;
     const at = list.findIndex((x) => x.agentId === action);
     // Any older duplicates for this agent go; the first one is kept and updated.
     const dupes = list.filter((x, i) => x.agentId === action && i !== at);

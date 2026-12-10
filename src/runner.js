@@ -31,6 +31,15 @@ function findAgent(id) {
   return getState().agents.find((a) => a.id === id);
 }
 
+/**
+ * A team's members that still exist, in order. Deleting an agent says "Teams using it will skip it":
+ * a team that still lists it runs its other members ([] when the team is unknown or none are left).
+ */
+export function teamAgentIds(teamId) {
+  const team = getState().teams.find((t) => t.id === teamId);
+  return Array.isArray(team?.agentIds) ? team.agentIds.filter((id) => findAgent(id)) : [];
+}
+
 function vaultFor(agent) {
   if (!agent.memory) return [];
   return getState().vault.filter((m) => m.products.includes('SCALVS.ai')).map((m) => m.text);
@@ -123,7 +132,7 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
   if (opts.mode === 'imagine') {
     const res = await fetch('api/imagine', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: task }) });
     const data = (await res.json().catch(() => null)) || {};
-    if (!res.ok || !data.image) throw new Error(data.error || `Image generation failed (${res.status})`);
+    if (!res.ok || !data.image) throw new Error((typeof data.error === 'string' && data.error) || `Image generation failed (${res.status})`);
     extra.image = data.image;
     return { output: `Image for: *${task.slice(0, 200)}*`, mode: 'live', extra };
   }
@@ -144,7 +153,7 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
     } else {
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) || {};
-        throw new Error(data.error || `Request failed (${res.status})`);
+        throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
       }
       let output;
       if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
@@ -439,7 +448,7 @@ export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
       });
       if (!res.ok || !(res.headers.get('content-type') || '').includes('event-stream') || !res.body) {
         const data = (await res.json().catch(() => null)) || {};
-        throw new Error(data.error || `Search failed (${res.status}).`);
+        throw new Error((typeof data.error === 'string' && data.error) || `Search failed (${res.status}).`);
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -513,7 +522,7 @@ export function startScalvsAgentRun({ task, opts = {}, token }) {
       });
       const data = (await res.json().catch(() => null)) || {};
       if (res.status === 401) throw new Error('Sign in with Cumulus ID to use @scalvs.');
-      if (!res.ok || !data.mention) throw new Error(data.error || 'Write a task after @scalvs.');
+      if (!res.ok || !data.mention) throw new Error((typeof data.error === 'string' && data.error) || 'Write a task after @scalvs.');
       mutateRun(run.id, (r) => { r.steps[0].status = 'done'; r.steps[0].output = String(data.text || ''); r.status = 'completed'; r.verified = false; r.finishedAt = Date.now(); });
     } catch (err) {
       const stopped = ctrl.signal.aborted;

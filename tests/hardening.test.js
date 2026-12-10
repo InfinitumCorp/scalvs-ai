@@ -137,3 +137,13 @@ test('worker refuses an API body declared larger than 16 MB before any handler r
   assert.equal(res.status, 413);
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 });
+
+test('worker answers 405 to a custom method naming an inherited property (no request echo)', async () => {
+  const { default: worker } = await import('../worker.js');
+  for (const method of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+    const req = new Request('https://scalvs.app/api/share', { method, headers: { authorization: 'Bearer secret' } });
+    const res = await worker.fetch(req, { ASSETS: { fetch: () => new Response('') } }, { waitUntil() {} });
+    assert.equal(res.status, 405, method);
+    assert.equal(res.headers.get('authorization'), null, method);
+  }
+});

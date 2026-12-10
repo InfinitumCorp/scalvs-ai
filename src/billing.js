@@ -64,8 +64,14 @@ export function formatPrice(plan) {
 export async function loadCatalog({ fetch: fetchFn = globalThis.fetch } = {}) {
   const { plans } = await call(fetchFn, 'GET', '/v1/catalog');
   // Shown in the plan cards: a name must be text and trial days a whole number (anything else is dropped).
-  return (Array.isArray(plans) ? plans : []).filter((p) => p && p.product === PRODUCT && p.channel !== 'contract')
-    .map((p) => ({ ...p, name: typeof p.name === 'string' ? p.name : String(p.id ?? 'Plan'), trialDays: Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 0 }))
+  // A plan needs a text id; a price that is not a whole, non-negative number of cents counts as Free (it showed "$NaN"
+  // and made the sort order arbitrary), and an interval that is not text reads as "month".
+  return (Array.isArray(plans) ? plans : []).filter((p) => p && p.product === PRODUCT && p.channel !== 'contract' && typeof p.id === 'string' && p.id)
+    .map((p) => ({
+      ...p, name: typeof p.name === 'string' ? p.name : p.id, trialDays: Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 0,
+      priceCents: Number.isSafeInteger(p.priceCents) && p.priceCents > 0 ? p.priceCents : 0,
+      interval: typeof p.interval === 'string' && p.interval ? p.interval : 'month',
+    }))
     .sort((a, b) => a.priceCents - b.priceCents);
 }
 
@@ -80,7 +86,7 @@ export async function loadEntitlement({ token = cidToken(), fetch: fetchFn = glo
 export function planFromEntitlement(p) {
   if (!p) return 'free';
   if (p.plan !== 'scalvs_free' && !PAID.has(p.status)) return 'free';
-  return FROM_REVENUE[p.plan] ?? 'free';
+  return typeof p.plan === 'string' && Object.hasOwn(FROM_REVENUE, p.plan) ? FROM_REVENUE[p.plan] : 'free';
 }
 
 /** Where Stripe and the portal send people back: this app's root, which reads ?billing= on load. */

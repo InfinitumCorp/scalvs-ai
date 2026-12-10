@@ -341,3 +341,15 @@ test('a forecast without a job is dropped from saved state; asking is not restor
   assert.equal(out.forecasts[0].asking, false);
   assert.deepEqual(out.forecasts[0].chat, []);
 });
+
+test('an error that is not text, or a reply that is not text, reads as the plain message', async () => {
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? Response.json({ error: { code: 'x' } }, { status: 400 }) : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.equal(r.error, 'Could not start the forecast. Please retry.');
+  store.update((s) => { s.forecasts.push({ id: 'fc_ask', mode: 'live', createdAt: 1, job: { ...newJob(), status: 'completed' }, chat: [] }); });
+  globalThis.fetch = async () => Response.json({ reply: { text: 'hi' } });
+  const a = await forecaster.askReportAgent('fc_ask', 'Why?');
+  assert.equal(a.error, 'The ReportAgent could not answer. Please retry.');
+  assert.deepEqual(store.getState().forecasts.find((f) => f.id === 'fc_ask').chat, []);
+});

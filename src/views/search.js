@@ -168,8 +168,8 @@ async function runSearch(thread, turn) {
       signal: controller.signal,
     });
     if (!res.ok || !(res.headers.get('content-type') || '').includes('event-stream')) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Search failed (${res.status}).`);
+      const data = (await res.json().catch(() => null)) || {};
+      throw new Error((typeof data.error === 'string' && data.error) || `Search failed (${res.status}).`);
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -185,7 +185,7 @@ async function runSearch(thread, turn) {
         if (!line) continue;
         let evt;
         try { evt = JSON.parse(line.slice(5)); } catch { continue; }
-        if (evt.type === 'status') turn.stage = (STAGES[evt.stage] || (() => ''))(evt);
+        if (evt.type === 'status') turn.stage = ((Object.hasOwn(STAGES, evt.stage) && STAGES[evt.stage]) || (() => ''))(evt);
         else if (evt.type === 'queries') turn.queries = list(evt.queries);
         else if (evt.type === 'sources') turn.sources = sourceList(evt.sources);
         else if (evt.type === 'text') { turn.answer += String(evt.text ?? ''); turn.stage = ''; }

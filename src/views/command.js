@@ -1,6 +1,6 @@
 import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
-import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID } from '../runner.js';
+import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID, teamAgentIds } from '../runner.js';
 import { mentionIn, conjureQuestion, searchQuestion } from '../mentions.js';
 import { parseSkill, skillsHelp } from '../skills.js';
 import { update, uid } from '../store.js';
@@ -28,7 +28,7 @@ function exampleFor() {
   if (!target) return 'Describe an outcome…';
   const s = getState();
   const [kind, id] = target.split(':');
-  const agent = kind === 'agent' ? s.agents.find((a) => a.id === id) : s.agents.find((a) => a.id === s.teams.find((t) => t.id === id)?.agentIds[0]);
+  const agent = kind === 'agent' ? s.agents.find((a) => a.id === id) : s.agents.find((a) => a.id === teamAgentIds(id)[0]);
   const tpl = TEMPLATES.find((t) => t.id === agent?.template);
   return tpl ? `e.g. ${tpl.example}` : 'Describe an outcome…';
 }
@@ -45,7 +45,7 @@ const ICON = {
 
 function message(r, st, i) {
   const busy = st.status === 'running';
-  const label = st.status === 'done' ? '' : statusLabel[st.status];
+  const label = st.status === 'done' ? '' : (Object.hasOwn(statusLabel, st.status) ? statusLabel[st.status] : undefined);
   const tools = st.output && !busy ? `
     <div class="msg-tools">
       <button class="tool" data-action="copy" data-id="${esc(r.id)}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
@@ -98,8 +98,8 @@ function composer(s, running, live, followUp = false) {
     <textarea name="task" rows="1" maxlength="6000" required placeholder="${followUp ? 'Ask a follow-up' : 'Give your agents a task'}" title="${esc(exampleFor())}" aria-label="Task">${esc(taskDraft)}</textarea>
     <div class="composer-bar">
       <select name="target" aria-label="Agent or team" class="pill-select">
-        ${s.agents.length ? `<optgroup label="Agents">${s.agents.map((a) => `<option value="agent:${a.id}" ${target === `agent:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''}
-        ${s.teams.length ? `<optgroup label="Teams">${s.teams.map((t) => `<option value="team:${t.id}" ${target === `team:${t.id}` ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
+        ${s.agents.length ? `<optgroup label="Agents">${s.agents.map((a) => `<option value="agent:${esc(a.id)}" ${target === `agent:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''}
+        ${s.teams.length ? `<optgroup label="Teams">${s.teams.map((t) => `<option value="team:${esc(t.id)}" ${target === `team:${t.id}` ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
       </select>
       ${composerExtras('bar')}
       ${running
@@ -196,7 +196,7 @@ export function bind(root, rerender) {
     if (slash && !slash.task) { toast(`Write the task after /${slash.skill.id}.`); return; }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');
-    const agentIds = kind === 'team' ? (s.teams.find((t) => t.id === id)?.agentIds || []) : [id];
+    const agentIds = kind === 'team' ? teamAgentIds(id) : [id]; // a deleted member is skipped, as Studio promises
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
     if (slash) opts.skill = slash.skill.id;

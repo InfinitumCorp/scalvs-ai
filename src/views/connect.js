@@ -23,8 +23,8 @@ async function api(path, method = 'GET', body) {
     headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...authHeader() },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { data });
+  const data = (await res.json().catch(() => null)) || {}; // a JSON null body is no answer either
+  if (!res.ok) throw Object.assign(new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`), { data });
   return data;
 }
 

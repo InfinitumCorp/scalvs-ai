@@ -24,6 +24,18 @@ test('rejects empty tasks and missing agents without starting work', () => {
   assert.equal(store.getState().runs.length, 0);
 });
 
+test('a team skips members that were deleted (Studio: "Teams using it will skip it")', () => {
+  const [a, b] = store.getState().agents;
+  store.update(s => { s.teams.push({ id: 'team-x', name: 'X', agentIds: [a.id, 'deleted-agent', b.id] }); });
+  assert.deepEqual(runner.teamAgentIds('team-x'), [a.id, b.id]);
+  assert.deepEqual(runner.teamAgentIds('no-such-team'), []);
+  const { run, error } = runner.startRun({ task: 'Draft a memo', agentIds: runner.teamAgentIds('team-x'), title: 'X' });
+  assert.equal(error, undefined);
+  assert.deepEqual(run.steps.map(st => st.agentId), [a.id, b.id]);
+  store.update(s => { s.teams.push({ id: 'team-gone', name: 'Gone', agentIds: ['deleted-agent'] }); });
+  assert.ok(runner.startRun({ task: 'Draft a memo', agentIds: runner.teamAgentIds('team-gone') }).error);
+});
+
 test('approval and rejection are safe for unknown or inactive runs', () => {
   assert.doesNotThrow(() => runner.approve('missing'));
   store.update(s => s.runs.push({ id: 'finished', status: 'completed', current: 1, steps: [{ status: 'done' }] }));

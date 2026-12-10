@@ -33,7 +33,7 @@ update((st) => {
 
 function routeName() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  return ROUTES[name] ? name : 'command';
+  return Object.hasOwn(ROUTES, name) ? name : 'command'; // own views only: "#/constructor" is not a view
 }
 
 function renderView() {
@@ -67,9 +67,9 @@ function renderNav() {
   // ChatGPT-style history: one line per task, newest first.
   const list = document.getElementById('recent-list');
   list.innerHTML = s.runs.slice(0, 30).map((r) => {
-    const flag = STATUS_DOT[r.status];
+    const flag = Object.hasOwn(STATUS_DOT, r.status) ? STATUS_DOT[r.status] : '';
     const on = r.id === runId && current === 'command';
-    return `<li><a href="#/command?run=${r.id}" class="${on ? 'active' : ''}" ${on ? 'aria-current="page"' : ''} title="${esc(r.task)}">
+    return `<li><a href="#/command?run=${esc(r.id)}" class="${on ? 'active' : ''}" ${on ? 'aria-current="page"' : ''} title="${esc(r.task)}">
       <span class="recent-title" translate="no">${esc(r.task)}</span>${flag ? `<span class="dot-badge ${r.status}" role="img" aria-label="${flag}"></span>` : ''}</a></li>`;
   }).join('') || '<li class="muted tiny recent-empty">Your tasks will appear here.</li>';
 

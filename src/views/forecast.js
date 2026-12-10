@@ -33,7 +33,7 @@ function card(f, index) {
   return `
   <article class="run ${esc(j.status)}">
     <button class="run-head" data-action="toggle" data-id="${esc(f.id)}" aria-expanded="${open}">
-      <span class="status-pill ${esc(j.status)}">${STATUS[j.status] || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
+      <span class="status-pill ${esc(j.status)}">${(Object.hasOwn(STATUS, j.status) && STATUS[j.status]) || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
       <span class="tag">${esc(j.product)}</span>
       <span class="run-title">${esc(j.title)}</span>
       <span class="muted small">${ago(f.createdAt)}</span>
@@ -57,7 +57,7 @@ function card(f, index) {
         ${f.chat.map((m) => `<div class="fc-msg ${m.role}" translate="no">${m.role === 'user' ? esc(m.content) : `<div class="prose">${md(m.content)}</div>`}</div>`).join('')}
         ${f.asking ? '<div class="typing" aria-label="ReportAgent is answering"><span></span><span></span><span></span></div>' : ''}
         <form class="row gap inline-form" data-form="chat" data-id="${esc(f.id)}">
-          <input name="chat-${f.id}" maxlength="2000" value="${esc(chatDrafts[f.id] || '')}" placeholder="Why did sentiment turn? Which group drove it?" aria-label="Question for the ReportAgent" ${f.asking ? 'disabled' : ''}>
+          <input name="chat-${esc(f.id)}" maxlength="2000" value="${esc(chatDrafts[f.id] || '')}" placeholder="Why did sentiment turn? Which group drove it?" aria-label="Question for the ReportAgent" ${f.asking ? 'disabled' : ''}>
           <button class="btn primary" type="submit" ${f.asking ? 'disabled' : ''}>Ask</button>
         </form>
       </div>` : ''}

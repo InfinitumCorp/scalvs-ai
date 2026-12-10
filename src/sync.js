@@ -121,8 +121,8 @@ export function createSync({
       // counted in bytes: Cyrillic text is two bytes a character, so string length is not enough).
       ...(text && utf8.encode(text).length < 60_000 ? { keepalive: true } : {}),
     });
-    const data = await res.json().catch(() => ({}));
-    return { status: res.status, data };
+    const data = await res.json().catch(() => null);
+    return { status: res.status, data: data && typeof data === 'object' ? data : {} }; // a JSON null/number body reads as empty
   }
 
   // One sync pass: pull, merge, and push if this device has something the server lacks.
