@@ -31,6 +31,15 @@ function findAgent(id) {
   return getState().agents.find((a) => a.id === id);
 }
 
+/**
+ * A team's members that still exist, in order. Deleting an agent says "Teams using it will skip it":
+ * a team that still lists it runs its other members ([] when the team is unknown or none are left).
+ */
+export function teamAgentIds(teamId) {
+  const team = getState().teams.find((t) => t.id === teamId);
+  return Array.isArray(team?.agentIds) ? team.agentIds.filter((id) => findAgent(id)) : [];
+}
+
 function vaultFor(agent) {
   if (!agent.memory) return [];
   return getState().vault.filter((m) => m.products.includes('SCALVS.ai')).map((m) => m.text);

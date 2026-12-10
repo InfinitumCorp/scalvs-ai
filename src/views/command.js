@@ -1,6 +1,6 @@
 import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
-import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID } from '../runner.js';
+import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID, teamAgentIds } from '../runner.js';
 import { mentionIn, conjureQuestion, searchQuestion } from '../mentions.js';
 import { parseSkill, skillsHelp } from '../skills.js';
 import { update, uid } from '../store.js';
@@ -28,7 +28,7 @@ function exampleFor() {
   if (!target) return 'Describe an outcome…';
   const s = getState();
   const [kind, id] = target.split(':');
-  const agent = kind === 'agent' ? s.agents.find((a) => a.id === id) : s.agents.find((a) => a.id === s.teams.find((t) => t.id === id)?.agentIds[0]);
+  const agent = kind === 'agent' ? s.agents.find((a) => a.id === id) : s.agents.find((a) => a.id === teamAgentIds(id)[0]);
   const tpl = TEMPLATES.find((t) => t.id === agent?.template);
   return tpl ? `e.g. ${tpl.example}` : 'Describe an outcome…';
 }
@@ -196,7 +196,7 @@ export function bind(root, rerender) {
     if (slash && !slash.task) { toast(`Write the task after /${slash.skill.id}.`); return; }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');
-    const agentIds = kind === 'team' ? (s.teams.find((t) => t.id === id)?.agentIds || []) : [id];
+    const agentIds = kind === 'team' ? teamAgentIds(id) : [id]; // a deleted member is skipped, as Studio promises
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
     if (slash) opts.skill = slash.skill.id;
