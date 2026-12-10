@@ -27,8 +27,8 @@ function agentCard(a) {
     </div>
     <div class="row gap">
       <a class="btn primary sm" href="#/command?agent=${a.id}">Run</a>
-      <button class="btn sm" data-action="edit-agent" data-id="${a.id}">Edit</button>
-      <button class="btn ghost sm" data-action="delete-agent" data-id="${a.id}" aria-label="Delete ${esc(a.name)}">Delete</button>
+      <button class="btn sm" data-action="edit-agent" data-id="${esc(a.id)}">Edit</button>
+      <button class="btn ghost sm" data-action="delete-agent" data-id="${esc(a.id)}" aria-label="Delete ${esc(a.name)}">Delete</button>
     </div>
   </article>`;
 }
@@ -75,7 +75,7 @@ function teams() {
       <span class="muted small">${tm.agentIds.map((id) => esc(byId[id]?.name || 'deleted')).join(' → ')}</span></div>
       <div class="row gap">
         <a class="btn sm primary" href="#/command?team=${tm.id}">Run</a>
-        <button class="btn ghost sm" data-action="delete-team" data-id="${tm.id}">Delete</button>
+        <button class="btn ghost sm" data-action="delete-team" data-id="${esc(tm.id)}">Delete</button>
       </div>
     </li>`).join('');
 
@@ -85,7 +85,7 @@ function teams() {
       <p class="small muted">Pick agents in the order /CNDCTR/ should run them. Each one builds on the previous output.</p>
       <div class="chips pick">${s.agents.map((a) => {
         const pos = teamDraft.agentIds.indexOf(a.id);
-        return `<button type="button" class="chip ${pos >= 0 ? 'sel' : ''}" data-action="team-toggle" data-id="${a.id}">${pos >= 0 ? `${pos + 1}. ` : ''}${esc(a.name)}</button>`;
+        return `<button type="button" class="chip ${pos >= 0 ? 'sel' : ''}" data-action="team-toggle" data-id="${esc(a.id)}">${pos >= 0 ? `${pos + 1}. ` : ''}${esc(a.name)}</button>`;
       }).join('')}</div>
       <div class="row gap"><button class="btn primary" type="submit">Save team</button><button type="button" class="btn ghost" data-action="team-cancel">Cancel</button></div>
     </form>` : `<button class="btn" data-action="team-new" ${s.agents.length < 2 ? 'disabled' : ''}>New team</button>`;
@@ -116,7 +116,7 @@ export function render() {
     </div>
     <div class="templates">
       ${TEMPLATES.map((t) => `
-        <button class="tpl" data-action="new-agent" data-id="${t.id}" ${atLimit ? 'disabled' : ''}>
+        <button class="tpl" data-action="new-agent" data-id="${esc(t.id)}" ${atLimit ? 'disabled' : ''}>
           <span class="glyph" aria-hidden="true">${t.glyph}</span>
           <span class="tpl-name">${t.name}</span>
           <span class="small muted">${esc(t.tools.join(' · '))}</span>

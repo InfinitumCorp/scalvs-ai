@@ -3,6 +3,7 @@
 // programmatic use. The client sends the enabled ids as body.plugins.
 
 import { checkUrl } from './_vault.js';
+import { readCapped } from './_crawl.js';
 
 const UA = 'SCALVS.ai-plugins/1.0 (+https://scalvs.app)';
 async function getJson(url) {
@@ -70,7 +71,9 @@ export const PLUGINS = [
       run: async ({ place }) => {
         // The geocoder matches a place name only: try "Columbus Ohio", then "Columbus"
         // and prefer a result whose region/country matches the rest ("Ohio").
-        const words = String(place).slice(0, 100).split(/[,\s]+/).filter(Boolean);
+        // At most 6 words: each try is one geocoder request, and a long "place" must
+        // not spend dozens of subrequests (Workers caps them per request).
+        const words = String(place).slice(0, 100).split(/[,\s]+/).filter(Boolean).slice(0, 6);
         let p = null;
         for (let n = words.length; n >= 1 && !p; n--) {
           const geo = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=10&name=${encodeURIComponent(words.slice(0, n).join(' '))}`);
@@ -81,6 +84,7 @@ export const PLUGINS = [
         if (!p) return `No place found for "${place}".`;
         const w = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_days=3&timezone=auto`);
         const c = w.current;
+        if (!c || !Array.isArray(w.daily?.time)) return `No weather data for ${p.name}.`;
         const days = w.daily.time.map((d, k) => `${d}: ${WEATHER_CODES[w.daily.weather_code[k]] || 'mixed'}, ${w.daily.temperature_2m_min[k]}–${w.daily.temperature_2m_max[k]}°C, rain chance ${w.daily.precipitation_probability_max[k] ?? '?'}%`);
         return `${p.name}${p.admin1 ? `, ${p.admin1}` : ''}, ${p.country} (local time ${c.time})\nNow: ${WEATHER_CODES[c.weather_code] || 'mixed'}, ${c.temperature_2m}°C (feels ${c.apparent_temperature}°C), humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h\n${days.join('\n')}\nSource: open-meteo.com`;
       },
@@ -125,7 +129,7 @@ export const PLUGINS = [
         const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,text/plain' }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
         if (res.status >= 300 && res.status < 400) return `The page redirects to ${res.headers.get('location')}. Call read_url with that URL if it is public.`;
         if (!res.ok) return `The site answered HTTP ${res.status}.`;
-        const html = (await res.text()).slice(0, 400000);
+        const html = (await readCapped(res)).slice(0, 400000); // a huge page is not read whole
         const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
         const text = html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
           .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")

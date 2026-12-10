@@ -4,7 +4,11 @@
 // Replies may be plain JSON or an SSE stream; both are handled.
 
 const PROTOCOL = '2025-06-18';
+import { readUpTo } from './_vault.js';
+
 const TIMEOUT_MS = 25000;
+// Largest single answer read from a connector (one SSE event, or a plain JSON reply).
+const MAX_ANSWER = 4 * 1024 * 1024;
 
 export class AuthRequired extends Error {
   constructor(wwwAuthenticate) { super('Sign-in required'); this.wwwAuthenticate = wwwAuthenticate || ''; }
@@ -14,22 +18,30 @@ async function readSseFor(res, id) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  const answer = (event) => {
+    const data = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
+    if (!data) return null;
+    let msg;
+    try { msg = JSON.parse(data); } catch { return null; }
+    return msg?.id === id && ('result' in msg || 'error' in msg) ? msg : null;
+  };
   try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      // Normalize after joining, so a CRLF split across two network chunks still counts.
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
       let cut;
       while ((cut = buffer.indexOf('\n\n')) >= 0) {
-        const event = buffer.slice(0, cut);
+        const msg = answer(buffer.slice(0, cut));
         buffer = buffer.slice(cut + 2);
-        const data = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
-        if (!data) continue;
-        let msg;
-        try { msg = JSON.parse(data); } catch { continue; }
-        if (msg.id === id && ('result' in msg || 'error' in msg)) return msg;
+        if (msg) return msg;
       }
+      if (buffer.length > MAX_ANSWER) throw new Error('The connector sent an oversized event');
     }
+    // A server that ends the stream right after its last event, without the blank line.
+    const msg = answer((buffer + decoder.decode()).replace(/\r\n?/g, '\n').trim());
+    if (msg) return msg;
   } finally { reader.cancel().catch(() => {}); }
   throw new Error('The connector closed the stream without answering');
 }
@@ -47,7 +59,20 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
     };
     if (sessionId) h['mcp-session-id'] = sessionId;
     if (negotiated) h['mcp-protocol-version'] = negotiated;
-    const res = await fetchImpl(url, { method: 'POST', headers: h, body: JSON.stringify(message), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow' });
+    // The connector URL passed checkUrl (public https only); a redirect could point anywhere,
+    // including private addresses, so only same-origin redirects are followed.
+    let res;
+    let target = url;
+    for (let hop = 0; ; hop++) {
+      res = await fetchImpl(target, { method: 'POST', headers: h, body: JSON.stringify(message), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'manual' });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+      if (!location) break;
+      res.body?.cancel().catch(() => {});
+      let next;
+      try { next = new URL(location, target); } catch { next = null; }
+      if (!next || next.origin !== new URL(url).origin || hop >= 3) throw new Error('The connector redirected to another server; enter its final URL instead');
+      target = next.href;
+    }
     if (res.status === 401 || res.status === 403) {
       const www = res.headers.get('www-authenticate');
       res.body?.cancel().catch(() => {});
@@ -67,7 +92,14 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
       throw new Error(`Connector answered ${res.status}${text ? `: ${text.slice(0, 160)}` : ''}`);
     }
     const type = res.headers.get('content-type') || '';
-    const msg = type.includes('text/event-stream') ? await readSseFor(res, id) : await res.json();
+    let msg;
+    if (type.includes('text/event-stream')) msg = await readSseFor(res, id);
+    else {
+      const text = await readUpTo(res, MAX_ANSWER + 1);
+      if (text.length > MAX_ANSWER) throw new Error('The connector sent an oversized answer');
+      try { msg = JSON.parse(text); } catch { throw new Error('The connector answered with something that is not JSON'); }
+      if (!msg || typeof msg !== 'object') throw new Error('The connector answered with something that is not JSON');
+    }
     if (msg.error) throw new Error(`Connector error: ${msg.error.message || JSON.stringify(msg.error).slice(0, 160)}`);
     return msg.result;
   }

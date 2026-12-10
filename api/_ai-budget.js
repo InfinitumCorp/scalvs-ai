@@ -6,7 +6,8 @@
 // so every call on the account reserves its worst-case cost first, settles to real usage
 // after, and is refused once the day's free allowance would be exceeded.
 //
-// Copy this file unchanged into a Worker, then:
+// Copy this file unchanged into a Worker (SCALVS.ai change to send back to conjure-llm: inline images
+// in vision messages are charged IMAGE_INPUT_TOKENS each, not per base64 character), then:
 //   wrangler.jsonc: "durable_objects": { "bindings": [{ "name": "AI_BUDGET", "class_name": "Budget", "script_name": "conjure-llm" }] }
 //   code:           const ai = budgetedAI(env.AI, env.AI_BUDGET);
 
@@ -34,10 +35,20 @@ export const neuronsFor = (model, inputTokens, outputTokens) => {
 
 const isImageModel = (model, input) => /flux|stable-diffusion|dreamshaper|lucid|phoenix|image/i.test(model) || (input && "prompt" in input && !("messages" in input));
 
+/**
+ * Tokens one inline image (a data: URL in a vision message) costs as input, at most. Vision models
+ * tile an image into a few hundred tokens per tile; a 1280 px image stays under ~2.4k. Counting its
+ * base64 characters instead (hundreds of thousands) would reserve more than the whole day's allowance.
+ */
+export const IMAGE_INPUT_TOKENS = 2500;
+const DATA_URL = /^data:[^,]{0,100},/;
+
 /** Upper bound for one call: every input character a token (real text runs ~4 per token), plus a full reply. */
 export function worstCase(model, input = {}) {
   if (isImageModel(model, input)) return IMAGE_NEURONS;
-  const inChars = JSON.stringify(input.messages ?? input.prompt ?? "").length + JSON.stringify(input.tools ?? []).length;
+  let images = 0;
+  const text = JSON.stringify(input.messages ?? input.prompt ?? "", (_k, v) => (typeof v === "string" && DATA_URL.test(v) ? (images++, "") : v));
+  const inChars = (text ?? "").length + JSON.stringify(input.tools ?? []).length + images * IMAGE_INPUT_TOKENS;
   return neuronsFor(model, inChars, Math.min(Number(input.max_tokens) || 2000, 8192));
 }
 

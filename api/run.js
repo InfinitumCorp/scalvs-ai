@@ -121,6 +121,10 @@ function reply(stream, output, model, extra = {}) {
 const apiUrl = () => `${(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '')}/v1/messages`;
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const MAX_TASK_CHARS = 6000;
+// Vault entries and tool names are clipped one by one; cap how many, too, so one request
+// cannot build a multi-MB system prompt for a paid model.
+const MAX_CONTEXT_ITEMS = 100;
+const MAX_AGENT_TOOLS = 30;
 const TIMEOUT_MS = 45000;
 const STREAM_TIMEOUT_MS = 120000;
 
@@ -147,15 +151,16 @@ function combineSignals(...signals) {
 }
 
 export function buildSystemPrompt(agent = {}, context = [], liveTools = []) {
+  if (!agent || typeof agent !== 'object') agent = {};
   // Tools that are live in this run (web_search) aren't listed again as simulated.
   const searching = liveTools.some((t) => t.name === 'web_search');
   const filing = liveTools.some((t) => t.name === 'cloud_files_list');
-  const simulated = (Array.isArray(agent.tools) ? agent.tools : []).filter((t) => !(searching && t === 'Web search') && !(filing && t === DRIVE_TOOL));
+  const simulated = (Array.isArray(agent.tools) ? agent.tools.slice(0, MAX_AGENT_TOOLS) : []).filter((t) => !(searching && t === 'Web search') && !(filing && t === DRIVE_TOOL));
   const tools = simulated.length
     ? simulated.map((t) => `- ${clip(t, 60)}`).join('\n')
     : '- none';
   const memory = Array.isArray(context) && context.length
-    ? context.map((m) => `- ${clip(m, 400)}`).join('\n')
+    ? context.slice(0, MAX_CONTEXT_ITEMS).map((m) => `- ${clip(m, 400)}`).join('\n')
     : '- (no shared context)';
   const live = [...new Set(liveTools.map((t) => t.label.split(' · ')[0]))];
 
@@ -192,6 +197,10 @@ async function runTask(request, env) {
     return json({ error: 'Invalid JSON body' }, 400);
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Invalid JSON body' }, 400);
+  // agent: null (or a string) would otherwise throw outside the try blocks below and answer 500.
+  if (body.agent != null && (typeof body.agent !== 'object' || Array.isArray(body.agent))) body.agent = undefined;
+  if (body.agent === null) body.agent = undefined;
   const task = clip(body?.task, MAX_TASK_CHARS).trim();
   if (!task) return json({ error: 'Missing task' }, 400);
 
@@ -269,13 +278,13 @@ async function runTask(request, env) {
   }
 
   if (hasGoogleAi()) {
-    const g = await runGoogle(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+    const g = await runGoogle(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, 'smart', 1500, request.signal);
     if (g) return g;
   }
-  if (hasOpenClaw()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+  if (hasOpenClaw()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, request.signal);
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
-    if (hasOpenWeights()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
+    if (hasOpenWeights()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, request.signal);
   }
 
   try {
@@ -355,7 +364,8 @@ export function relayStream(upstream) {
         while (!failed && !stopped) {
           const { value, done } = await reader.read();
           if (done) break;
-          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+          // Normalize after joining, so a CRLF split across two chunks still counts.
+          buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
           let cut;
           while (!failed && !stopped && (cut = buffer.indexOf('\n\n')) >= 0) {
             const event = buffer.slice(0, cut);
@@ -388,10 +398,11 @@ export function relayStream(upstream) {
 }
 
 // Configured-provider (Google first) plain chat. Returns a Response, or null so the caller falls through.
-async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500) {
+async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500, signal) {
   try {
     const { res, model } = await googleChat({
       tier,
+      signal, // Stop / a closed tab ends the model call too
       timeoutMs: stream ? 30000 : 60000,
       body: { max_tokens: maxTokens, stream: Boolean(stream), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] },
     });
@@ -407,13 +418,13 @@ async function runGoogle(system, user, stream, tier = 'smart', maxTokens = 1500)
 
 // Keyless tier 3 (plain chat): the operator's open-weight server. Streaming goes
 // through the same minimal SSE contract the client already speaks.
-async function runOpenWeights(system, user, stream) {
+async function runOpenWeights(system, user, stream, signal) {
   const model = openWeightsModel();
   try {
     const upstream = await openWeightsFetch('/chat/completions', {
       method: 'POST',
       headers: openWeightsHeaders(),
-      signal: AbortSignal.timeout(openWeightsTimeoutMs()),
+      signal: combineSignals(signal, AbortSignal.timeout(openWeightsTimeoutMs())),
       body: JSON.stringify({
         model,
         max_tokens: 1500,
@@ -458,13 +469,13 @@ async function runWorkersAi(env, system, user, stream) {
 export async function streamCompletion({ env, system, user, signal, maxTokens = 1500 }) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (hasGoogleAi()) {
-    const g = await runGoogle(system, user, true, 'fast', maxTokens);
+    const g = await runGoogle(system, user, true, 'fast', maxTokens, signal);
     if (g) return g;
   }
-  if (hasOpenClaw()) return runOpenWeights(system, user, true);
+  if (hasOpenClaw()) return runOpenWeights(system, user, true, signal);
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, system, user, true);
-    if (hasOpenWeights()) return runOpenWeights(system, user, true);
+    if (hasOpenWeights()) return runOpenWeights(system, user, true, signal);
     return json({ mode: 'demo', error: 'No model is configured' }, 503);
   }
   try {

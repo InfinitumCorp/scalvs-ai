@@ -19,9 +19,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   event.respondWith(fetch(req).then((res) => {
-    if (res.ok && res.type === 'basic') {
+    // no-store responses stay out of the cache. The write is kept alive with waitUntil (the worker
+    // may stop once the page has its response) and a full disk is not an unhandled rejection.
+    if (res.ok && res.type === 'basic' && !/no-store/i.test(res.headers.get('cache-control') || '')) {
       const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy));
+      event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}));
     }
     return res;
   }).catch(async () => (await caches.match(req)) || (req.mode === 'navigate' ? caches.match('/index.html') : Response.error())));

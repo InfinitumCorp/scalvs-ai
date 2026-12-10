@@ -48,13 +48,13 @@ function message(r, st, i) {
   const label = st.status === 'done' ? '' : statusLabel[st.status];
   const tools = st.output && !busy ? `
     <div class="msg-tools">
-      <button class="tool" data-action="copy" data-id="${r.id}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
-      <button class="tool" data-action="speak" data-id="${r.id}" data-step="${i}" aria-label="Read ${esc(st.name)}'s answer aloud">Read aloud</button>
-      ${r.private ? '' : `<button class="tool" data-action="share" data-id="${r.id}" aria-label="Create a share link for this chat">Share</button>`}
-      <button class="tool" data-action="automate" data-id="${r.id}" aria-label="Run this task on a schedule">Automate</button>
-      <button class="tool" data-action="regenerate" data-id="${r.id}" aria-label="Regenerate this answer">Regenerate</button>
-      ${r.private ? '' : `<button class="tool" data-action="remember" data-id="${r.id}" data-step="${i}" aria-label="Save this answer to memory">Remember</button>`}
-      ${st.status === 'done' ? `<button class="tool" data-action="forecast" data-id="${r.id}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}
+      <button class="tool" data-action="copy" data-id="${esc(r.id)}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
+      <button class="tool" data-action="speak" data-id="${esc(r.id)}" data-step="${i}" aria-label="Read ${esc(st.name)}'s answer aloud">Read aloud</button>
+      ${r.private ? '' : `<button class="tool" data-action="share" data-id="${esc(r.id)}" aria-label="Create a share link for this chat">Share</button>`}
+      <button class="tool" data-action="automate" data-id="${esc(r.id)}" aria-label="Run this task on a schedule">Automate</button>
+      <button class="tool" data-action="regenerate" data-id="${esc(r.id)}" aria-label="Regenerate this answer">Regenerate</button>
+      ${r.private ? '' : `<button class="tool" data-action="remember" data-id="${esc(r.id)}" data-step="${i}" aria-label="Save this answer to memory">Remember</button>`}
+      ${st.status === 'done' ? `<button class="tool" data-action="forecast" data-id="${esc(r.id)}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}
     </div>` : '';
   return `
   <div class="msg agent ${esc(st.status)}">
@@ -69,7 +69,8 @@ function message(r, st, i) {
 
 function media(r, i, st) {
   const m = mediaFor(r.id, i);
-  const img = m.image ? `<figure class="gen-image"><img src="${esc(m.image)}" alt="Generated image"><figcaption><a class="tool" href="${esc(m.image)}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
+  // An image is shown and downloadable only as a data:image or https URL (never javascript:).
+  const img = typeof m.image === 'string' && /^(data:image\/|https:\/\/)/i.test(m.image) ? `<figure class="gen-image"><img src="${esc(m.image)}" alt="Generated image"><figcaption><a class="tool" href="${esc(m.image)}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
   const shots = (m.shots || []).length ? `<div class="shots" aria-label="Browser screenshots">${m.shots.map((x, k) => `<figure><img src="${esc(x.image)}" alt="Browser step ${k + 1}: ${esc(x.title || x.url)}" loading="lazy"><figcaption class="small muted">${k + 1}. ${esc(x.title || x.url)}</figcaption></figure>`).join('')}</div>` : (st.shotCount ? `<p class="small muted">${st.shotCount} browser screenshots (not kept after reload).</p>` : '');
   return img + shots;
 }
@@ -84,8 +85,8 @@ function thread(r) {
     ${r.status === 'awaiting_approval' ? `
     <div class="approval">
       <span class="small">${esc(r.steps[r.current]?.name || 'This agent')} asks for your approval before continuing.</span>
-      <div class="row gap"><button class="btn primary sm" data-action="approve" data-id="${r.id}">Approve</button>
-      <button class="btn sm" data-action="reject" data-id="${r.id}">Reject</button></div>
+      <div class="row gap"><button class="btn primary sm" data-action="approve" data-id="${esc(r.id)}">Approve</button>
+      <button class="btn sm" data-action="reject" data-id="${esc(r.id)}">Reject</button></div>
     </div>` : ''}
   </div>`;
 }
@@ -102,7 +103,7 @@ function composer(s, running, live, followUp = false) {
       </select>
       ${composerExtras('bar')}
       ${running
-        ? `<button class="send" type="button" data-action="stop" data-id="${running.id}" aria-label="Stop task">${ICON.stop}</button>`
+        ? `<button class="send" type="button" data-action="stop" data-id="${esc(running.id)}" aria-label="Stop task">${ICON.stop}</button>`
         : `<button class="send" type="submit" aria-label="Run task" ${s.agents.length ? '' : 'disabled'}>${ICON.send}</button>`}
     </div>
   </form>

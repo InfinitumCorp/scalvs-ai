@@ -40,12 +40,14 @@ const appClient = (env, app) => {
 };
 const redirectUriFor = (request) => `${new URL(request.url).origin}/api/oauth/callback`;
 const scopeFromChallenge = (www) => (String(www || '').match(/scope="([^"]+)"/) || [])[1];
-const allowed = (conn, tool) => (tool.name in (conn.perms || {}) ? conn.perms[tool.name] : isReadOnlyTool(tool));
+// Own keys only: a tool named "toString" or "constructor" must not find Object.prototype and count as switched on.
+export const allowed = (conn, tool) => (conn.perms && Object.hasOwn(conn.perms, tool.name) ? conn.perms[tool.name] === true : isReadOnlyTool(tool));
 
 function publicConnection(conn) {
   return {
     id: conn.id, name: conn.name, auth: conn.auth, connectedAt: conn.connectedAt, error: conn.error || null,
-    tools: (conn.tools || []).map((t) => ({ name: t.name, description: t.description, readOnly: isReadOnlyTool(t), enabled: allowed(conn, t), inputSchema: t.inputSchema })),
+    // A connector's server may list a tool without a description (or with a non-string one).
+    tools: (conn.tools || []).map((t) => ({ name: String(t.name ?? ''), description: typeof t.description === 'string' ? t.description : '', readOnly: isReadOnlyTool(t), enabled: allowed(conn, t), inputSchema: t.inputSchema })),
   };
 }
 
@@ -54,21 +56,34 @@ async function fetchTools(entry, conn) {
   return listTools(entry.url, conn.tokens?.access_token ? { authorization: `Bearer ${conn.tokens.access_token}` } : {});
 }
 
+// One token refresh at a time per connection: parallel tool calls in a run share it. Two refreshes with
+// the same rotating refresh token would make the second fail and mark the connection expired.
+const refreshing = new WeakMap();
+
 // Run fn(conn) with a fresh token, refreshing once on expiry or a 401. Mutates conn.
-async function withToken(env, entry, conn, fn) {
-  const refresh = async () => {
-    if (conn.auth !== 'oauth') throw new Error('The token was rejected. Reconnect with a new token.');
-    const app = conn.app ? APPS[conn.app] : null;
-    const client = conn.app ? appClient(env, conn.app) : conn.client;
-    if (!client) throw new Error('This connector is no longer configured on the server.');
-    conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource }, env);
+export async function withToken(env, entry, conn, fn) {
+  const refresh = (used) => {
+    // Another call already refreshed past the token this one used: just use the new one.
+    if (used !== undefined && conn.tokens?.access_token !== used) return Promise.resolve();
+    if (refreshing.has(conn)) return refreshing.get(conn);
+    const p = (async () => {
+      if (conn.auth !== 'oauth') throw new Error('The token was rejected. Reconnect with a new token.');
+      const app = conn.app ? APPS[conn.app] : null;
+      const client = conn.app ? appClient(env, conn.app) : conn.client;
+      if (!client) throw new Error('This connector is no longer configured on the server.');
+      conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource }, env);
+    })().finally(() => refreshing.delete(conn));
+    refreshing.set(conn, p);
+    return p;
   };
+  let used;
   try {
     if (conn.auth === 'oauth' && expiresSoon(conn.tokens)) await refresh();
+    used = conn.tokens?.access_token;
     return await fn(conn);
   } catch (e) {
     if (!(e instanceof AuthRequired || e.auth)) throw e;
-    try { await refresh(); } catch (r) { conn.error = 'Sign-in expired. Reconnect.'; throw r; }
+    try { await refresh(used); } catch (r) { conn.error = 'Sign-in expired. Reconnect.'; throw r; }
     return fn(conn);
   }
 }
@@ -81,6 +96,18 @@ async function saveConnection(env, sid, record, entry, conn) {
   record.connections[entry.id] = conn;
   await saveRecord(env, sid, record);
   return publicConnection(conn);
+}
+
+// After a slow remote call, write back only what it changed (tokens, error, and the tool list for a
+// refresh) into the record as it is now, so a disconnect or a permission change made meanwhile is kept.
+async function saveConnState(env, owner, conn, { tools = false } = {}) {
+  const fresh = await loadRecord(env, owner);
+  const now = fresh.connections?.[conn.id];
+  if (!now || now.connectedAt !== conn.connectedAt) return; // disconnected or reconnected meanwhile
+  now.tokens = conn.tokens;
+  now.error = conn.error ?? null;
+  if (tools) now.tools = conn.tools;
+  await saveRecord(env, owner, fresh);
 }
 
 // ---------- connect ----------
@@ -202,8 +229,9 @@ export async function handle(request, env) {
   if (!who.owner) return withCookie(json({ error: 'Your Cumulus ID sign-in expired. Sign in again.' }, 401));
   const owner = who.owner;
 
-  const parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); // after /api/connectors
-  const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+  let parts; // after /api/connectors
+  try { parts = url.pathname.replace(/\/$/, '').split('/').slice(3).map(decodeURIComponent); } catch { return withCookie(json({ error: 'Bad path' }, 400)); }
+  const body = request.method === 'POST' ? (await request.json().catch(() => null)) || {} : {};
 
   try {
     const record = await loadRecord(env, owner);
@@ -261,7 +289,7 @@ export async function handle(request, env) {
       try {
         conn.tools = await withToken(env, entry, conn, (c) => fetchTools(entry, c));
         conn.error = null;
-      } finally { await saveRecord(env, owner, record); }
+      } finally { await saveConnState(env, owner, conn, { tools: true }); }
       return json({ connection: publicConnection(conn) });
     }
     if (action === 'tools' && parts[2]) {
@@ -277,7 +305,7 @@ export async function handle(request, env) {
       try {
         const out = await withToken(env, entry, conn, (c) => runTool(entry, c, tool.name, args));
         return json({ ...out, text: out.text.slice(0, 20000) });
-      } finally { await saveRecord(env, owner, record); }
+      } finally { await saveConnState(env, owner, conn); }
     }
     return json({ error: 'Unknown action' }, 404);
   } catch (e) {

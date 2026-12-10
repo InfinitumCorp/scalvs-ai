@@ -219,7 +219,7 @@ async function robotsRules(origin) {
   let rules;
   try {
     const res = await fetch(`${origin}/robots.txt`, { headers: { 'user-agent': CRAWLER_UA }, redirect: 'follow', signal: AbortSignal.timeout(2500) });
-    if (res.ok) rules = parseRobots((await res.text()).slice(0, 500_000));
+    if (res.ok) rules = parseRobots(await readCapped(res)); // at most MAX_BYTES, never the whole body
     else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
     else rules = [];                                                    // 4xx: no rules
   } catch {
@@ -248,7 +248,8 @@ function remember(url, page, waitUntil) {
   } catch { /* no cache here (Node) */ }
 }
 
-async function readCapped(res) {
+// The body up to MAX_BYTES (cancels the rest), decoded with the charset the server names.
+export async function readCapped(res) {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks = [];

@@ -69,26 +69,27 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 export async function readStream(res, onText = () => {}, onExtra = () => {}) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  let rest = '';
   let full = '';
   let finished = false;
+  const handle = (events) => {
+    for (const evt of events) {
+      if (evt?.type === 'text' && typeof evt.text === 'string') { full += evt.text; onText(full); }
+      else if (evt?.type === 'thinking' || evt?.type === 'shot' || evt?.type === 'sources') onExtra(evt);
+      else if (evt?.type === 'error') { reader.cancel().catch(() => {}); throw new Error(evt.error || 'The model stream failed. Please retry.'); }
+      else if (evt?.type === 'done') finished = true;
+    }
+  };
+  // parseSse keeps the unfinished tail between reads, so a CRLF or an event split across chunks
+  // is joined before it is parsed; a last event without its blank line is still read at the end.
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-    let cut;
-    while ((cut = buffer.indexOf('\n\n')) >= 0) {
-      const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
-      buffer = buffer.slice(cut + 2);
-      if (!line) continue;
-      let evt;
-      try { evt = JSON.parse(line.slice(5).trim()); } catch { continue; }
-      if (evt.type === 'text' && typeof evt.text === 'string') { full += evt.text; onText(full); }
-      else if (evt.type === 'thinking' || evt.type === 'shot' || evt.type === 'sources') onExtra(evt);
-      else if (evt.type === 'error') { reader.cancel().catch(() => {}); throw new Error(evt.error || 'The model stream failed. Please retry.'); }
-      else if (evt.type === 'done') finished = true;
-    }
+    const out = parseSse(rest + decoder.decode(value, { stream: true }));
+    rest = out.rest;
+    handle(out.events);
   }
+  handle(parseSse(`${rest}${decoder.decode()}\n\n`).events);
   if (!finished) throw new Error('The model stream ended early. Please retry.');
   return full;
 }
@@ -121,7 +122,7 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
   };
   if (opts.mode === 'imagine') {
     const res = await fetch('api/imagine', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: task }) });
-    const data = await res.json().catch(() => ({}));
+    const data = (await res.json().catch(() => null)) || {};
     if (!res.ok || !data.image) throw new Error(data.error || `Image generation failed (${res.status})`);
     extra.image = data.image;
     return { output: `Image for: *${task.slice(0, 200)}*`, mode: 'live', extra };
@@ -135,18 +136,21 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(agentPayload(agent, task, previous, getState().geoRouting === true, opts)),
     });
-    if (res.status === 503) {
+    // Only the server's own "no model configured" answer (503 with mode "demo") switches to demo;
+    // another 503 (an overloaded edge or mirror) is a failed run to retry, not demo for the session.
+    const unavailable = res.status === 503 ? await res.clone().json().catch(() => ({})) : null;
+    if (unavailable?.mode === 'demo') {
       liveStatus = false;
     } else {
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => null)) || {};
         throw new Error(data.error || `Request failed (${res.status})`);
       }
       let output;
       if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
         output = await readStream(res, onText, onExtra);
       } else {
-        const data = await res.json();
+        const data = (await res.json().catch(() => null)) || {}; // an HTML page from a proxy is a failed run, not a SyntaxError
         if (data.mode !== 'live') throw new Error('The model returned no valid output. Please retry.');
         output = data.output;
         if (data.thinking) extra.thinking = data.thinking;
@@ -434,7 +438,7 @@ export function startSearchRun({ task, opts = {}, depth = 'quick' }) {
         signal: ctrl.signal,
       });
       if (!res.ok || !(res.headers.get('content-type') || '').includes('event-stream') || !res.body) {
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => null)) || {};
         throw new Error(data.error || `Search failed (${res.status}).`);
       }
       const reader = res.body.getReader();
@@ -507,7 +511,7 @@ export function startScalvsAgentRun({ task, opts = {}, token }) {
         body: JSON.stringify({ text: run.task }),
         signal: ctrl.signal,
       });
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => null)) || {};
       if (res.status === 401) throw new Error('Sign in with Cumulus ID to use @scalvs.');
       if (!res.ok || !data.mention) throw new Error(data.error || 'Write a task after @scalvs.');
       mutateRun(run.id, (r) => { r.steps[0].status = 'done'; r.steps[0].output = String(data.text || ''); r.status = 'completed'; r.verified = false; r.finishedAt = Date.now(); });

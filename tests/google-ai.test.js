@@ -150,3 +150,17 @@ test('Gemma output has its thought block removed (JSON and streaming)', async ()
   const text = (await s.res.text()).split(NL).filter((l) => l.startsWith('data: {')).map((l) => JSON.parse(l.slice(6)).choices[0].delta.content).join('');
   assert.equal(text, 'Hi there');
 });
+
+test('Gemma stream: text the stripper still holds goes out before [DONE], and a last line without a newline is kept', async () => {
+  globalThis.fetch = (url) => {
+    if (!String(url).includes('/openai/')) return ok({ models: [{ name: 'models/gemma-4-31b-it', supportedGenerationMethods: ['generateContent'] }] });
+    // A short reply that is only a prefix of "<think>" stays held until the end; [DONE] has no newline.
+    const sse = `data: ${JSON.stringify({ choices: [{ delta: { content: '<' } }] })}${NL}${NL}data: [DONE]`;
+    return new Response(sse, { status: 200 });
+  };
+  const s = await googleChat({ body: { messages: [], stream: true } });
+  const lines = (await s.res.text()).split(NL).filter((l) => l.startsWith('data:'));
+  assert.equal(lines.at(-1), 'data: [DONE]');
+  const text = lines.filter((l) => l.startsWith('data: {')).map((l) => JSON.parse(l.slice(6)).choices[0].delta.content).join('');
+  assert.equal(text, '<');
+});

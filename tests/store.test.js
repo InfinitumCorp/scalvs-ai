@@ -1,0 +1,36 @@
+// src/store.js: a saved copy with missing or wrong-typed fields loads instead of stopping the app.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const saved = { plan: 'toString', wallet: null, runs: 'oops', agents: { a: 1 }, forecasts: null, connections: 5, geoRouting: true };
+globalThis.localStorage = { getItem: () => JSON.stringify(saved), setItem: () => {} };
+const store = await import('../src/store.js');
+
+test('a corrupted saved state still boots with usable defaults', () => {
+  const st = store.getState();
+  assert.equal(st.plan, 'free');
+  assert.ok(Array.isArray(st.runs) && Array.isArray(st.agents) && Array.isArray(st.forecasts));
+  assert.equal(st.wallet.creditsUsed, 0);
+  assert.ok(Array.isArray(st.wallet.ledger));
+  assert.equal(st.geoRouting, true, 'good fields are kept');
+  store.addLedger({ kind: 'test' });
+  assert.equal(store.getState().wallet.ledger.length, 1);
+  assert.equal(store.plan().label.length > 0, true);
+});
+
+test('normalizeSaved keeps valid data and fills only what is missing or broken', () => {
+  const out = store.normalizeSaved({ plan: 'free', runs: [{ id: 'r1', steps: [] }], wallet: { creditsUsed: 30, ledger: 'x', exchange: 'bad' } });
+  assert.deepEqual(out.runs, [{ id: 'r1', steps: [] }]);
+  assert.equal(out.wallet.creditsUsed, 30);
+  assert.deepEqual(out.wallet.ledger, []);
+  assert.equal(out.wallet.exchange, undefined);
+  assert.ok(Array.isArray(out.vault) && out.vault.length > 0);
+  assert.equal(store.normalizeSaved([1, 2]).plan, 'free');
+  assert.equal(store.normalizeSaved(null).plan, 'free');
+});
+
+test('runs without a steps list are dropped and non-object steps removed (the credit reserve walks them at boot)', () => {
+  const out = store.normalizeSaved({ runs: [{ id: 'r1' }, null, { id: 'r2', status: 'running', steps: [null, { status: 'queued' }] }] });
+  assert.deepEqual(out.runs.map((r) => r.id), ['r2']);
+  assert.deepEqual(out.runs[0].steps, [{ status: 'queued' }]);
+});

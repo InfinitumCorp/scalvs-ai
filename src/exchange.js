@@ -60,8 +60,16 @@ export function emptyExchange() {
 }
 
 export function ensureExchange(wallet) {
-  if (!wallet.exchange) wallet.exchange = emptyExchange();
-  return wallet.exchange;
+  const obj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(wallet.exchange)) wallet.exchange = emptyExchange();
+  // An older or synced copy may lack a part or hold the wrong type; each is rebuilt on its own.
+  const ex = wallet.exchange;
+  for (const k of ['consent', 'sold']) if (!obj(ex[k])) ex[k] = {};
+  if (!Array.isArray(ex.receipts)) ex.receipts = [];
+  // points and seen are made by collect() on first use; only a wrong type is replaced.
+  if (ex.points != null && !obj(ex.points)) ex.points = {};
+  if (ex.seen != null && !Array.isArray(ex.seen)) ex.seen = [];
+  return ex;
 }
 
 const key = (category, buyer) => `${category}:${buyer}`;

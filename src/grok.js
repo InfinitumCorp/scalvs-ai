@@ -63,11 +63,14 @@ function readImage(file) {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
+        // An SVG without a size (or a broken image) reports 0x0: the canvas would give "data:,".
+        if (!img.width || !img.height) { reject(new Error('Unreadable image')); return; }
         const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.85));
+        const url = c.toDataURL('image/jpeg', 0.85);
+        if (url.startsWith('data:image/')) resolve(url); else reject(new Error('Unreadable image'));
       };
       img.onerror = () => reject(new Error('Unreadable image'));
       img.src = reader.result;
@@ -124,7 +127,9 @@ function toggleMic(rerender, setText) {
   recognizer.onerror = (ev) => toast(ev.error === 'not-allowed' ? 'Microphone permission denied' : 'Voice input stopped');
   recognizer.onend = () => { state.listening = false; rerender(); };
   state.listening = true;
-  recognizer.start();
+  // start() throws (InvalidStateError) while a previous session is still ending: onend never comes,
+  // so the mic would stay "listening" until reload.
+  try { recognizer.start(); } catch { state.listening = false; toast('Voice input stopped'); }
   rerender();
 }
 
@@ -150,7 +155,7 @@ export async function shareRun(run) {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ title: run.title, task: run.task, steps: run.steps.filter((s) => s.output).map((s) => ({ name: s.name, output: s.output })) }),
     });
-    const data = await res.json();
+    const data = (await res.json().catch(() => null)) || {}; // a proxy error page is not JSON
     if (!res.ok) throw new Error(data.error || 'Share failed');
     const link = `${location.origin}${location.pathname}#/shared?id=${data.id}`;
     await navigator.clipboard?.writeText(link).catch(() => {});
@@ -171,7 +176,7 @@ export async function createAutomation(run) {
       method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ name: run.task.slice(0, 80), task: run.task, every: when, hour: new Date().getUTCHours(), mode: run.kind === 'imagine' ? 'auto' : run.kind || 'auto', ...(run.skill ? { skill: run.skill } : {}), agent: { name: agent.name, role: agent.role, instructions: agent.instructions } }),
     });
-    const data = await res.json();
+    const data = (await res.json().catch(() => null)) || {}; // a proxy error page is not JSON
     if (!res.ok) throw new Error(data.error || 'Could not create the automation');
     toast('Automation created');
     location.hash = '#/automations';

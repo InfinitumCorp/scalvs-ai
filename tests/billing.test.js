@@ -103,3 +103,29 @@ test('REVENUE_URL comes from the environment at build time, safely', () => {
   assert.equal(cleanUrl('http://localhost:8787', 'd'), 'http://localhost:8787');
   assert.equal(cleanUrl('https://x.example/";alert(1)//', 'd').includes('"'), false);
 });
+
+test('a checkout or portal reply without an https link is an error, not a navigation to "undefined"', async () => {
+  for (const reply of [{}, { url: 'javascript:alert(1)' }, { url: '/relative' }, null]) {
+    const { fetch } = recorder(() => json(reply));
+    await assert.rejects(startCheckout({ planId: 'p', origin: 'https://scalvs.app', token: 't', fetch }), (e) => e instanceof BillingError && e.code === 'bad_response');
+    await assert.rejects(openPortal({ origin: 'https://scalvs.app', token: 't', fetch }), (e) => e instanceof BillingError && e.code === 'bad_response');
+  }
+});
+
+test('odd catalog or entitlement shapes give no plans / no entitlement instead of a TypeError', async () => {
+  for (const body of [null, { plans: 'x' }, { plans: [null] }]) {
+    assert.deepEqual(await loadCatalog({ fetch: recorder(() => json(body)).fetch }), []);
+  }
+  for (const body of [null, { products: {} }, { products: [null] }]) {
+    assert.equal(await loadEntitlement({ token: 't', fetch: recorder(() => json(body)).fetch }), null);
+  }
+});
+
+test('catalog and entitlement fields shown on the page are typed: no markup through trialDays/seats, no missing name', async () => {
+  const [p] = await loadCatalog({ fetch: recorder(() => json({ plans: [{ id: 'scalvs_pro', product: 'scalvs', priceCents: 900, trialDays: '<b>7</b>' }] })).fetch });
+  assert.equal(p.trialDays, 0);
+  assert.equal(typeof p.name, 'string');
+  const ent = await loadEntitlement({ token: 't', fetch: recorder(() => json({ products: [{ product: 'scalvs', plan: 'scalvs_pro', status: 7, seats: '<i>9</i>' }] })).fetch });
+  assert.equal(ent.seats, 1);
+  assert.equal(ent.status, '');
+});

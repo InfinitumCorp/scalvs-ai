@@ -8,4 +8,12 @@ const hostOf = (url) => { try { const u = new URL(url); return u.protocol === 'h
 const isAllowed = (url) => ALLOWED.has(hostOf(url));
 /** Pages that stay inside the window. */
 const opensInApp = (url) => isAllowed(url) || SIGN_IN.has(hostOf(url));
-module.exports = { isAllowed, opensInApp };
+/** The bundled offline page (file:// URL of `file`, any query): the only local page the window may show. */
+const isLocalPage = (url, file) => {
+  try {
+    const u = new URL(url);
+    const want = new URL(require('node:url').pathToFileURL(file).href);
+    return u.protocol === 'file:' && decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(want.pathname).toLowerCase();
+  } catch { return false; }
+};
+module.exports = { isAllowed, opensInApp, isLocalPage };

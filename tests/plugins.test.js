@@ -40,3 +40,30 @@ test('read_url refuses private addresses', async () => {
   await assert.rejects(reader.run({ url: 'http://127.0.0.1/admin' }));
   await assert.rejects(reader.run({ url: 'https://10.0.0.1/' }));
 });
+
+test('weather spends at most 6 geocoder requests on a long place name', async () => {
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    calls++;
+    if (String(url).includes('geocoding')) return new Response(JSON.stringify({ results: [] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({}), { headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const [tool] = pluginTools(['weather']);
+    const out = await tool.run({ place: Array.from({ length: 40 }, (_, k) => `w${k}`).join(' ') });
+    assert.match(out, /No place found/);
+    assert.ok(calls <= 6, `made ${calls} requests`);
+  } finally { globalThis.fetch = real; }
+});
+
+test('weather answers plainly when the forecast has no data', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes('geocoding')
+    ? { results: [{ name: 'Oslo', country: 'Norway', latitude: 59.9, longitude: 10.7 }] }
+    : { error: false }), { headers: { 'content-type': 'application/json' } });
+  try {
+    const [tool] = pluginTools(['weather']);
+    assert.match(await tool.run({ place: 'Oslo' }), /No weather data for Oslo/);
+  } finally { globalThis.fetch = real; }
+});

@@ -275,7 +275,7 @@ export function lookupCategories(list, domain) {
   return found;
 }
 
-export function geoEnabled(env = process.env) {
+export function geoEnabled(env = globalThis.process?.env) {
   const value = env?.INFINITUM_GEO_ENABLED;
   if (value == null || String(value).trim() === '') return false;
   return ['1', 'true', 'on', 'yes'].includes(String(value).trim().toLowerCase());

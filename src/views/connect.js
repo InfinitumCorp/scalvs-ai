@@ -59,11 +59,11 @@ function manage(entry, c) {
   <div class="conn-manage">
     <p class="tiny muted">Read-only tools are on for agents by default. Tools that change things (send, post, create) start off; switch them on only if agents should do that without asking.</p>
     <ul class="list tools-list">
-      ${c.tools.map((tool) => `
+      ${(c.tools || []).map((tool) => `
       <li class="list-row">
         <div class="list-main"><div>
           <strong class="mono small">${esc(tool.name)}</strong> <span class="tag">${tool.readOnly ? 'reads' : 'writes'}</span>
-          <p class="muted tiny">${esc(tool.description.slice(0, 220))}</p>
+          <p class="muted tiny">${esc(String(tool.description || '').slice(0, 220))}</p>
         </div></div>
         <label class="switch" title="Agents can use this tool">
           <input type="checkbox" data-action="tool-perm" data-id="${esc(entry.id)}" data-tool="${esc(tool.name)}" ${tool.enabled ? 'checked' : ''} aria-label="Agents can use ${esc(tool.name)}"><span></span>
@@ -190,7 +190,7 @@ export function render() {
           </div>
           <div class="row-actions">
             ${c.url ? `<a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(c.name)} (opens in a new tab)">Open ↗</a>` : ''}
-            <button class="btn sm ${on ? '' : 'primary'}" data-action="toggle-builtin" data-id="${c.id}" aria-pressed="${on}">${on ? 'Disconnect' : 'Connect'}</button>
+            <button class="btn sm ${on ? '' : 'primary'}" data-action="toggle-builtin" data-id="${esc(c.id)}" aria-pressed="${on}">${on ? 'Disconnect' : 'Connect'}</button>
           </div>
         </li>`;
       }).join('')}
@@ -208,9 +208,9 @@ export function render() {
       <li class="list-row vault-row">
         <div class="list-main"><div>
           <p>${esc(m.text)}</p>
-          <div class="chips">${PRODUCTS.map((p) => `<button class="chip ${m.products.includes(p) ? 'sel' : ''}" data-action="vault-perm" data-id="${m.id}" data-product="${esc(p)}" aria-pressed="${m.products.includes(p)}">${esc(p)}</button>`).join('')}</div>
+          <div class="chips">${PRODUCTS.map((p) => `<button class="chip ${m.products.includes(p) ? 'sel' : ''}" data-action="vault-perm" data-id="${esc(m.id)}" data-product="${esc(p)}" aria-pressed="${m.products.includes(p)}">${esc(p)}</button>`).join('')}</div>
         </div></div>
-        <button class="btn ghost sm" data-action="vault-del" data-id="${m.id}">Remove</button>
+        <button class="btn ghost sm" data-action="vault-del" data-id="${esc(m.id)}">Remove</button>
       </li>`).join('') || '<li class="muted small">Nothing in the vault yet.</li>'}
     </ul>
     <form id="vault-form" class="row gap inline-form">

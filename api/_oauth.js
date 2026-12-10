@@ -2,14 +2,27 @@
 //   RFC 9728 protected-resource metadata -> RFC 8414 / OIDC authorization-server metadata
 //   -> RFC 7591 dynamic client registration (unless a pre-registered app is configured)
 //   -> authorization code + PKCE (S256) with the RFC 8707 `resource` indicator -> refresh.
-import { checkUrl, randomId, sha256 } from './_vault.js';
+import { checkUrl, randomId, readUpTo, sha256 } from './_vault.js';
 
 const T = 12000;
-const getJson = async (url, env) => {
+// Every address is checked, including each redirect hop (fetch would follow them unchecked). POSTs
+// (registration, token) never follow redirects: a 307 would resend the client secret and code.
+export async function safeFetch(url, init, env, hops = 3) {
   checkUrl(url, env);
-  const r = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(T) });
+  const r = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(T) });
+  const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null;
+  if (!to) return r;
+  await r.body?.cancel().catch(() => {});
+  if ((init?.method || 'GET') !== 'GET' || hops <= 0) throw new Error('The connector answered with a redirect');
+  return safeFetch(new URL(to, url).href, init, env, hops - 1);
+}
+// Metadata, registration and token answers come from the connector's own server: read at most
+// this much of each, never an endless body.
+const OAUTH_MAX = 64 * 1024;
+const getJson = async (url, env) => {
+  const r = await safeFetch(url, { headers: { accept: 'application/json' } }, env);
   if (!r.ok) return null;
-  try { return await r.json(); } catch { return null; }
+  try { return JSON.parse(await readUpTo(r, OAUTH_MAX)); } catch { return null; }
 };
 
 // Where to sign in for an MCP server. `wwwAuthenticate` comes from its 401, when we have one.
@@ -42,12 +55,10 @@ export async function discover(mcpUrl, wwwAuthenticate, env) {
 }
 
 export async function register(meta, redirectUri, env) {
-  checkUrl(meta.registration_endpoint, env);
   const publicOk = meta.auth_methods.includes('none');
-  const r = await fetch(meta.registration_endpoint, {
+  const r = await safeFetch(meta.registration_endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
-    signal: AbortSignal.timeout(T),
     body: JSON.stringify({
       client_name: 'SCALVS.ai',
       client_uri: new URL(redirectUri).origin,
@@ -56,9 +67,11 @@ export async function register(meta, redirectUri, env) {
       response_types: ['code'],
       token_endpoint_auth_method: publicOk ? 'none' : 'client_secret_post',
     }),
-  });
+  }, env);
   if (!r.ok) throw new Error(`The connector refused app registration (${r.status})`);
-  const c = await r.json();
+  let c;
+  try { c = JSON.parse(await readUpTo(r, OAUTH_MAX)); } catch { c = null; }
+  if (!c || typeof c !== 'object') throw new Error('The connector did not return a client id');
   if (!c.client_id) throw new Error('The connector did not return a client id');
   return { client_id: c.client_id, client_secret: c.client_secret || null, auth_method: c.token_endpoint_auth_method || (publicOk ? 'none' : 'client_secret_post') };
 }
@@ -78,7 +91,6 @@ export function authorizeUrl({ endpoint, clientId, redirectUri, state, challenge
 }
 
 async function tokenRequest(endpoint, client, params, env) {
-  checkUrl(endpoint, env);
   const body = new URLSearchParams(params);
   const headers = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
   if (client.client_secret && client.auth_method === 'client_secret_basic') {
@@ -87,10 +99,11 @@ async function tokenRequest(endpoint, client, params, env) {
     body.set('client_id', client.client_id);
     if (client.client_secret) body.set('client_secret', client.client_secret);
   }
-  const r = await fetch(endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(T) });
-  const text = await r.text();
+  const r = await safeFetch(endpoint, { method: 'POST', headers, body }, env);
+  const text = await readUpTo(r, OAUTH_MAX);
   let data;
   try { data = JSON.parse(text); } catch { data = Object.fromEntries(new URLSearchParams(text)); }
+  if (!data || typeof data !== 'object') data = {};
   if (!r.ok || data.error) throw new Error(`Sign-in failed: ${data.error_description || data.error || r.status}`);
   return data;
 }

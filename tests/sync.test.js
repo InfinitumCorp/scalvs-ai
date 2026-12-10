@@ -394,11 +394,67 @@ test('a failed save is retried with backoff until it goes through', async () => 
   });
   assert.equal(await s.pull(), 'error');
   assert.equal(timers.at(-1).ms, 15000);
-  timers.at(-1).fn(); await s.flush().catch(() => {}); await new Promise((r) => setTimeout(r, 10));
+  // Each retry seals the record with WebCrypto; on a busy machine that takes
+  // longer than a fixed 10-20 ms sleep, so wait for the outcome instead.
+  const waitFor = async (pred) => {
+    for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  const before = timers.length;
+  timers.at(-1).fn(); await s.flush().catch(() => {});
+  await waitFor(() => timers.length > before);
   assert.equal(timers.at(-1).ms, 30000);
-  timers.at(-1).fn(); await new Promise((r) => setTimeout(r, 20));
+  timers.at(-1).fn();
+  await waitFor(() => s.status() === 'synced');
   assert.equal(s.status(), 'synced');
   const n = timers.length;
   await s.push();
   assert.equal(timers.length, n); // nothing more scheduled once synced
+});
+
+test('keepalive is used only when the save fits the 64 KB keepalive limit in bytes (Cyrillic is 2 bytes a character)', async () => {
+  const env = makeEnv();
+  const real = client(createSyncHandler({ verify }), env);
+  const ru = 'Проверка памяти агента. '.repeat(40); // ~1 KB chars, ~1.8 KB bytes
+  // ~40K characters but ~70K bytes: under 60K by string length, over the browser's limit in bytes.
+  const state = { agents: [], teams: [], vault: Array.from({ length: 40 }, (_, i) => ({ id: `v${i}`, title: `Заметка ${i}`, text: ru, createdAt: i })), runs: [] };
+  const sent = [];
+  const s = createSync({
+    getState: () => state, update: (fn) => fn(state), subscribe: () => () => {},
+    token: () => tokenFor('cid_ru'),
+    // Browsers reject a keepalive request body over 64 KB with a TypeError.
+    fetch: async (url, init = {}) => {
+      const bytes = init.body ? new TextEncoder().encode(init.body).length : 0;
+      sent.push({ keepalive: Boolean(init.keepalive), bytes });
+      if (init.keepalive && bytes > 65536) throw new TypeError('Failed to fetch');
+      return real(url, init);
+    },
+    storage: { getItem: () => null, setItem: () => {} },
+    setTimer: () => 0, clearTimer: () => {},
+  });
+  assert.equal(await s.pull(), 'synced');
+  const post = sent.find((r) => r.bytes > 0);
+  assert.ok(post.bytes > 60_000, `test doc is big enough in bytes (${post.bytes})`);
+  assert.equal(post.keepalive, false);
+});
+
+test('an oversized sync body is refused without being read whole', async () => {
+  const env = makeEnv();
+  const handle = createSyncHandler({ verify });
+  let pulled = 0;
+  const chunk = new TextEncoder().encode('x'.repeat(64 * 1024));
+  const body = new ReadableStream({ pull(c) { pulled++; if (pulled > 400) c.close(); else c.enqueue(chunk); } });
+  const res = await handle(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_a')}` }, body, duplex: 'half' }), env);
+  assert.equal(res.status, 413);
+  assert.ok(pulled < 40, `pulled ${pulled} chunks`);
+});
+
+test('sanitizeDoc drops items whose id is missing or not a string', () => {
+  const out = sanitizeDoc({
+    agents: [agent(undefined, 'No id'), agent(123, 'Number id'), agent('a1', 'A')],
+    teams: [{ name: 'T', agentIds: ['a1'] }],
+    vault: [{ text: 'note' }, { id: 7, text: 'n' }],
+  });
+  assert.deepEqual(out.agents.map((a) => a.id), ['a1']);
+  assert.deepEqual(out.teams, []);
+  assert.deepEqual(out.vault, []);
 });

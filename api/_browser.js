@@ -52,7 +52,11 @@ async function snapshot(page) {
   });
 }
 
+// Fields the agent must never fill: passwords and payment card details.
+const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /^cc-|cc-(number|csc|exp)/i.test(autocomplete || '');
+
 async function step(page, s) {
+  if (!s || typeof s !== 'object') throw new Error('Each step is an object with an action');
   const sel = String(s.selector || '');
   if (s.action === 'click') {
     if (sel.startsWith('text=')) {
@@ -69,10 +73,17 @@ async function step(page, s) {
     }
     await page.waitForNetworkIdle({ idleTime: 400, timeout: 5000 }).catch(() => {});
   } else if (s.action === 'type') {
-    const type = await page.$eval(sel, (el) => el.type || '').catch(() => { throw new Error(`No field ${sel}`); });
-    if (/password/i.test(type)) throw new Error('Refused: the agent never types into password fields. Ask the user to do it.');
+    const [type, auto] = await page.$eval(sel, (el) => [el.type || '', el.getAttribute('autocomplete') || '']).catch(() => { throw new Error(`No field ${sel}`); });
+    if (SECRET_FIELD(type, auto)) throw new Error('Refused: the agent never types into password fields. Ask the user to do it.');
     await page.type(sel, String(s.text || ''), { delay: 10 });
   } else if (s.action === 'press') {
+    // Keys go to the focused element: a click on a password field followed by single-key presses
+    // must not fill it in one character at a time.
+    const [type, auto] = await page.evaluate(() => {
+      const el = document.activeElement;
+      return [el?.type || '', el?.getAttribute?.('autocomplete') || ''];
+    });
+    if (SECRET_FIELD(type, auto)) throw new Error('Refused: the agent never types into password or payment fields. Ask the user to do it.');
     await page.keyboard.press(String(s.text || 'Enter'));
     await page.waitForNetworkIdle({ idleTime: 400, timeout: 5000 }).catch(() => {});
   } else if (s.action === 'scroll') {
@@ -83,7 +94,8 @@ async function step(page, s) {
 }
 
 // Returns { tool, close, shots } for the tool loop. shots collects screenshots (data URLs).
-export function browserTool(env) {
+// `launch` is for tests; production starts Chrome through the BROWSER binding.
+export function browserTool(env, { launch = (binding, opts) => puppeteer.launch(binding, opts), timeoutMs = 60000 } = {}) {
   let browser = null;
   let page = null;
   const shots = [];
@@ -92,14 +104,34 @@ export function browserTool(env) {
     label: 'Browser · browse',
     description: DESCRIPTION,
     inputSchema: SCHEMA,
-    run: (args = {}) => within(60000, 'The browser step', go(args)),
+    run: async (args = {}) => {
+      try {
+        return await within(timeoutMs, 'The browser step', go(args));
+      } catch (e) {
+        // A step that timed out may still be driving the page; don't let the next call share it.
+        if (e?.message === 'The browser step timed out' && !dead) {
+          dead = 'a step timed out';
+          const b = browser; browser = null; page = null;
+          b?.close().catch(() => {});
+        }
+        throw e;
+      }
+    },
   };
+  // Public https pages only, checked after every navigation: a page that redirects (or a click that
+  // leads) to a private or plain-http address is left before anything else is done on it.
+  async function guard() {
+    try { checkUrl(page.url(), env); } catch (e) {
+      await page.goto('about:blank').catch(() => {});
+      throw e;
+    }
+  }
   let dead = null; // once the browser fails to start, later calls fail at once
   async function go(args) {
       if (dead) throw new Error(`The browser is unavailable (${dead}). Use web_search instead.`);
       if (!browser) {
         try {
-          browser = await within(20000, 'Starting the browser', puppeteer.launch(env.BROWSER, { keep_alive: 60000 }));
+          browser = await within(20000, 'Starting the browser', launch(env.BROWSER, { keep_alive: 60000 }));
         } catch (e) { dead = e.message; throw e; }
         page = await browser.newPage();
         await page.setViewport({ width: 1280, height: 800 });
@@ -107,14 +139,16 @@ export function browserTool(env) {
       if (args.url) {
         checkUrl(args.url, env);
         await page.goto(args.url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+        await guard();
       } else if (page.url() === 'about:blank') {
         throw new Error('Open a page first: pass url.');
       }
       const log = [];
       for (const s of (Array.isArray(args.steps) ? args.steps : []).slice(0, 10)) {
-        try { await step(page, s); log.push(`ok: ${s.action} ${s.selector || s.text || ''}`); } catch (e) { log.push(`failed: ${s.action} ${s.selector || ''}: ${e.message}`); break; }
+        await guard();
+        try { await step(page, s); log.push(`ok: ${s.action} ${s.selector || s.text || ''}`); } catch (e) { log.push(`failed: ${s?.action} ${s?.selector || ''}: ${e.message}`); break; }
       }
-      checkUrl(page.url(), env); // a redirect to a private address ends the session
+      await guard(); // a redirect to a private address ends the session
       const snap = await snapshot(page);
       const img = await page.screenshot({ type: 'jpeg', quality: 55 });
       shots.push({ url: snap.url, title: snap.title, image: `data:image/jpeg;base64,${Buffer.from(img).toString('base64')}` });

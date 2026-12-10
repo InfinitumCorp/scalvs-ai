@@ -17,7 +17,9 @@ const FORECAST_MAX = 40 * 1024; // one forecast larger than this stays on its de
 export const COLLECTIONS = ['agents', 'teams', 'vault', 'runs', 'forecasts'];
 const FINISHED = new Set(['completed', 'failed', 'stopped', 'rejected']);
 const STEP_STATUS = new Set(['queued', 'running', 'done', 'failed', 'stopped', 'rejected', 'awaiting_approval']);
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// RegExp.test turns undefined into "undefined" (and 123 into "123"): an id must really be a string.
+const ID = { test: (v) => typeof v === 'string' && ID_RE.test(v) };
 const SCHEDULES = new Set(['none', 'hourly', 'daily', 'weekly']);
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');

@@ -5,7 +5,7 @@
 //   Imagine     POST /api/imagine {prompt} -> {image: data URL}
 //   Share       POST /api/share {title, task, steps} -> {id};  GET /api/share?id= -> snapshot
 
-import { cfg, kv as vaultKv, randomId } from './_vault.js';
+import { cfg, kv as vaultKv, randomId, readUpTo } from './_vault.js';
 import { crawl, terms } from './_crawl.js';
 
 export const THINK_MODEL = '@cf/qwen/qwq-32b';
@@ -16,7 +16,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
 const UA = 'Mozilla/5.0 (compatible; SCALVS-DeepSearch/1.0; +https://scalvs.app)';
-const strip = (html) => html
+const strip = (html) => (typeof html === 'string' ? html : '')
   .replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')
   .replace(/<[^>]+>/g, ' ')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
@@ -31,30 +31,38 @@ const strip = (html) => html
 // they return too little, the keyless public APIs answer: Wikipedia, plus Hacker
 // News (Algolia), whose stories link to articles across the web. DuckDuckGo's HTML
 // page is no longer used: it answers automated requests with a bot challenge.
-const httpsOnly = (hits) => hits.filter((r) => /^https:\/\//.test(r.url || ''));
+const httpsOnly = (hits) => hits.filter((r) => typeof r.url === 'string' && /^https:\/\//.test(r.url));
 const getJson = async (url, init = {}) => {
   const res = await fetch(url, { ...init, headers: { 'user-agent': UA, accept: 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(6000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  // A search API answer is read up to 2 MB (a misbehaving or self-hosted engine can't fill
+  // Worker memory); anything but a JSON object counts as no results.
+  const text = await readUpTo(res, SEARCH_MAX);
+  if (text.length >= SEARCH_MAX) throw new Error('Search answer too large');
+  const data = JSON.parse(text);
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
 };
+const SEARCH_MAX = 2_000_000;
+// Result lists that aren't arrays count as empty; entries that aren't objects are skipped.
+const list = (v) => (Array.isArray(v) ? v.filter((r) => r && typeof r === 'object') : []);
 
 async function braveSearch(query, limit, key) {
   const data = await getJson(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}`, { headers: { 'x-subscription-token': key } });
-  return httpsOnly((data.web?.results || []).map((r) => ({ title: strip(r.title || ''), url: r.url, snippet: strip(r.description || '') })));
+  return httpsOnly(list(data.web?.results).map((r) => ({ title: strip(r.title || ''), url: r.url, snippet: strip(r.description || '') })));
 }
 async function googleSearch(query, limit, key, cx) {
   const data = await getJson(`https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(key)}&cx=${encodeURIComponent(cx)}&num=${Math.min(limit, 10)}&q=${encodeURIComponent(query)}`);
-  return httpsOnly((data.items || []).map((r) => ({ title: strip(r.title || ''), url: r.link, snippet: strip(r.snippet || '') })));
+  return httpsOnly(list(data.items).map((r) => ({ title: strip(r.title || ''), url: r.link, snippet: strip(r.snippet || '') })));
 }
 async function searxngSearch(query, limit, base) {
   const data = await getJson(`${base.replace(/\/$/, '')}/search?format=json&q=${encodeURIComponent(query)}`);
-  return httpsOnly((data.results || []).slice(0, limit).map((r) => ({ title: strip(r.title || ''), url: r.url, snippet: strip(r.content || '') })));
+  return httpsOnly(list(data.results).slice(0, limit).map((r) => ({ title: strip(r.title || ''), url: r.url, snippet: strip(r.content || '') })));
 }
 // VEIL Search (infinitumveil.app/api/search): Infinitum's own engine, VEILBot's index blended with
 // the web APIs VEIL holds keys for. No key here; the query goes in the POST body, never a URL.
 async function veilSearch(query, limit, url) {
   const data = await getJson(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: query }) });
-  return httpsOnly((data.results || []).slice(0, limit * 2).map((r) => ({ title: strip(r.title || ''), url: r.url, snippet: strip(r.snippet || '') }))).slice(0, limit);
+  return httpsOnly(list(data.results).slice(0, limit * 2).map((r) => ({ title: strip(r.title || ''), url: r.url, snippet: strip(r.snippet || '') }))).slice(0, limit);
 }
 // Exa (exa.ai) web search: startup credits. The query goes in the POST body; highlights become snippets.
 async function exaSearch(query, limit, key) {
@@ -63,23 +71,23 @@ async function exaSearch(query, limit, key) {
     headers: { 'content-type': 'application/json', 'x-api-key': key },
     body: JSON.stringify({ query, type: 'auto', numResults: Math.min(limit, 10), contents: { highlights: { numSentences: 2 } } }),
   });
-  return httpsOnly((data.results || []).map((r) => ({
+  return httpsOnly(list(data.results).map((r) => ({
     title: strip(r.title || r.url || ''),
     url: r.url,
-    snippet: strip((Array.isArray(r.highlights) && r.highlights.length ? r.highlights.join(' ') : r.text || '').slice(0, 600)),
+    snippet: strip((Array.isArray(r.highlights) && r.highlights.length ? r.highlights.join(' ') : typeof r.text === 'string' ? r.text : '').slice(0, 600)),
   }))).slice(0, limit);
 }
 const exaKey = (env) => (String(cfg(env, 'EXA_SEARCH') || '').toLowerCase() === 'off' ? '' : cfg(env, 'EXA_API_KEY') || '');
 async function wikipediaSearch(query, limit) {
   const data = await getJson(`https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=${limit}&srsearch=${encodeURIComponent(query)}`);
-  return (data.query?.search || []).map((r) => ({ title: r.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(r.title.replace(/ /g, '_'))}`, snippet: strip(r.snippet || '') }));
+  return list(data.query?.search).filter((r) => typeof r.title === 'string' && r.title).map((r) => ({ title: r.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(r.title.replace(/ /g, '_'))}`, snippet: strip(r.snippet || '') }));
 }
 // Algolia requires every word by default; optionalWords lets any keyword match, ranked.
 async function hackerNewsSearch(query, limit) {
   const q = encodeURIComponent(query);
   const data = await getJson(`https://hn.algolia.com/api/v1/search?tags=story&hitsPerPage=${limit * 2}&query=${q}&optionalWords=${q}`);
   const seen = new Set();
-  return httpsOnly((data.hits || []).filter((h) => h.url && !seen.has(h.url) && seen.add(h.url))
+  return httpsOnly(list(data.hits).filter((h) => typeof h.url === 'string' && h.url && !seen.has(h.url) && seen.add(h.url))
     .map((h) => ({ title: strip(h.title || ''), url: h.url, snippet: '' }))).slice(0, limit);
 }
 
@@ -169,27 +177,41 @@ export async function imagine(request, env) {
 
 // Shared conversations live in KV for 90 days. Anyone with the link can read.
 const SHARE_TTL = 60 * 60 * 24 * 90;
+const SHARE_MAX_IMAGES = 4_000_000;
+const SHARE_MAX_BODY = 13_000_000; // 8 steps × (1.5 MB image + 40k chars) + task, as the client may send
+const SHARE_IMAGE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]*$/;
 export async function share(request, env) {
   const kv = vaultKv(env);
   if (request.method === 'GET') {
     const id = new URL(request.url).searchParams.get('id') || '';
     if (!/^[A-Za-z0-9_-]{10,40}$/.test(id)) return json({ error: 'Bad link' }, 400);
     const raw = await kv.get(`share:${id}`);
-    const snap = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+    let snap = null;
+    try { snap = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null; } catch { snap = null; }
     return snap ? json(snap) : json({ error: 'This shared chat was not found or has expired.' }, 404);
   }
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) return json({ error: 'Forbidden' }, 403);
+  // A request bigger than anything the client sends is refused before it is read; what is
+  // stored is smaller still (~4 MB of images plus text, far under the KV value limit).
+  if (Number(request.headers.get('content-length')) > SHARE_MAX_BODY) return json({ error: 'This chat is too large to share.' }, 413);
+  // A chunked upload has no content-length: read at most one byte past the limit to tell.
+  const text = await readUpTo(request, SHARE_MAX_BODY + 1);
+  if (text.length > SHARE_MAX_BODY) return json({ error: 'This chat is too large to share.' }, 413);
   let body;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
+  try { body = JSON.parse(text); } catch { return json({ error: 'Invalid JSON body' }, 400); }
+  let imageBudget = SHARE_MAX_IMAGES;
   const snap = {
     title: String(body?.title || '').slice(0, 200),
     task: String(body?.task || '').slice(0, 6000),
-    steps: (Array.isArray(body?.steps) ? body.steps : []).slice(0, 8).map((s) => ({
-      name: String(s?.name || 'Agent').slice(0, 80),
-      output: String(s?.output || '').slice(0, 40000),
-      image: typeof s?.image === 'string' && s.image.startsWith('data:image/') && s.image.length < 1_500_000 ? s.image : undefined,
-    })),
+    steps: (Array.isArray(body?.steps) ? body.steps : []).slice(0, 8).map((s) => {
+      // Raster images only (an SVG data URL can carry script), and ~4 MB in total per snapshot.
+      let image;
+      if (typeof s?.image === 'string' && SHARE_IMAGE.test(s.image) && s.image.length < 1_500_000 && s.image.length <= imageBudget) {
+        image = s.image; imageBudget -= s.image.length;
+      }
+      return { name: String(s?.name || 'Agent').slice(0, 80), output: String(s?.output || '').slice(0, 40000), image };
+    }),
     createdAt: Date.now(),
   };
   if (!snap.task || !snap.steps.length) return json({ error: 'Nothing to share yet.' }, 400);
