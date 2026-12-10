@@ -132,3 +132,17 @@ test('catalog and entitlement fields shown on the page are typed: no markup thro
   assert.equal(ent.seats, 1);
   assert.equal(ent.status, '');
 });
+
+test('catalog plans with an odd id, price or interval are dropped or read as Free / month (no "$NaN")', async () => {
+  const body = { plans: [
+    { id: 42, product: 'scalvs', name: 'No text id', priceCents: 100 },
+    { id: 'scalvs_pro', product: 'scalvs', name: 'SCALVS.ai Pro', priceCents: 'lots', interval: { x: 1 } },
+    { id: 'scalvs_team', product: 'scalvs', priceCents: 4900, interval: 'year' },
+  ] };
+  const plans = await loadCatalog({ fetch: recorder(() => json(body)).fetch });
+  assert.deepEqual(plans.map((p) => p.id), ['scalvs_pro', 'scalvs_team']);
+  assert.equal(formatPrice(plans[0]), 'Free');
+  assert.equal(plans[0].interval, 'month');
+  assert.equal(plans[1].name, 'scalvs_team');
+  assert.equal(formatPrice(plans[1]), '$49 / year');
+});
