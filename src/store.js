@@ -143,8 +143,30 @@ export function starterDoc() {
   return { agents, teams, vault };
 }
 
+function write(value) {
+  try { localStorage.setItem(KEY, JSON.stringify(value)); return true; } catch { return false; }
+}
+
+// A lighter copy for a full localStorage: first without model thinking, then without the oldest
+// finished history. It never goes below what account sync keeps (25 runs, 10 forecasts), because a
+// synced item missing after a reload would count as deleted on every device.
+function lighter(source, runs, forecasts) {
+  const newest = (list, keep, active) => {
+    let n = 0;
+    return (Array.isArray(list) ? list : []).filter((x) => active(x) || n++ < keep);
+  };
+  return {
+    ...source,
+    runs: newest(source.runs, runs, (r) => r?.status === 'running' || r?.status === 'awaiting_approval')
+      .map((r) => (Array.isArray(r?.steps) ? { ...r, steps: r.steps.map(({ thinking, ...step }) => step) } : r)),
+    forecasts: newest(source.forecasts, forecasts, (f) => f?.job?.status === 'running'),
+  };
+}
+
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  // Without this, a full storage silently stopped saving everything, new agents and credits included.
+  if (write(state) || write(lighter(state, Infinity, Infinity))) return;
+  write(lighter(state, 25, 10));
 }
 
 export const getState = () => {
