@@ -195,10 +195,11 @@ async function callback(env, request) {
     const client = pending.app ? appClient(env, pending.app) : pending.client;
     let data = await exchangeCode({ endpoint: pending.tokenEndpoint, client, code: url.searchParams.get('code'), verifier: pending.verifier, redirectUri: pending.redirectUri, resource: pending.resource }, env);
     if (pending.app && APPS[pending.app].readToken) data = APPS[pending.app].readToken(data);
-    if (!data.access_token) throw new Error('No access token was returned');
+    const tokens = tokenSet(data);
+    if (!tokens.access_token) throw new Error('No access token was returned');
     await saveConnection(env, owner, record, entry, {
       id: entry.id, name: entry.name, auth: 'oauth', app: pending.app || null, client: pending.app ? null : pending.client,
-      oauth: { token_endpoint: pending.tokenEndpoint, resource: pending.resource || null }, tokens: tokenSet(data),
+      oauth: { token_endpoint: pending.tokenEndpoint, resource: pending.resource || null }, tokens,
     });
     return back({ connected: entry.id });
   } catch (e) {

@@ -25,6 +25,10 @@ const getJson = async (url, env) => {
   try { return JSON.parse(await readUpTo(r, OAUTH_MAX)); } catch { return null; }
 };
 
+// Metadata fields are the connector's own JSON: a list must be a list of text, a URL must be text.
+const textList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
+const str = (v) => (typeof v === 'string' && v ? v : null);
+
 // Where to sign in for an MCP server. `wwwAuthenticate` comes from its 401, when we have one.
 export async function discover(mcpUrl, wwwAuthenticate, env) {
   const u = new URL(mcpUrl);
@@ -35,22 +39,25 @@ export async function discover(mcpUrl, wwwAuthenticate, env) {
   let prm = null;
   for (const c of [...new Set(prmCandidates)]) { prm = await getJson(c, env).catch(() => null); if (prm) break; }
 
-  const issuer = new URL(prm?.authorization_servers?.[0] || u.origin);
+  const issuer = new URL(textList(prm?.authorization_servers)[0] || u.origin);
   const path = issuer.pathname.replace(/\/$/, '');
   const asCandidates = path
     ? [`${issuer.origin}/.well-known/oauth-authorization-server${path}`, `${issuer.origin}/.well-known/openid-configuration${path}`, `${issuer.origin}${path}/.well-known/openid-configuration`]
     : [`${issuer.origin}/.well-known/oauth-authorization-server`, `${issuer.origin}/.well-known/openid-configuration`];
   let as = null;
-  for (const c of asCandidates) { as = await getJson(c, env).catch(() => null); if (as?.authorization_endpoint && as?.token_endpoint) break; as = null; }
+  for (const c of asCandidates) { as = await getJson(c, env).catch(() => null); if (str(as?.authorization_endpoint) && str(as?.token_endpoint)) break; as = null; }
   if (!as) return null;
-  for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) if (as[k]) checkUrl(as[k], env);
+  const registration = str(as.registration_endpoint);
+  for (const k of [as.authorization_endpoint, as.token_endpoint, registration]) if (k) checkUrl(k, env);
+  const scopes = textList(prm?.scopes_supported);
+  const methods = textList(as.token_endpoint_auth_methods_supported);
   return {
-    resource: prm?.resource || `${u.origin}${u.pathname}`,
+    resource: str(prm?.resource) || `${u.origin}${u.pathname}`,
     authorization_endpoint: as.authorization_endpoint,
     token_endpoint: as.token_endpoint,
-    registration_endpoint: as.registration_endpoint || null,
-    scopes: prm?.scopes_supported || as.scopes_supported || [],
-    auth_methods: as.token_endpoint_auth_methods_supported || ['client_secret_basic'],
+    registration_endpoint: registration,
+    scopes: scopes.length ? scopes : textList(as.scopes_supported),
+    auth_methods: methods.length ? methods : ['client_secret_basic'],
   };
 }
 
@@ -72,8 +79,8 @@ export async function register(meta, redirectUri, env) {
   let c;
   try { c = JSON.parse(await readUpTo(r, OAUTH_MAX)); } catch { c = null; }
   if (!c || typeof c !== 'object') throw new Error('The connector did not return a client id');
-  if (!c.client_id) throw new Error('The connector did not return a client id');
-  return { client_id: c.client_id, client_secret: c.client_secret || null, auth_method: c.token_endpoint_auth_method || (publicOk ? 'none' : 'client_secret_post') };
+  if (!str(c.client_id)) throw new Error('The connector did not return a client id');
+  return { client_id: c.client_id, client_secret: str(c.client_secret), auth_method: str(c.token_endpoint_auth_method) || (publicOk ? 'none' : 'client_secret_post') };
 }
 
 export async function pkce() {
@@ -104,16 +111,21 @@ async function tokenRequest(endpoint, client, params, env) {
   let data;
   try { data = JSON.parse(text); } catch { data = Object.fromEntries(new URLSearchParams(text)); }
   if (!data || typeof data !== 'object') data = {};
-  if (!r.ok || data.error) throw new Error(`Sign-in failed: ${data.error_description || data.error || r.status}`);
+  if (!r.ok || data.error) throw new Error(`Sign-in failed: ${str(data.error_description) || str(data.error) || r.status}`);
   return data;
 }
 
-export const tokenSet = (data, previous = {}) => ({
-  access_token: data.access_token,
-  refresh_token: data.refresh_token || previous.refresh_token || null,
-  expires_at: data.expires_in ? Date.now() + Number(data.expires_in) * 1000 : null,
-  scope: data.scope || previous.scope || null,
-});
+// expires_in may come as a number or numeric text; anything else (or <= 0) means no known expiry, so a
+// 401 triggers the refresh instead of a NaN expiry that never looks "soon".
+export const tokenSet = (data, previous = {}) => {
+  const secs = Number(data.expires_in);
+  return {
+    access_token: str(data.access_token),
+    refresh_token: str(data.refresh_token) || previous.refresh_token || null,
+    expires_at: data.expires_in != null && data.expires_in !== '' && Number.isFinite(secs) && secs > 0 ? Date.now() + secs * 1000 : null,
+    scope: str(data.scope) || previous.scope || null,
+  };
+};
 
 export async function exchangeCode({ endpoint, client, code, verifier, redirectUri, resource }, env) {
   const params = { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier };
@@ -125,7 +137,10 @@ export async function refreshTokens({ endpoint, client, tokens, resource }, env)
   if (!tokens?.refresh_token) throw new Error('Session expired. Reconnect this connector.');
   const params = { grant_type: 'refresh_token', refresh_token: tokens.refresh_token };
   if (resource) params.resource = resource;
-  return tokenSet(await tokenRequest(endpoint, client, params, env), tokens);
+  const next = tokenSet(await tokenRequest(endpoint, client, params, env), tokens);
+  // A refresh answer without an access token would leave the connection calling with no token at all.
+  if (!next.access_token) throw new Error('Session expired. Reconnect this connector.');
+  return next;
 }
 
 export const expiresSoon = (tokens) => Boolean(tokens?.expires_at && tokens.expires_at - Date.now() < 60000);
