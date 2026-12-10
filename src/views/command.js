@@ -98,8 +98,8 @@ function composer(s, running, live, followUp = false) {
     <textarea name="task" rows="1" maxlength="6000" required placeholder="${followUp ? 'Ask a follow-up' : 'Give your agents a task'}" title="${esc(exampleFor())}" aria-label="Task">${esc(taskDraft)}</textarea>
     <div class="composer-bar">
       <select name="target" aria-label="Agent or team" class="pill-select">
-        ${s.agents.length ? `<optgroup label="Agents">${s.agents.map((a) => `<option value="agent:${a.id}" ${target === `agent:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''}
-        ${s.teams.length ? `<optgroup label="Teams">${s.teams.map((t) => `<option value="team:${t.id}" ${target === `team:${t.id}` ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
+        ${s.agents.length ? `<optgroup label="Agents">${s.agents.map((a) => `<option value="agent:${esc(a.id)}" ${target === `agent:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''}
+        ${s.teams.length ? `<optgroup label="Teams">${s.teams.map((t) => `<option value="team:${esc(t.id)}" ${target === `team:${t.id}` ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
       </select>
       ${composerExtras('bar')}
       ${running
