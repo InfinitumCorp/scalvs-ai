@@ -29,7 +29,8 @@ async function api(path, method = 'GET', body) {
 }
 
 let asked = 0; // only the newest request's answer counts: one sent before sign-in was known may arrive last
-async function load() {
+let answered = 0;
+export async function load() {
   const n = ++asked;
   try {
     const next = await api('');
@@ -39,8 +40,18 @@ async function load() {
   } catch (e) {
     if (n !== asked) return;
     loadError = e.message;
+  } finally {
+    if (n === asked) answered = n;
   }
   rerender();
+}
+
+// A change the server just confirmed. With no list yet (the first load failed or is still on its
+// way) there is nothing to patch, and a list asked for before the change would bring the old state
+// back when it lands: ask again so the page shows the change either way.
+export function applied(fn) {
+  if (remote) fn(remote);
+  if (!remote || answered !== asked) load();
 }
 
 // ---------- rendering ----------
@@ -251,7 +262,7 @@ async function connect(id, token) {
     if (r.redirect) { location.href = r.redirect; return; }
     if (r.needsToken) { ui.tokenFor = id; ui.tokenHelp = r.help; return; }
     if (r.connection) {
-      remote.connections[id] = r.connection;
+      applied((rm) => { rm.connections[id] = r.connection; });
       ui.tokenFor = null; ui.open = id;
       toast(`${nameOf(id)} connected`);
     }
@@ -263,7 +274,7 @@ async function connect(id, token) {
   }
 }
 
-function setConnection(id, connection) { remote.connections[id] = connection; rerender(); }
+function setConnection(id, connection) { applied((rm) => { rm.connections[id] = connection; }); rerender(); }
 
 export function bind(root, rerenderView) {
   root.addEventListener('change', (e) => {
@@ -301,7 +312,7 @@ export function bind(root, rerenderView) {
       else if (action === 'disconnect') {
         ui.busy = id; rerender();
         await api(`/${encodeURIComponent(id)}/disconnect`, 'POST', {});
-        delete remote.connections[id];
+        applied((rm) => { delete rm.connections[id]; });
         if (ui.open === id) ui.open = null;
         ui.busy = null;
         toast(`${nameOf(id)} disconnected`);
@@ -312,8 +323,7 @@ export function bind(root, rerenderView) {
       } else if (action === 'remove-custom') {
         if (!confirm(`Remove ${nameOf(id)}? Its sign-in is deleted too.`)) return;
         await api(`/custom/${encodeURIComponent(id)}`, 'DELETE');
-        remote.custom = remote.custom.filter((c) => c.id !== id);
-        delete remote.connections[id];
+        applied((rm) => { rm.custom = rm.custom.filter((c) => c.id !== id); delete rm.connections[id]; });
         rerender();
       } else if (action === 'toggle-builtin') {
         const c = CATALOG.find((x) => x.id === id);
@@ -366,7 +376,7 @@ export function bind(root, rerenderView) {
     } else if (form.id === 'custom-form') {
       try {
         const { custom } = await api('/custom', 'POST', { name: data.get('custom-name'), url: data.get('custom-url') });
-        remote.custom.push(custom);
+        applied((rm) => { rm.custom.push(custom); });
         typed.customName = '';
         typed.customUrl = '';
         form.reset();
