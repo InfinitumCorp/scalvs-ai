@@ -21,3 +21,11 @@ test('code blocks keep their content escaped', () => {
   assert.equal(md('```\n<b>hi</b>\n```'), '<pre><code>&lt;b&gt;hi&lt;/b&gt;</code></pre>');
   assert.equal(esc(`"'<>&`), '&quot;&#39;&lt;&gt;&amp;');
 });
+
+test('links render as before, and bracket-heavy lines render fast', () => {
+  assert.match(md('see [1] [docs](https://example.com/a_b) now'), /\[1\] <a href="https:\/\/example\.com\/a_b"[^>]*>docs<\/a> now/);
+  const t0 = performance.now();
+  md('['.repeat(50000));
+  md('[a](http://x'.repeat(8000));
+  assert.ok(performance.now() - t0 < 1000, 'took too long');
+});

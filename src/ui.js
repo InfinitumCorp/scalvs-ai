@@ -32,7 +32,9 @@ export function md(src) {
       return `\u0000${links.length - 1}\u0000`;
     };
     return t
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, text, href) => a(href, text))
+      // Link text stops at the next bracket and URLs at 2048 characters: unbounded, a line of
+      // "[[[[…" or "[a](http://x[a](http://x…" rescanned the rest of the line from every "[" (seconds).
+      .replace(/\[([^[\]]+)\]\((https?:\/\/[^\s)]{1,2048})\)/g, (_, text, href) => a(href, text))
       .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, (_, pre, href) => pre + a(href, href))
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
