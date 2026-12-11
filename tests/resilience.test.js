@@ -176,3 +176,15 @@ test('redaction is linear on crafted text and still finds keys and JWTs', () => 
   assert.equal(r.text, 'a [REDACTED:private-key] b [REDACTED:private-key] c token=[REDACTED:jwt] -----BEGIN PRIVATE KEY----- unfinished');
   assert.equal(r.count, 3);
 });
+
+test('stripThink matches the old regex and is linear on many unclosed <think>', async () => {
+  const { stripThink } = await import('../api/_resilience.js');
+  const old = (t) => String(t ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  for (const t of ['', null, ' a ', '<think>x</think>b', 'a<think>x</think>b<think>y</think> c ', '<think>open', 'a</think>b<think>c', '<think><think>x</think>y</think>z', 'p<think>q</think><think>r']) {
+    assert.equal(stripThink(t), old(t), JSON.stringify(t));
+  }
+  const evil = '<think>'.repeat(40000) + 'answer';
+  const t0 = Date.now();
+  assert.equal(stripThink(evil), evil);
+  assert.ok(Date.now() - t0 < 500);
+});

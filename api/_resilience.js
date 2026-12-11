@@ -203,3 +203,22 @@ export function redactMessages(messages = []) {
   });
   return { messages: redacted, count };
 }
+
+// Removes every "<think>…</think>" block (a model's inlined reasoning), exactly as
+// text.replace(/<think>[\s\S]*?<\/think>/g, '') did, then trims. That regex rescanned
+// to the end from every unclosed "<think>", so many of them took quadratic time;
+// this walks the text once.
+export function stripThink(text) {
+  const s = String(text ?? '');
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const open = s.indexOf('<think>', pos);
+    if (open < 0) break;
+    const close = s.indexOf('</think>', open + 7);
+    if (close < 0) break;
+    out += s.slice(pos, open);
+    pos = close + 8;
+  }
+  return (out + s.slice(pos)).trim();
+}

@@ -5,6 +5,7 @@
 // model with cool-downs. When it throws AiUnavailable the caller uses its legacy providers.
 import { GoogleUnavailable, STREAM_BODY_MS, googleChat, googleKey, hasGoogleAi } from './_google-ai.js';
 import { loadProviders, parseProviders } from './_ai-registry.js';
+import { stripThink } from './_resilience.js';
 import { toAnthropicBody, fromAnthropicMessage, fromAnthropicStream } from './_ai-anthropic.js';
 
 export const AiUnavailable = GoogleUnavailable;
@@ -133,7 +134,7 @@ export function aiFirstComplete(fallback, tier = 'smart') {
     if (hasAiProviders()) {
       try {
         const { res } = await providerChat({ tier, body: { max_tokens: opts.maxTokens ?? 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } });
-        const text = String((await res.json())?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        const text = stripThink((await res.json())?.choices?.[0]?.message?.content);
         if (text) return text;
       } catch { /* fall through */ }
     }

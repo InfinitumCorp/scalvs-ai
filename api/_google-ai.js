@@ -6,6 +6,8 @@
 // when Google is exhausted the caller falls through to its existing providers.
 // The key stays on the server; clients never see it. Never log or print it.
 
+import { stripThink } from './_resilience.js';
+
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const GOOGLE_CHAT_URL = `${BASE}/openai/chat/completions`;
 export const GOOGLE_MODELS_URL = `${BASE}/models`;
@@ -256,7 +258,7 @@ export function googleFirstComplete(fallback, tier = 'smart') {
       try {
         const { res } = await googleChat({ tier, body: { max_tokens: opts.maxTokens ?? 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } });
         const data = await res.json();
-        const text = String(data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        const text = stripThink(data?.choices?.[0]?.message?.content);
         if (text) return text;
       } catch { /* fall through */ }
     }
