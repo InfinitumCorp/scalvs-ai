@@ -5,6 +5,8 @@
 import { getState, update, uid, plan, subscribe, refresh } from './store.js';
 import { holdLock, releaseLock, claimedLocks, runLock } from './tab-locks.js';
 import { REWARD_RULES, TEMPLATES } from './data.js';
+import { noteServiceFlags, queueEnabled } from './remote.js';
+import { postQueued } from './queue.js';
 import { enabledPlugins } from './grok.js';
 
 let liveStatus = null; // null = unknown, true = live model, false = demo
@@ -50,6 +52,7 @@ export async function checkLive() {
     const res = await fetch(API_URL, { method: 'GET' });
     const data = await res.json();
     liveStatus = Boolean(data.live);
+    noteServiceFlags(data);
   } catch {
     liveStatus = false;
   }
@@ -92,7 +95,7 @@ function demoOutput(agent, task, previous) {
     `- ${plans[0]}: done using ${agent.tools.slice(0, 2).join(' and ') || 'built-in reasoning'}.\n` +
     `- ${plans[1]}: completed.\n` +
     `- ${plans[2]}: ready for review.\n\n` +
-    `*Demo mode: simulated response. Add ANTHROPIC_API_KEY to the deployment to have ${agent.name} produce real work.*`;
+    `*Demo mode: simulated response. Add ANTHROPIC_API_KEY or GEMINI_API_KEY to the deployment to have ${agent.name} produce real work.*`;
 }
 
 const abortError = () => new DOMException('Stopped', 'AbortError');
@@ -165,6 +168,22 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
     if (!res.ok || !data.image) throw new Error((typeof data.error === 'string' && data.error) || `Image generation failed (${res.status})`);
     extra.image = data.image;
     return { output: `Image for: *${task.slice(0, 200)}*`, mode: 'live', extra };
+  }
+  if (liveStatus !== false && queueEnabled() && !opts.mode) {
+    const queued = await postQueued('run', { ...agentPayload(agent, task, previous, getState().geoRouting === true, opts), stream: false }, { signal });
+    if (queued) {
+      if (queued.res.status === 503) liveStatus = false;
+      else {
+        if (!queued.res.ok) throw new Error(queued.data.error || `Request failed (${queued.res.status})`);
+        const output = queued.data.output;
+        if (queued.data.mode !== 'live' || typeof output !== 'string' || !output.trim()) {
+          throw new Error(queued.data.error || 'The model returned no valid output. Please retry.');
+        }
+        onText(output);
+        liveStatus = true;
+        return { output, mode: 'live', extra };
+      }
+    }
   }
   if (liveStatus !== false) {
     // The Cumulus ID token lets the run use the account's connected apps (api/connectors.js).

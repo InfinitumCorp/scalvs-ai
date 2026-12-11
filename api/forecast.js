@@ -14,6 +14,7 @@
 
 import { advanceJob, createJob, conjureClient, LIMITS } from './_conjure.js';
 import { advanceLocal, chatLocal } from './_conjure-local.js';
+import { dynamoEnabled, sqsEnabled } from './_aws.js';
 import { hasWorkersAi, workersAiComplete, workersAiModel } from './_workers-ai.js';
 import { aiFirstComplete as googleFirstComplete, hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 import {
@@ -201,5 +202,10 @@ export async function POST(request, env) {
 }
 
 export function GET(_request, env) {
-  return json({ ok: true, live: Boolean(config().baseUrl) || hasGoogleAi() || hasWorkersAi(env) });
+  return json({
+    ok: true,
+    live: Boolean(config().baseUrl) || hasGoogleAi() || hasWorkersAi(env),
+    queue: sqsEnabled(),
+    state: dynamoEnabled(),
+  });
 }

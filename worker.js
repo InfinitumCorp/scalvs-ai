@@ -5,6 +5,10 @@
 // nodejs_compat fills from the Worker's vars and secrets.
 import * as run from './api/run.js';
 import * as forecast from './api/forecast.js';
+import * as google from './api/google.js';
+import * as jobs from './api/jobs.js';
+import * as state from './api/state.js';
+import { bindWaitUntil } from './api/_aws.js';
 import * as connectors from './api/connectors.js';
 import * as automations from './api/automations.js';
 import { imagine, share } from './api/grok.js';
@@ -29,7 +33,7 @@ const withBudget = (env, ctx) => {
   return tracer ? { ...out, AI: tracedAI(out.AI, tracer, { waitUntil: ctx?.waitUntil?.bind(ctx) }) } : out;
 };
 
-const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync };
+const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/jobs': jobs, '/api/state': state, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync };
 // Constant-time string comparison (the mirror key is a secret).
 function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
@@ -91,9 +95,11 @@ export default {
     const env = withBudget(rawEnv, ctx);
     const { pathname } = new URL(request.url);
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
+    const isGoogle = pathname.startsWith('/api/google');
     const isAutomations = pathname.startsWith('/api/automations');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
-    const api = isConnectors ? { [request.method]: connectors.handle }
+    const api = isGoogle ? { [request.method]: google.handle }
+      : isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
     if (!api) return env.ASSETS.fetch(request);
@@ -135,7 +141,7 @@ export default {
     // x402: AI agents and scripts pay per request (default $0.001 USDC on Base); people on
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
     // OAuth, automations and sync are signed-in site features and are never gated.
-    const response = isConnectors || isAutomations || isSync ? await call() : await withX402(bounded, env, call);
+    const response = isConnectors || isGoogle || isAutomations || isSync ? await call() : await withX402(bounded, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
     // redirects (OAuth) keep their Location; Response.redirect headers are immutable, so copy

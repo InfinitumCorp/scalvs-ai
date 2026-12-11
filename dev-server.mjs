@@ -10,6 +10,9 @@ import { browserConfig } from './scripts/browser-config.mjs';
 import { mixpanelBoot } from './scripts/mixpanel-boot.mjs';
 import * as runApi from './api/run.js';
 import * as forecastApi from './api/forecast.js';
+import * as googleApi from './api/google.js';
+import * as jobsApi from './api/jobs.js';
+import * as stateApi from './api/state.js';
 import * as connectorsApi from './api/connectors.js';
 import * as automationsApi from './api/automations.js';
 import { imagine, share } from './api/grok.js';
@@ -18,7 +21,7 @@ import * as scalvsAgentApi from './api/scalvs-agent.js';
 import * as searchApi from './api/search.js';
 import * as syncApi from './api/sync.js';
 
-const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi };
+const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/jobs': jobsApi, '/api/state': stateApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi };
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -46,7 +49,8 @@ createServer(async (req, res) => {
   try {
     const isConnectors = url.pathname.startsWith('/api/connectors') || url.pathname === '/api/oauth/callback';
     const isAutomations = url.pathname.startsWith('/api/automations');
-    const api = isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : APIS[url.pathname];
+    const isGoogle = url.pathname.startsWith('/api/google');
+    const api = isGoogle ? { [req.method]: googleApi.handle } : isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : APIS[url.pathname];
     if (api) {
       const handler = Object.hasOwn(api, req.method) && typeof api[req.method] === 'function' ? api[req.method] : null;
       if (!handler) { res.writeHead(405).end(); return; }

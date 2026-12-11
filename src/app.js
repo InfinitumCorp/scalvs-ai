@@ -4,6 +4,7 @@ import { createSync } from './sync.js';
 import { esc, toast } from './ui.js';
 import { readReturn, cidToken, loadEntitlement, planFromEntitlement } from './billing.js';
 import { checkLive, recoverInterrupted, clearFinished } from './runner.js';
+import { startRemoteSync } from './remote.js';
 import * as command from './views/command.js';
 import * as studio from './views/studio.js';
 import * as connect from './views/connect.js';
@@ -155,7 +156,7 @@ navigate();
 refreshPlan(planAttempts);
 if (cidToken()) sync.pull();
 recoverInterrupted();
-checkLive().then(() => renderView());
+checkLive().then(() => { startRemoteSync(); renderView(); });
 checkForecastLive().then(() => { resumeForecasts(); renderView(); });
 
 // ---------- Installable app (Chromebook, Windows, Mac): service worker + install button ----------

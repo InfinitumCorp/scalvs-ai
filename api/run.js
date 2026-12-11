@@ -12,6 +12,7 @@
 // built-in simulated runner. Provider failures and empty responses are errors,
 // never simulated successes.
 
+import { dynamoEnabled, emitMetric, sqsEnabled } from './_aws.js';
 import { hasWorkersAi, relayWorkersAiStream, resultText, workersAiModel } from './_workers-ai.js';
 import { hasOpenClaw, hasOpenWeights, openWeightsTimeoutMs, openWeightsComplete, openWeightsFetch, openWeightsHeaders, openWeightsModel, openWeightsResultText, relayOpenWeightsStream, stripThink } from './_open-weights.js';
 import { AiUnavailable as GoogleUnavailable, providerChat as googleChat, hasAiProviders as hasGoogleAi } from './_ai-providers.js';
@@ -189,6 +190,12 @@ export function buildSystemPrompt(agent = {}, context = [], liveTools = []) {
 // Opt-in geo routing (INFINITUM_GEO_ENABLED and body.geoRouting): adds a coarse
 // x-infinitum-geo note to the response. With it off, POST is runTask unchanged.
 export async function POST(request, env) {
+  const response = await routePost(request, env);
+  if (response?.status === 502 || response?.status === 429) emitMetric('AgentRunErrors');
+  return response;
+}
+
+async function routePost(request, env) {
   if (!geoEnabled(env) && !geoEnabled(process.env)) return runTask(request, env);
   const body = await request.clone().json().catch(() => null);
   const geo = await annotateRequest(request, body, geoEnabled(env) ? env : process.env);
@@ -507,7 +514,7 @@ export async function streamCompletion({ env, system, user, signal, maxTokens = 
 }
 
 export function GET(_request, env) {
-  return json({ ok: true, live: Boolean(process.env.ANTHROPIC_API_KEY) || hasGoogleAi() || hasWorkersAi(env) || hasOpenWeights(), ...(hasOpenClaw() ? { engine: 'openclaw' } : {}) });
+  return json({ ok: true, live: Boolean(process.env.ANTHROPIC_API_KEY) || hasGoogleAi() || hasWorkersAi(env) || hasOpenWeights(), queue: sqsEnabled(), state: dynamoEnabled(), ...(hasOpenClaw() ? { engine: 'openclaw' } : {}) });
 }
 
 // ---------- connected-app tool loop ----------
