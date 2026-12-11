@@ -116,7 +116,7 @@ const google = {
     { name: 'gmail_create_draft', readOnly: false, description: 'Create a Gmail draft (not sent). The user reviews and sends it.',
       inputSchema: obj({ to: str('Recipient email'), subject: str('Subject'), body: str('Plain-text body') }, ['to', 'subject', 'body']),
       async run(t, a) {
-        const raw = b64urlUtf8(`To: ${oneLine(a.to)}\r\nSubject: =?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(oneLine(a.subject))))}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${a.body}`);
+        const raw = b64urlUtf8(`To: ${oneLine(a.to)}\r\nSubject: =?UTF-8?B?${b64urlUtf8(oneLine(a.subject)).replace(/-/g, '+').replace(/_/g, '/')}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${a.body}`);
         const d = await getJson(t, `${GMAIL}/drafts`, { method: 'POST', body: JSON.stringify({ message: { raw } }) });
         return `Draft created (id ${d.id}). Open Gmail → Drafts to review and send.`;
       } },

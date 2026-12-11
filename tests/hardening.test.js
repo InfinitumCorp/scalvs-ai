@@ -178,3 +178,9 @@ test('worker answers a chunked API body past 16 MB as a bad body, not by holding
   assert.ok(sent > MAX_API_BODY, 'the body was read up to the cap');
   assert.ok(sent <= MAX_API_BODY + 4 * 1024 * 1024, 'reading stopped near the cap');
 });
+
+test('the vault seals and opens a copy as large as a full sync doc (no stack overflow)', async () => {
+  const { seal, open } = await import('../api/_vault.js');
+  const big = { text: 'é'.repeat(200_000) }; // ~400 KB of JSON, past the old ~200 KB limit
+  assert.deepEqual(await open({}, await seal({}, big)), big);
+});

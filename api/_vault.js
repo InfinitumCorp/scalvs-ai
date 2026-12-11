@@ -12,7 +12,13 @@ const dec = new TextDecoder();
 
 export const cfg = (env, name) => env?.[name] ?? (typeof process !== 'undefined' ? process.env?.[name] : undefined);
 
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// Bytes go to a binary string in 32 KB slices: spreading a whole sealed copy into one
+// String.fromCharCode call overflowed the stack above ~200 KB (a full 256 KB sync doc could not be saved).
+const b64url = (bytes) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
 const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 export const randomId = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 export async function sha256(text) {
