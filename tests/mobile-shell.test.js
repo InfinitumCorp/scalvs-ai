@@ -37,3 +37,14 @@ test('every probed host is allowed to load inside the app', () => {
     assert.equal(new URL(base).protocol, 'https:');
   }
 });
+
+test('Android: no backup of the WebView profile, and ads config is set before the shell page runs', () => {
+  const manifest = readFileSync(join(root, 'mobile/android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.match(manifest, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
+  statSync(join(root, 'mobile/android/app/src/main/res/xml/data_extraction_rules.xml'));
+  const main = readFileSync(join(root, 'mobile/android/app/src/main/java/app/scalvs/MainActivity.java'), 'utf8');
+  assert.match(main, /addDocumentStartJavaScript\(/);
+  assert.match(main, /SHELL_ORIGIN = "https:\/\/localhost"/);
+  assert.equal(cap.server?.hostname ?? 'localhost', 'localhost', 'the document-start script is scoped to https://localhost');
+});

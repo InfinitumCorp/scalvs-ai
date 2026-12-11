@@ -3,7 +3,9 @@ package app.scalvs;
 import android.os.Bundle;
 import android.webkit.WebView;
 import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import java.util.Collections;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -18,8 +20,20 @@ public class MainActivity extends BridgeActivity {
             WebSettingsCompat.setWebAuthenticationSupport(web.getSettings(), WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
         }
         Analytics.start(this);
+        // The shell page (www/index.html) calls startScalvsAds() as soon as it loads and then moves on
+        // to scalvs.app, so a script evaluated after onCreate ran on the empty document or too late and
+        // the Gradle values never arrived. A document-start script sets them before any page script,
+        // on the bundled shell's origin only.
+        if (web != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web,
+                adsConfigScript(BuildConfig.DEBUG, BuildConfig.ADS_ENABLED, BuildConfig.ADMOB_BANNER_ID),
+                Collections.singleton(SHELL_ORIGIN));
+        }
         injectAdsConfig();
     }
+
+    /** Where Capacitor serves the bundled www/ shell (default https scheme, host "localhost"). */
+    static final String SHELL_ORIGIN = "https://localhost";
 
     @Override
     public void onStart() {
