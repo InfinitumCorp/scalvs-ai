@@ -13,8 +13,9 @@ export function resultText(result) {
   if (typeof result === 'string') return result;
   if (typeof result?.response === 'string') return result.response;
   if (result?.response && typeof result.response === 'object') return JSON.stringify(result.response);
-  const choice = result?.choices?.[0];
-  return choice?.message?.content ?? choice?.text ?? '';
+  const choice = Array.isArray(result?.choices) ? result.choices[0] : null;
+  const text = choice?.message?.content ?? choice?.text;
+  return typeof text === 'string' ? text : ''; // callers .trim() it
 }
 
 // A CONJURE `Complete` backed by Workers AI.
@@ -39,10 +40,24 @@ function deltaText(data) {
 
 // Re-emit a Workers AI SSE stream in the client's minimal format (same as relayStream in run.js):
 //   data: {"type":"text","text":"..."} ... then {"type":"done",...} or a terminal {"type":"error",...}
-export function relayWorkersAiStream(stream, model) {
+export function relayWorkersAiStream(result, model) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const send = (controller, obj) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+  const headers = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' };
+  // Some models (and some wrappers of the binding) ignore `stream: true` and hand back the whole
+  // answer, or a Response. Anything without a reader is answered as one finished event, never as a
+  // stream that breaks before its first event.
+  const stream = typeof result?.getReader === 'function' ? result
+    : typeof result?.body?.getReader === 'function' ? result.body : null;
+  if (!stream) {
+    const text = resultText(result);
+    const ev = (o) => `data: ${JSON.stringify(o)}\n\n`;
+    const body = typeof text === 'string' && text.trim()
+      ? ev({ type: 'text', text }) + ev({ type: 'done', model, usage: result?.usage && typeof result.usage === 'object' ? result.usage : null })
+      : ev({ type: 'error', error: 'The model returned no text. Please retry.' });
+    return new Response(body, { headers });
+  }
   const body = new ReadableStream({
     async start(controller) {
       const reader = stream.getReader();
@@ -96,7 +111,5 @@ export function relayWorkersAiStream(stream, model) {
     },
     cancel() { stream.cancel?.().catch?.(() => {}); },
   });
-  return new Response(body, {
-    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
-  });
+  return new Response(body, { headers });
 }
