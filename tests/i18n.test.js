@@ -34,3 +34,18 @@ test('a page text naming an Object.prototype member is left as it is', () => {
     assert.equal(i18n.t(word), word, word);
   }
 });
+
+test('placeholder keys: a long text is not matched (polynomial backtracking), short ones still are', async () => {
+  const { PATTERN_TEXT_MAX } = await import('../src/i18n/i18n.js');
+  const i18n = createI18n({ catalogs, locale: 'ru', autoApply: false });
+  const key = Object.keys(catalogs.ru).find((k) => k === 'Sold to {0}: {1} · your {2}%');
+  assert.ok(key, 'the catalog still has the "Sold to" pattern key');
+  assert.notEqual(i18n.lookup('Sold to advertisers: Shopping (12) · your 85%'), null);
+  const long = 'Sold to x: y · your '.repeat(800); // 16,000 characters
+  assert.ok(long.length > PATTERN_TEXT_MAX);
+  const t0 = performance.now();
+  assert.equal(i18n.lookup(long), null);
+  assert.ok(performance.now() - t0 < 200, 'a long text is answered at once');
+  const longest = Math.max(...Object.keys(catalogs.ru).filter((k) => /\{\d+\}/.test(k)).map((k) => k.length));
+  assert.ok(longest * 4 < PATTERN_TEXT_MAX, 'the cap leaves room for every placeholder key and its values');
+});

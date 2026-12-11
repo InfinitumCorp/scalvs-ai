@@ -20,6 +20,8 @@ export const LOCALES = [
 
 export const DEFAULT_STORAGE_KEY = "infinitum.lang";
 const RTL = new Set(["ar", "fa", "he", "ur"]);
+/** Longest rendered text matched against {0}-style placeholder keys. */
+export const PATTERN_TEXT_MAX = 2000;
 
 /** "pt-BR" -> "pt", "zh_Hans_CN" -> "zh". */
 export function baseLanguage(tag) {
@@ -118,6 +120,10 @@ export function createI18n(options) {
     if (locale === fallback) return null;
     const exact = entry(locale, text);
     if (exact != null) return exact;
+    // Placeholder keys are short UI strings (the longest is ~260 characters). Their lazy groups
+    // backtrack polynomially, so a long text (a pasted document, an agent's answer) is not tried:
+    // a 16,000-character text starting "Sold to" took over 2 s of main-thread time.
+    if (typeof text !== "string" || text.length > PATTERN_TEXT_MAX) return null;
     for (const [re, value] of patternsFor(locale)) {
       const m = re.exec(text);
       if (m) return value.replace(/\{(\d+)\}/g, (s, n) => m.groups?.[`p${n}`] ?? s);
