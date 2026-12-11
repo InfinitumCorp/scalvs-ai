@@ -16,6 +16,19 @@ const pct = (n) => `${Math.round(n * 100)}%`;
 // Rounds requested in the UI (5-40, MiroFish scale) mapped onto CONJURE rounds.
 const roundsFor = (job) => Math.max(2, Math.min(LOCAL_LIMITS.maxRounds, Math.round((Number(job.rounds) || 20) / 5)));
 
+const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v) => typeof v === 'string';
+
+function shapeOk(raw) {
+  return isObj(raw.poles) && isStr(raw.poles.for) && isStr(raw.poles.against)
+    && raw.personas.every((p) => isObj(p) && isStr(p.id) && isStr(p.name) && isStr(p.role) && isNum(p.stance) && isNum(p.influence) && Array.isArray(p.memory))
+    && raw.feed.every((x) => isObj(x) && isStr(x.id) && isStr(x.text) && isStr(x.authorId) && isNum(x.likes) && isNum(x.reposts) && isNum(x.round))
+    && raw.stats.every((x) => isObj(x) && isNum(x.meanStance) && isObj(x.split) && isNum(x.split.for) && isNum(x.split.against) && isNum(x.split.undecided))
+    && raw.injections.every((x) => isObj(x) && isNum(x.round) && isStr(x.text))
+    && raw.relations.every(isObj) && raw.entities.every(isObj);
+}
+
 // Validates the simulation the browser sent back and re-applies the caps.
 export function normalizeSim(raw, job) {
   if (raw == null) return null;
@@ -24,6 +37,9 @@ export function normalizeSim(raw, job) {
     if (!Array.isArray(raw[k])) throw new ConjureError('Invalid forecast state');
   }
   if (raw.personas.length > LOCAL_LIMITS.agents) throw new ConjureError('Invalid forecast state');
+  // The engine reads these fields without checks; a damaged copy would fail only after a paid model
+  // call (the report is written before poles are read), and then be retried twice more.
+  if (!shapeOk(raw)) throw new ConjureError('Invalid forecast state');
   const rounds = Math.min(roundsFor(job), Number(raw.rounds) || 0);
   const round = Math.max(0, Math.min(rounds, Math.floor(Number(raw.round) || 0)));
   return {
