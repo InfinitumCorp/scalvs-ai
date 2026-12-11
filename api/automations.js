@@ -327,7 +327,7 @@ export async function handle(request, env) {
     if (!stored) return out({ error: 'Automation not found' }, 404);
     return out({ automation: stored });
   }
-  if (request.method === 'POST') {
+  if (request.method === 'POST' && !action) {
     const body = (await request.json().catch(() => null)) || {};
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
