@@ -137,6 +137,13 @@ function json(body, status = 200) {
   });
 }
 
+// A failed model call. A used-up free allowance says so (retrying can't help until it resets);
+// anything else stays general, so nothing internal reaches the caller.
+function modelFailed(err) {
+  if (err?.name === 'FreeAllowanceUsed') return json({ error: err.message }, 429);
+  return json({ error: 'The model request could not complete. Please retry.' }, 502);
+}
+
 function clip(value, max) {
   return String(value ?? '').slice(0, max);
 }
@@ -255,8 +262,8 @@ async function runTask(request, env) {
       const result = await generate({ env, key, system, user, images, think: mode === 'think', signal: request.signal });
       if (!result.output) return json({ error: 'The model returned no text. Please retry.' }, 502);
       return reply(stream, result.output + sourcesFooter(sources), result.model, { thinking: result.thinking, sources });
-    } catch {
-      return json({ error: 'The model request could not complete. Please retry.' }, 502);
+    } catch (err) {
+      return modelFailed(err);
     }
   }
 
@@ -276,9 +283,9 @@ async function runTask(request, env) {
       if (!result.output.trim()) return json({ error: 'The model returned no text. Please retry.' }, 502);
       const output = result.used.length ? `*Used ${[...new Set(result.used)].join(', ')}*\n\n${result.output}` : result.output;
       return stream ? sseOf(output, result.model) : json({ mode: 'live', model: result.model, output, usage: null });
-    } catch {
+    } catch (err) {
       await connected.save().catch(() => {});
-      return json({ error: 'The model request could not complete. Please retry.' }, 502);
+      return modelFailed(err);
     }
   }
 
@@ -463,8 +470,8 @@ async function runWorkersAi(env, system, user, stream) {
     const output = resultText(result).trim();
     if (!output) return json({ error: 'The model returned no text. Please retry.' }, 502);
     return json({ mode: 'live', model, output, usage: result?.usage || null });
-  } catch {
-    return json({ error: 'The model request could not complete. Please retry.' }, 502);
+  } catch (err) {
+    return modelFailed(err);
   }
 }
 

@@ -104,7 +104,8 @@ async function localPost(body, env) {
       try {
         const reply = await chatLocal(job, message, history, complete);
         return reply ? json({ mode: 'live', reply: reply.slice(0, 20000) }) : json({ error: 'No answer. Please retry.' }, 502);
-      } catch {
+      } catch (err) {
+        if (err?.name === 'FreeAllowanceUsed') return json({ error: err.message }, 429);
         return json({ error: 'The report analyst could not answer. Please retry.' }, 502);
       }
     }
