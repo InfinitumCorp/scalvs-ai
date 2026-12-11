@@ -13,19 +13,41 @@ export async function syncAgentSchedule(before, after, { fetch: fetchFn = (...a)
   const wasScheduled = before && before.schedule && before.schedule !== 'none';
   const isScheduled = after && after.schedule && after.schedule !== 'none';
   if (!wasScheduled && !isScheduled) return null;
-  if (wasScheduled && isScheduled && scheduleKey(before) === scheduleKey(after)) return null;
   const agent = after || before;
+  // An unchanged save is skipped, unless the last attempt for this agent failed (offline, signed
+  // out): its local schedule then says "daily" while the server has nothing, and an unchanged
+  // save is the only way to send it again.
+  if (wasScheduled && isScheduled && scheduleKey(before) === scheduleKey(after) && !unsent.has(agent.id)) return null;
   const t = token();
-  const res = await fetchFn(`api/automations/agent/${encodeURIComponent(agent.id)}`, {
+  let res;
+  try {
+    res = await send(fetchFn, agent, t, isScheduled ? after.schedule : 'none', hour);
+  } catch (err) { remember(agent.id, true); throw err; }
+  const data = (await res.json().catch(() => null)) || {};
+  remember(agent.id, !res.ok);
+  if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Could not update the schedule (${res.status})`);
+  return data;
+}
+
+// Agents whose last schedule update did not reach the server (kept for this browser).
+const UNSENT_KEY = 'scalvs.schedule.unsent';
+const unsent = new Set((() => {
+  try { const v = JSON.parse(globalThis.localStorage?.getItem(UNSENT_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+})());
+function remember(id, failed) {
+  if (failed === unsent.has(id)) return;
+  if (failed) unsent.add(id); else unsent.delete(id);
+  try { globalThis.localStorage?.setItem(UNSENT_KEY, JSON.stringify([...unsent].slice(-200))); } catch { /* storage blocked */ }
+}
+
+function send(fetchFn, agent, t, schedule, hour) {
+  return fetchFn(`api/automations/agent/${encodeURIComponent(agent.id)}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) },
     body: JSON.stringify({
-      schedule: isScheduled ? after.schedule : 'none',
+      schedule,
       hour,
       agent: { name: agent.name, role: agent.role, instructions: agent.instructions, tools: agent.tools },
     }),
   });
-  const data = (await res.json().catch(() => null)) || {};
-  if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Could not update the schedule (${res.status})`);
-  return data;
 }

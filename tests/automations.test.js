@@ -435,3 +435,17 @@ test('a schedule changed while the automation runs keeps its new next run time',
   assert.equal(a.runs.length, 1);
   assert.equal(a.next, soon, 'not tomorrow at 09:00 from the old daily schedule');
 });
+
+test('syncAgentSchedule: a schedule that failed to send goes out on the next save, even unchanged', async () => {
+  const { syncAgentSchedule } = await import('../src/agent-schedule.js');
+  const agent = { id: 'agt_retry', name: 'Atlas', role: 'R', instructions: 'i', tools: [], schedule: 'daily' };
+  let calls = 0;
+  let online = false;
+  const opts = { token: () => null, hour: 7, fetch: async () => { calls++; if (!online) throw new Error('offline'); return Response.json({ automation: { id: 'x' } }); } };
+  await assert.rejects(syncAgentSchedule({ ...agent, schedule: 'none' }, agent, opts), /offline/);
+  online = true;
+  assert.ok(await syncAgentSchedule(agent, agent, opts), 'the unchanged save sends the schedule that never arrived');
+  assert.equal(calls, 2);
+  assert.equal(await syncAgentSchedule(agent, agent, opts), null, 'once sent, unchanged saves send nothing again');
+  assert.equal(calls, 2);
+});
