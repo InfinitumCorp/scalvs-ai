@@ -489,3 +489,15 @@ test('a forecast whose ReportAgent chat outgrows the limit stays synced with its
   const before = sanitizeDoc({ forecasts: [{ ...f, chat: [] }] });
   assert.equal(mergeDocs(before, sanitizeDoc({ forecasts: [f] }), before).forecasts.length, 1);
 });
+
+test('mergeDocs first sync: a team built from starter agents follows them to the account\'s copies', () => {
+  const isSeed = (k, x) => k === 'agents' && (x.name === 'Atlas' || x.name === 'Quill');
+  const local = { agents: [agent('l1', 'Atlas'), agent('l2', 'Quill')], teams: [{ id: 't1', name: 'Duo', agentIds: ['l1', 'l2'] }] };
+  // The account has its own Atlas but no Quill.
+  const server = { agents: [agent('s1', 'Atlas'), agent('s2', 'Mine')] };
+  const out = mergeDocs(local, server, null, { isSeed });
+  assert.deepEqual(out.agents.map((a) => a.id), ['s1', 's2', 'l2']);
+  assert.deepEqual(out.teams, [{ id: 't1', name: 'Duo', agentIds: ['s1', 'l2'] }]);
+  // Without a team, untouched starters are still left out.
+  assert.deepEqual(mergeDocs({ agents: local.agents }, server, null, { isSeed }).agents.map((a) => a.id), ['s1', 's2']);
+});

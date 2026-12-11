@@ -179,6 +179,7 @@ export function mergeDocs(local, server, base = null, { isSeed = () => false } =
   const S = sanitizeDoc(server);
   const B = base ? sanitizeDoc(base) : null;
   const out = {};
+  const droppedSeeds = new Map(); // starter agents left out below, by id
   for (const k of COLLECTIONS) {
     const byId = (list) => new Map(list.map((x) => [x.id, x]));
     const l = byId(L[k]);
@@ -201,10 +202,27 @@ export function mergeDocs(local, server, base = null, { isSeed = () => false } =
     const onServer = new Set(S[k].map((x) => x.id));
     for (const mine of L[k]) {
       if (onServer.has(mine.id)) continue;
-      if (b ? b.has(mine.id) : isSeed(k, mine)) continue; // deleted on the server / untouched starter item
+      if (b ? b.has(mine.id) : isSeed(k, mine)) { // deleted on the server / untouched starter item
+        if (!b && k === 'agents') droppedSeeds.set(mine.id, mine);
+        continue;
+      }
       merged.push(mine);
     }
     out[k] = merged;
+  }
+  // A team made on this device from starter agents points at the ids just left out: point it at the
+  // account's own copy of that starter agent, or keep this device's copy when the account has none.
+  if (droppedSeeds.size) {
+    for (const t of out.teams) {
+      t.agentIds = t.agentIds.map((id) => {
+        const seedAgent = droppedSeeds.get(id);
+        if (!seedAgent) return id;
+        const theirs = out.agents.find((a) => a.name === seedAgent.name && isSeed('agents', a));
+        if (theirs) return theirs.id;
+        if (!out.agents.some((a) => a.id === id)) out.agents.push(seedAgent);
+        return id;
+      }).filter((id, i, all) => all.indexOf(id) === i);
+    }
   }
   // Teams can't point at more agents than exist anywhere; keep ids as the Studio does.
   return sanitizeDoc(out);
