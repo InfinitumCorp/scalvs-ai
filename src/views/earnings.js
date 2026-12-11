@@ -1,6 +1,7 @@
 import { getState, update, addLedger, reset } from '../store.js';
 import { PLANS, DATASETS, REWARD_RULES } from '../data.js';
 import { esc, fmt, ago, toast } from '../ui.js';
+import { forgetSearches } from './search.js';
 import {
   cidToken, loadCatalog, startCheckout, openPortal, switchToBusiness, businessOnly, formatPrice, FROM_REVENUE,
 } from '../billing.js';
@@ -336,7 +337,7 @@ export function bind(root) {
     } else if (action === 'cid-create') {
       window.CumulusID?.create();
     } else if (action === 'reset') {
-      if (confirm('Reset all prototype data?')) { reset(); toast('Prototype reset'); }
+      if (confirm('Reset all prototype data?')) { reset(); forgetSearches(); toast('Prototype reset'); }
     }
   });
 }

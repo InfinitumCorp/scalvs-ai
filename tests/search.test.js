@@ -206,3 +206,10 @@ test('/api/search: a reader that goes away before writing means no model call', 
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(modelCalls, 0);
 });
+
+test('passage ranking copes with words that name Object.prototype members', () => {
+  const para = (w) => `${w} ${'filler text about something else entirely. '.repeat(10)}`;
+  const { excerpt, score } = rankPassages([para('intro'), para('The constructor and toString and __proto__ methods')], terms('constructor toString'), 600);
+  assert.ok(Number.isFinite(score) && score > 0.2, `score ${score}`);
+  assert.match(excerpt, /constructor/);
+});

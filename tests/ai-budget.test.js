@@ -43,3 +43,14 @@ test('a vision call with a large inline image reserves a bounded amount, not one
   assert.ok(cost > noImage, 'the image still costs something');
   assert.equal(IMAGE_INPUT_TOKENS, 2500);
 });
+
+test('text that only starts with "data:" is counted character by character', async () => {
+  const { worstCase } = await import('../api/_ai-budget.js');
+  const model = '@cf/openai/gpt-oss-20b';
+  const task = `data:text/plain, summarise this\n${'word '.repeat(20_000)}`;
+  const cost = (content) => worstCase(model, { messages: [{ role: 'user', content }], max_tokens: 10 });
+  assert.ok(cost(task) > cost('summarise this') * 100);
+  // A url field that isn't a whole base64 image is counted too.
+  const url = `data:image/png;base64,AAAA then ${'word '.repeat(20_000)}`;
+  assert.ok(cost([{ type: 'image_url', image_url: { url } }]) > cost('summarise this') * 100);
+});

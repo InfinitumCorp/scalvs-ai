@@ -14,7 +14,7 @@ export const STATIC_FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite
 const LIST_TTL_MS = 6 * 3600 * 1000;
 const GEO_COOLDOWN_MS = 3600 * 1000;
 const ZERO_QUOTA_MS = 24 * 3600 * 1000;
-const STREAM_BODY_MS = 180 * 1000; // a streamed answer may take this long once it has started
+export const STREAM_BODY_MS = 180 * 1000; // a streamed answer may take this long once it has started
 const MAX_ATTEMPTS = 6;
 
 export const googleKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';

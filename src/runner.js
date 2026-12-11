@@ -246,6 +246,12 @@ function historyFor(parentId) {
 // step) they are rebuilt from the saved run.
 const optsFor = (run) => runOpts.get(run.id) || { mode: run.kind, skill: run.skill, private: run.private, history: historyFor(run.parentId) };
 
+/** What a run was sent besides its task (attachments, personality), for Regenerate. Kept until reload. */
+export function inputsOf(runId) {
+  const { images, files, personality } = runOpts.get(runId) || {};
+  return { images, files, personality };
+}
+
 export function startRun({ task, agentIds, title, opts = {} }) {
   if (typeof task !== 'string' || !task.trim() || task.length > 6000) return { error: 'Enter a task between 1 and 6000 characters.' };
   if (!Array.isArray(agentIds) || !agentIds.length || agentIds.some(id => !findAgent(id))) return { error: 'Choose existing agents for every team step.' };

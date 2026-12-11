@@ -358,3 +358,25 @@ test('parallel tool calls share one token refresh (rotating refresh tokens stay 
   assert.deepEqual(again, ['fresh-2', 'fresh-2']);
   assert.equal(conn.error, undefined);
 });
+
+test('two runs holding the same rotating refresh token: the one that loses does not mark the connector expired', async () => {
+  const { loadRecord, saveRecord } = await import('../api/_vault.js');
+  const sid = 'r'.repeat(43);
+  const entry = { id: 'custom_race', name: 'Race', url: `${base}/mcp`, kind: 'mcp' };
+  const conn = { id: entry.id, name: entry.name, auth: 'oauth', connectedAt: 1, client: { client_id: 'cid-123', auth_method: 'none' }, oauth: { token_endpoint: `${base}/token` },
+    tokens: { access_token: 'stale', refresh_token: 'rot-race' }, tools: [TOOLS[0]] };
+  await saveRecord({}, sid, { custom: [entry], connections: { [entry.id]: conn } });
+  const request = () => new Request(`${APP}/api/run`, { headers: { cookie: `scalvs_sid=${sid}` } });
+  const first = await agentTools(request(), {});
+  const second = await agentTools(request(), {});
+  await first.tools[0].run({ q: 'a' }).catch(() => {});
+  // Stored at once, not only when the whole run ends: the old refresh token is already used up.
+  const rotated = (await loadRecord({}, sid)).connections[entry.id].tokens.refresh_token;
+  assert.notEqual(rotated, 'rot-race');
+  await second.tools[0].run({ q: 'b' }).catch(() => {});
+  await second.save();
+  await first.save();
+  const stored = (await loadRecord({}, sid)).connections[entry.id];
+  assert.equal(stored.tokens.refresh_token, rotated);
+  assert.ok(!stored.error, stored.error);
+});

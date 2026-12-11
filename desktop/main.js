@@ -58,9 +58,9 @@ function guard(contents) {
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(() => {
-  // Microphone for voice input is the only permission the app may request, and only from scalvs.app.
+  // Only scalvs.app, and only the microphone (voice input) and writing the clipboard (Copy, share links).
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
-    callback(permission === 'media' && isAllowed(wc.getURL()));
+    callback((permission === 'media' || permission === 'clipboard-sanitized-write') && isAllowed(wc.getURL()));
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),

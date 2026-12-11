@@ -89,9 +89,11 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
       res.end();
     } catch (error) {
       if (abort.signal.aborted) return; // the visitor left; nothing to answer
-      if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-      res.end('Mirror could not reach SCALVS.ai.');
       log(error);
+      // Cut off part-way: drop the connection, so half a file is never taken (or cached) as whole.
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502, { 'content-type': 'text/plain' });
+      res.end('Mirror could not reach SCALVS.ai.');
     }
   };
 }

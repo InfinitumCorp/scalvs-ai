@@ -110,3 +110,13 @@ test('a slow visitor holds back the upstream read instead of buffering the whole
   assert.equal(pulled, 21);
   assert.equal(res.listenerCount('drain'), 0);
 });
+
+test('an upstream that drops part-way breaks the download instead of ending it as complete', async () => {
+  const fetchImpl = async () => new Response(new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode('PARTIAL')); setTimeout(() => c.error(new Error('reset')), 20); },
+  }));
+  const { server, url } = await serve(createHandler({ origin: 'https://origin.test', fetchImpl, log: () => {} }));
+  try {
+    await assert.rejects(async () => (await fetch(`${url}/app.js`)).text());
+  } finally { server.closeAllConnections?.(); server.close(); }
+});

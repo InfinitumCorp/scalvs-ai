@@ -97,8 +97,10 @@ export async function advanceLocal(job, complete, model) {
     next.failures = 0;
   } catch (err) {
     next.failures = (Number(next.failures) || 0) + 1;
-    if (err instanceof ConjureError || next.failures >= 3) {
-      Object.assign(next, { status: 'failed', error: err instanceof ConjureError ? err.message : 'The forecast could not complete. Please retry.' });
+    // A used-up free allowance won't come back within three tries: fail now and say why.
+    const known = err instanceof ConjureError || err?.name === 'FreeAllowanceUsed';
+    if (known || next.failures >= 3) {
+      Object.assign(next, { status: 'failed', error: known ? err.message : 'The forecast could not complete. Please retry.' });
     } else {
       next.message = 'Retrying after a model error…';
     }

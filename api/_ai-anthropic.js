@@ -22,6 +22,15 @@ export function toAnthropicBody(body, model) {
   if (body.stream) out.stream = true;
   if (body.temperature != null) out.temperature = body.temperature;
   if (body.tools?.length) out.tools = body.tools.map((t) => ({ name: t.function.name, description: t.function.description, input_schema: t.function.parameters || { type: 'object', properties: {} } }));
+  else {
+    // The tool loop's last request offers no tools, but the Messages API refuses a history with
+    // tool calls unless they are declared: name them, and forbid calling any.
+    const used = [...new Set(messages.flatMap((m) => m.content).filter((b) => b.type === 'tool_use').map((b) => b.name))];
+    if (used.length) {
+      out.tools = used.map((name) => ({ name, input_schema: { type: 'object', properties: {} } }));
+      out.tool_choice = { type: 'none' };
+    }
+  }
   return out;
 }
 

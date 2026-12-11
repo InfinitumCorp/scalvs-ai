@@ -40,7 +40,9 @@ const TYPES = {
 };
 
 createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url;
+  // A malformed Host header must not take the server down.
+  try { url = new URL(req.url, `http://${req.headers.host}`); } catch { res.writeHead(400).end(); return; }
   try {
     const isConnectors = url.pathname.startsWith('/api/connectors') || url.pathname === '/api/oauth/callback';
     const isAutomations = url.pathname.startsWith('/api/automations');

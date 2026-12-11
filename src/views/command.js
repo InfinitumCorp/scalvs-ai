@@ -1,6 +1,6 @@
 import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
-import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID, teamAgentIds } from '../runner.js';
+import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, inputsOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID, teamAgentIds } from '../runner.js';
 import { mentionIn, conjureQuestion, searchQuestion } from '../mentions.js';
 import { parseSkill, skillsHelp } from '../skills.js';
 import { update, uid } from '../store.js';
@@ -22,6 +22,15 @@ function resolveTarget() {
     return kind === 'agent' ? s.agents.some((a) => a.id === id) : s.teams.some((x) => x.id === id);
   };
   if (!valid(target)) target = s.agents[0] ? `agent:${s.agents[0].id}` : null;
+}
+
+/** The hash without ?agent= and ?team= (an open ?run= stays). */
+export function withoutTarget(hash) {
+  const [path, query] = hash.split('?');
+  const q = new URLSearchParams(query || '');
+  q.delete('agent');
+  q.delete('team');
+  return `${path}${q.toString() ? `?${q}` : ''}`;
 }
 
 function exampleFor() {
@@ -145,7 +154,12 @@ export function bind(root, rerender) {
     }
   });
   root.addEventListener('change', (e) => {
-    if (e.target.name === 'target') { target = e.target.value; rerender(); }
+    if (e.target.name === 'target') {
+      target = e.target.value;
+      // "Run" in Studio opens #/command?agent=… (or ?team=…): the address must not override a later pick.
+      history.replaceState(null, '', withoutTarget(location.hash));
+      rerender();
+    }
   });
   root.addEventListener('keydown', (e) => {
     if (e.target.name === 'task' && e.key === 'Enter' && !e.shiftKey) {
@@ -237,7 +251,7 @@ export function bind(root, rerender) {
         location.hash = `#/command?run=${again.run.id}`;
         return;
       }
-      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', skill: run.skill, parentId: run.parentId, private: run.private } });
+      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { ...inputsOf(run.id), mode: run.kind || 'auto', skill: run.skill, parentId: run.parentId, private: run.private } });
       if (res.error) { toast(res.error); return; }
       location.hash = `#/command?run=${res.run.id}`;
     }
