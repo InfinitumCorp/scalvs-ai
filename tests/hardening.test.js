@@ -53,6 +53,14 @@ test('connector URL guard: a trailing dot does not hide localhost', () => {
   assert.equal(checkUrl('https://mcp.example.com./mcp', {}).hostname, 'mcp.example.com.');
 });
 
+test('connector URL guard: reserved, benchmarking and multicast IPv4 ranges are refused', () => {
+  delete process.env.SCALVS_ALLOW_LOCAL;
+  for (const bad of ['https://198.18.0.1/mcp', 'https://198.19.255.1/mcp', 'https://192.0.0.8/mcp', 'https://224.0.0.1/mcp', 'https://255.255.255.255/mcp', 'https://2130706433/mcp']) {
+    assert.throws(() => checkUrl(bad, {}), undefined, bad);
+  }
+  assert.equal(checkUrl('https://198.20.0.1/mcp', {}).hostname, '198.20.0.1');
+});
+
 test('MCP client follows same-origin redirects only', async () => {
   const init = (id) => Response.json({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18', capabilities: {} } });
   const seen = [];
