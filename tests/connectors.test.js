@@ -358,3 +358,12 @@ test('parallel tool calls share one token refresh (rotating refresh tokens stay 
   assert.deepEqual(again, ['fresh-2', 'fresh-2']);
   assert.equal(conn.error, undefined);
 });
+
+test('a refresh that fails before the token expires marks the connection Reconnect, like one after a 401', async () => {
+  const { withToken } = await import('../api/connectors.js');
+  // rot-0 was already used by the test above: the token endpoint answers invalid_grant.
+  const conn = { id: 'dead', auth: 'oauth', client: { client_id: 'cid-123', auth_method: 'none' }, oauth: { token_endpoint: `${base}/token` },
+    tokens: { access_token: 'old', refresh_token: 'rot-0', expires_at: Date.now() - 1 } };
+  await assert.rejects(withToken({}, {}, conn, async () => 'never'));
+  assert.equal(conn.error, 'Sign-in expired. Reconnect.');
+});
