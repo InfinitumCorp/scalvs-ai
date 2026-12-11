@@ -145,7 +145,8 @@ async function driveLive(id, handle) {
       if (handle.stopped) return;
       apiFailures += 1;
       if (apiFailures >= MAX_API_FAILURES) {
-        mutate(id, (x) => { x.job.status = 'failed'; x.job.error = err.message || 'The forecast service is unreachable.'; });
+        // Only a forecast still running: another tab may have stopped or finished it meanwhile.
+        mutate(id, (x) => { if (x.job.status !== 'running') return; x.job.status = 'failed'; x.job.error = err.message || 'The forecast service is unreachable.'; });
         return;
       }
       await sleep(pollMs * apiFailures);
