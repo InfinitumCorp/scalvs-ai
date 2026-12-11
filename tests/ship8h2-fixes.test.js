@@ -163,3 +163,39 @@ test('crawler: each redirect hop is checked before it is requested; a hop to a p
   assert.ok(page.error);
   assert.ok(!seen.some((u) => u.includes('10.0.0.5')), 'the private address was never requested');
 });
+
+test('linear time on hostile input: email HTML, page meta tags, hostnames, token issuers, task domains', async () => {
+  const fast = async (label, fn, ms = 250) => { const t0 = performance.now(); const out = await fn(); assert.ok(performance.now() - t0 < ms, `${label} took too long`); return out; };
+  const b64 = (s) => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+  // Gmail: an HTML-only email made of "<" (anyone can send one to the person).
+  const html = `<p>Hello <b>there</b></p>${'<'.repeat(200000)}`;
+  globalThis.fetch = async () => Response.json({ payload: { mimeType: 'text/html', headers: [{ name: 'Subject', value: 'x' }], body: { data: b64(html) } } });
+  const mail = await fast('gmail html', () => runNativeTool({ provider: 'google', service: 'gmail' }, 'tok', 'gmail_read', { id: 'm1' }));
+  assert.match(mail.text, /Hello there/);
+
+  // Crawler: a <meta> tag with a 200 KB attribute-like run.
+  const { extractPage } = await import('../api/_crawl.js').then((m) => ({ extractPage: m.extract }));
+  if (extractPage) {
+    const page = `<html><head><meta property="og:title" content="Real title"><meta ${'0'.repeat(200000)}></head><body><p>${'word '.repeat(20)}</p></body></html>`;
+    const out = await fast('meta tags', () => extractPage(page, 'https://pub.test/'));
+    assert.ok(out);
+  }
+
+  // checkUrl: a hostname of many dots.
+  const { checkUrl, trimEnd } = await import('../api/_vault.js');
+  assert.equal(trimEnd('example.com...', '.'), 'example.com');
+  await fast('hostname dots', () => { try { checkUrl(`https://a${'.'.repeat(60000)}b/`, {}); } catch { /* refused or accepted: only the time matters */ } });
+  assert.throws(() => checkUrl('https://localhost.../x', {}), /not a public server/);
+
+  // Several Cumulus ID issuers: an unverified token whose iss is a long run of "/".
+  const { createCidVerifier } = await import('../api/scalvs-agent.js');
+  const verify = createCidVerifier({ issuer: 'https://id.test/realms/a,https://ru-id.test/realms/a', fetch: async () => { throw new Error('no network'); } });
+  const payload = Buffer.from(JSON.stringify({ iss: `${'/'.repeat(7000)}x` })).toString('base64url');
+  assert.equal(await fast('issuer slashes', () => verify(`e30.${payload}.sig`)), null);
+  assert.equal(await verify(`e30.${'a'.repeat(9000)}.sig`), null, 'an oversized token is refused before decoding');
+
+  // Geo: domains in a task.
+  const { domainsIn } = await import('../src/geo.js');
+  assert.deepEqual(domainsIn('see news.example.com and a.b.co.uk'), ['news.example.com', 'a.b.co.uk']);
+  await fast('task domains', () => domainsIn('a.'.repeat(20000)));
+});

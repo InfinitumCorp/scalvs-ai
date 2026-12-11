@@ -293,7 +293,7 @@ export function applyGeoPolicy(record, annotation, enabled) {
 export function domainsIn(text) {
   if (typeof text !== 'string' || !text) return [];
   const found = [];
-  for (const match of text.matchAll(/\b(?:[a-z0-9-]+\.)+[a-z]{2,24}\b/gi)) {
+  for (const match of text.matchAll(/\b(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}\b/gi)) {
     const domain = normalizeDomain(match[0]);
     if (domain && !found.includes(domain)) found.push(domain);
     if (found.length >= 8) break;

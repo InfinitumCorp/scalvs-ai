@@ -82,10 +82,15 @@ export function createCidVerifier({ issuer = DEFAULT_ISSUER, ...opts } = {}) {
     return [i, async (t) => { const sub = await one(t); return sub ? `${host}:${sub}` : null; }];
   }));
   return async function verify(token) {
+    // Same size limit as each issuer's verifier, checked before the unverified payload is decoded.
+    if (!token || String(token).length > 8000) return null;
     let iss;
     try { iss = b64urlJson(String(token).split('.')[1] || '').iss; } catch { return null; }
     // The unverified iss only picks which issuer's keys to check against; that verifier checks iss again.
-    const one = typeof iss === 'string' ? byIssuer.get(iss.replace(/\/+$/, '')) : null;
+    // Trailing slashes are trimmed in linear time (/\/+$/ rescans a long run of "/" once per character).
+    let end = typeof iss === 'string' ? iss.length : 0;
+    while (end > 0 && iss[end - 1] === '/') end--;
+    const one = typeof iss === 'string' ? byIssuer.get(iss.slice(0, end)) : null;
     return one ? one(token) : null;
   };
 }

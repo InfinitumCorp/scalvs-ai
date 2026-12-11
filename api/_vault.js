@@ -106,11 +106,18 @@ export async function takePending(env, state) {
 // only public https endpoints are allowed. SCALVS_ALLOW_LOCAL=1 (tests, local dev)
 // also allows http://localhost.
 const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
+/** `text` without trailing `ch` characters, in linear time (/\.+$/ rescans a long run once per character). */
+export function trimEnd(text, ch) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === ch) end--;
+  return text.slice(0, end);
+}
+
 export function checkUrl(value, env) {
   let u;
   try { u = new URL(value); } catch { throw new Error('Enter a full URL, starting with https://'); }
   // "localhost." (trailing dot) is the same host as "localhost".
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  const host = trimEnd(u.hostname.toLowerCase().replace(/^\[|\]$/g, ''), '.');
   const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   if (local && cfg(env, 'SCALVS_ALLOW_LOCAL') === '1') return u;
   if (u.protocol !== 'https:') throw new Error('Connector URLs must use https://');

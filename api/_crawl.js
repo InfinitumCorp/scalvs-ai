@@ -65,7 +65,7 @@ function metaTags(html) {
   const out = {};
   for (const tag of html.match(/<meta\b[^<>]*>/gi) || []) {
     const attrs = {};
-    for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
+    for (const m of tag.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
     const name = (attrs.property || attrs.name || attrs.itemprop || '').toLowerCase();
     if (name && attrs.content != null && !(name in out)) out[name] = squash(decodeEntities(attrs.content));
   }
