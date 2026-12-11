@@ -41,13 +41,15 @@ const isImageModel = (model, input) => /flux|stable-diffusion|dreamshaper|lucid|
  * base64 characters instead (hundreds of thousands) would reserve more than the whole day's allowance.
  */
 export const IMAGE_INPUT_TOKENS = 2500;
-const DATA_URL = /^data:[^,]{0,100},/;
+// Only a whole image in an image part counts this way. Ordinary text that merely starts with
+// "data:" (a task with files attached) is text, and is counted character by character.
+const IMAGE_DATA_URL = /^data:image\/[\w.+-]{1,40};base64,[A-Za-z0-9+/=]*$/;
 
 /** Upper bound for one call: every input character a token (real text runs ~4 per token), plus a full reply. */
 export function worstCase(model, input = {}) {
   if (isImageModel(model, input)) return IMAGE_NEURONS;
   let images = 0;
-  const text = JSON.stringify(input.messages ?? input.prompt ?? "", (_k, v) => (typeof v === "string" && DATA_URL.test(v) ? (images++, "") : v));
+  const text = JSON.stringify(input.messages ?? input.prompt ?? "", (k, v) => (k === "url" && typeof v === "string" && IMAGE_DATA_URL.test(v) ? (images++, "") : v));
   const inChars = (text ?? "").length + JSON.stringify(input.tools ?? []).length + images * IMAGE_INPUT_TOKENS;
   return neuronsFor(model, inChars, Math.min(Number(input.max_tokens) || 2000, 8192));
 }
