@@ -74,6 +74,12 @@ async function modelsFor(p, tier, signal) {
 
 const retryAfter = (res, d) => { const v = Number(res.headers?.get?.('retry-after')); return Number.isFinite(v) && v > 0 ? Math.min(v * 1000, 3600000) : d; };
 
+// The body of a non-streamed 200, parsed; null when it is not JSON or the read fails. The read
+// is bounded by the call's own signal (fetch was given it), so a stalled body still times out.
+async function answerJson(res) {
+  try { return JSON.parse(await res.text()); } catch { return null; }
+}
+
 async function callCustom(p, body, tier, signal, timeoutMs) {
   const models = (await modelsFor(p, tier, signal)).filter((m) => !isCool(`${p.name}:${m}`)).slice(0, 4);
   if (!models.length) throw new AiUnavailable(`${p.name}: no model available`);
@@ -99,10 +105,22 @@ async function callCustom(p, body, tier, signal, timeoutMs) {
       if (signal?.aborted) throw new AiUnavailable('aborted'); // the caller left; the model did nothing wrong
       cool(k, 30000); continue;
     }
-    if (res.ok && body.stream) { clearTimeout(timer); arm(Math.max(timeoutMs, STREAM_BODY_MS)); }
+    if (res.ok && body.stream) {
+      clearTimeout(timer); arm(Math.max(timeoutMs, STREAM_BODY_MS));
+      return { res: p.kind === 'anthropic' ? fromAnthropicStream(res, model) : res, model, provider: p.name };
+    }
     if (res.ok) {
-      if (p.kind !== 'anthropic') return { res, model, provider: p.name };
-      return { res: body.stream ? fromAnthropicStream(res, model) : new Response(JSON.stringify(fromAnthropicMessage(await res.json(), model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
+      // A 200 that is not an answer (an HTML error page from a proxy, or a JSON error object some
+      // OpenAI-compatible gateways send with 200) used to pass as an empty answer, or broke the
+      // tool loop with no failover. Treat it like a failed call: cool this model, try the next.
+      const data = await answerJson(res);
+      clearTimeout(timer);
+      const ok = p.kind === 'anthropic' ? Array.isArray(data?.content) && data.type !== 'error' : Array.isArray(data?.choices) && data.choices.length > 0;
+      if (!ok) {
+        if (signal?.aborted) throw new AiUnavailable('aborted');
+        cool(k, 60000); continue;
+      }
+      return { res: new Response(JSON.stringify(p.kind === 'anthropic' ? fromAnthropicMessage(data, model) : data), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
     }
     let text = ''; try { text = (await res.text()).slice(0, 500); } catch { /* ignore */ }
     if (res.status === 401) { cool(`${p.name}:*`, 600000); throw new AiUnavailable(`${p.name}: key rejected`); }

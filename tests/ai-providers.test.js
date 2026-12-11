@@ -128,3 +128,26 @@ test('a custom provider\'s streamed answer may outlast the connect timeout', asy
   const { res } = await providerChat({ body: { stream: true, messages: [] }, timeoutMs: 30 });
   assert.match(await res.text(), /DONE/);
 });
+
+test('a 200 that is not an answer fails over to the next model and provider instead of passing as empty', async () => {
+  process.env.AI_PROVIDERS_JSON = JSON.stringify([
+    entry({ smart: ['proxy-html', 'error-200'] }),
+    entry({ name: 'claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKeyEnv: 'ANTH_KEY', smart: ['c-err', 'c1'] }),
+  ]);
+  const tried = [];
+  globalThis.fetch = async (url, init) => {
+    const model = JSON.parse(init.body).model; tried.push(model);
+    if (model === 'proxy-html') return new Response('<html>502 Bad Gateway</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    if (model === 'error-200') return json({ error: { message: 'upstream overloaded' } });
+    if (model === 'c-err') return json({ type: 'error', error: { type: 'overloaded_error' } });
+    return json({ model: 'c1', content: [{ type: 'text', text: 'real answer' }], stop_reason: 'end_turn' });
+  };
+  const a = await providerChat({ body: { messages: [{ role: 'user', content: 'x' }] } });
+  assert.deepEqual(tried, ['proxy-html', 'error-200', 'c-err', 'c1']);
+  assert.equal(a.provider, 'claude');
+  assert.equal((await a.res.json()).choices[0].message.content, 'real answer');
+  // The failed models are cooling down: the next call goes straight to the one that answered.
+  tried.length = 0;
+  await providerChat({ body: { messages: [{ role: 'user', content: 'y' }] } });
+  assert.deepEqual(tried, ['c1']);
+});
