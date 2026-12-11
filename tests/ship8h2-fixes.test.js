@@ -131,3 +131,35 @@ test('local forecast chat answers 400 for a malformed simulation (a retry can ne
   assert.equal(res.status, 400);
   assert.equal((await res.json()).error, 'Invalid forecast job');
 });
+
+test('crawler: each redirect hop is checked before it is requested; a hop to a private address is never fetched', async () => {
+  const { fetchPublic, fetchPage } = await import('../api/_crawl.js');
+  const asked = [];
+  const fake = async (url, init) => {
+    asked.push(String(url));
+    assert.equal(init.redirect, 'manual');
+    if (url === 'https://pub.test/a') return new Response(null, { status: 302, headers: { location: '/b' } });
+    if (url === 'https://pub.test/b') return new Response(null, { status: 301, headers: { location: 'http://127.0.0.1/admin' } });
+    return new Response('ok');
+  };
+  await assert.rejects(fetchPublic('https://pub.test/a', {}, {}, fake), /not a public server|https/);
+  assert.deepEqual(asked, ['https://pub.test/a', 'https://pub.test/b']);
+  asked.length = 0;
+  const loop = async (url) => { asked.push(url); return new Response(null, { status: 307, headers: { location: url } }); };
+  await assert.rejects(fetchPublic('https://pub.test/x', {}, {}, loop), /too many redirects/);
+  assert.equal(asked.length, 6);
+  const ok = await fetchPublic('https://pub.test/a', {}, {}, async (url) => (url.endsWith('/a') ? new Response(null, { status: 302, headers: { location: 'https://other.test/final' } }) : new Response('done')));
+  assert.equal(ok.url, 'https://other.test/final');
+  assert.equal(await ok.res.text(), 'done');
+
+  // Through fetchPage (global fetch): the page redirects into the private network.
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    if (String(url).endsWith('/robots.txt')) return new Response('', { status: 404 });
+    return new Response(null, { status: 302, headers: { location: 'http://10.0.0.5/' } });
+  };
+  const page = await fetchPage('https://redir-private.test/page', {});
+  assert.ok(page.error);
+  assert.ok(!seen.some((u) => u.includes('10.0.0.5')), 'the private address was never requested');
+});

@@ -301,13 +301,29 @@ export function robotsAllows(rules, pathAndQuery) {
   return best ? best.allow : true;
 }
 
+// Redirects are followed one hop at a time and every hop is checked first: with redirect: 'follow'
+// only the final URL was checked, after a hop to a private address had already been requested.
+const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 5;
+export async function fetchPublic(url, init, env, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  let target = url;
+  for (let hop = 0; ; hop++) {
+    const res = await fetchImpl(target, { ...init, redirect: 'manual' });
+    const location = REDIRECT_STATUS.has(res.status) ? res.headers.get('location') : null;
+    if (!location) return { res, url: target };
+    res.body?.cancel().catch(() => {});
+    if (hop >= MAX_REDIRECTS) throw new Error('too many redirects');
+    target = checkUrl(new URL(location, target).toString(), env).toString(); // throws: not the public web
+  }
+}
+
 const robotsMem = new Map();
-async function robotsRules(origin) {
+async function robotsRules(origin, env) {
   const hit = robotsMem.get(origin);
   if (hit && Date.now() - hit.at < ROBOTS_TTL_MS) return hit.rules;
   let rules;
   try {
-    const res = await fetch(`${origin}/robots.txt`, { headers: { 'user-agent': CRAWLER_UA }, redirect: 'follow', signal: AbortSignal.timeout(2500) });
+    const { res } = await fetchPublic(`${origin}/robots.txt`, { headers: { 'user-agent': CRAWLER_UA }, signal: AbortSignal.timeout(2500) }, env);
     if (res.ok) rules = parseRobots(await readCapped(res)); // at most MAX_BYTES, never the whole body
     else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
     else rules = [];                                                    // 4xx: no rules
@@ -385,16 +401,13 @@ export async function fetchPage(url, env, { timeoutMs = 6000, waitUntil, signal 
       return page;
     } catch { /* fall through to the page itself */ }
   }
-  const rules = await robotsRules(u.origin);
+  const rules = await robotsRules(u.origin, env);
   if (!robotsAllows(rules, u.pathname + u.search)) return { url: u.toString(), blocked: 'robots' };
   try {
-    const res = await fetch(u.toString(), {
+    const { res, url: finalUrl } = await fetchPublic(u.toString(), {
       headers: { 'user-agent': CRAWLER_UA, accept: 'text/html,application/xhtml+xml,text/plain;q=0.8', 'accept-language': 'en;q=0.9,*;q=0.5' },
-      redirect: 'follow',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
-    });
-    const finalUrl = res.url || u.toString();
-    checkUrl(finalUrl, env); // a redirect must not leave the public web either
+    }, env);
     if (!res.ok) { res.body?.cancel().catch(() => {}); return { url: finalUrl, error: `HTTP ${res.status}` }; }
     const type = (res.headers.get('content-type') || '').toLowerCase();
     const isHtml = /html|xml/.test(type) || !type;
