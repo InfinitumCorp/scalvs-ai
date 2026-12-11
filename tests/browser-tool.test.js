@@ -14,7 +14,7 @@ function fakeBrowser({ redirectTo, focused = { type: 'text', autocomplete: '' },
     goto: async (u) => { did.push(`goto ${u}`); url = u === 'about:blank' ? u : redirectTo || u; },
     click: async (sel) => { did.push(`click ${sel}`); if (hang) await new Promise(() => {}); },
     type: async (sel, text) => { did.push(`type ${sel} ${text}`); },
-    $eval: async (sel, fn) => fn({ type: sel.includes('pass') ? 'password' : 'text', getAttribute: (k) => (k === 'autocomplete' && sel.includes('card') ? 'cc-number' : null) }),
+    $eval: async (sel, fn) => fn({ type: sel.includes('pass') ? 'password' : 'text', getAttribute: (k) => (k !== 'autocomplete' ? null : sel.includes('card') ? 'billing cc-number' : sel.includes('shown') ? 'current-password' : sel.includes('otp') ? 'one-time-code' : null) }),
     keyboard: { press: async (k) => { did.push(`press ${k}`); } },
     waitForNetworkIdle: async () => {},
     // The press guard reads the focused element; snapshot() reads the page.
@@ -41,7 +41,12 @@ test('no typing or key presses into password or payment fields', async () => {
   assert.match(out2, /failed: press .*Refused/);
   const out3 = await tool.run({ steps: [{ action: 'type', selector: '#card', text: '4111' }] });
   assert.match(out3, /Refused/);
+  // A password made visible (type="text") and a one-time code are still refused.
+  assert.match(await tool.run({ steps: [{ action: 'type', selector: '#shown', text: 'x' }] }), /Refused/);
+  assert.match(await tool.run({ steps: [{ action: 'type', selector: '#otp', text: '123456' }] }), /Refused/);
   assert.ok(!f.did.some((d) => d.startsWith('type') || d.startsWith('press')), f.did.join(','));
+  // An ordinary field is still typed into.
+  assert.match(await tool.run({ steps: [{ action: 'type', selector: '#q', text: 'shoes' }] }), /ok: type #q/);
 });
 
 test('a null step is reported, not a crash', async () => {

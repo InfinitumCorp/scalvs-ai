@@ -52,8 +52,10 @@ async function snapshot(page) {
   });
 }
 
-// Fields the agent must never fill: passwords and payment card details.
-const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /^cc-|cc-(number|csc|exp)/i.test(autocomplete || '');
+// Fields the agent must never fill: passwords, one-time codes and payment card details. A password
+// field whose "show password" toggle made it type="text" still says so in autocomplete
+// (current-password, new-password), and section-/shipping/billing tokens can come before cc-*.
+const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /(^|\s)(current-password|new-password|one-time-code|cc-\S+)(\s|$)/i.test(autocomplete || '');
 
 async function step(page, s) {
   if (!s || typeof s !== 'object') throw new Error('Each step is an object with an action');
