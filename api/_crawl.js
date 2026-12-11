@@ -164,8 +164,9 @@ export function rankPassages(paragraphs, queryTerms, maxChars = 1600) {
   const df = Object.fromEntries(q.map((t) => [t, docs.filter((d) => d.includes(t)).length]));
   const N = docs.length;
   const scored = docs.map((d, i) => {
-    const tf = {};
-    for (const w of d) if (w in df) tf[w] = (tf[w] || 0) + 1;
+    // No prototype: a page or question word like "constructor" must start from nothing.
+    const tf = Object.create(null);
+    for (const w of d) if (Object.hasOwn(df, w)) tf[w] = (tf[w] || 0) + 1;
     let s = 0;
     for (const t of q) {
       if (!tf[t]) continue;
