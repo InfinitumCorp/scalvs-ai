@@ -180,7 +180,9 @@ export async function POST(request, env, ctx) {
           env, question: q, queries, depth, search: searchWeb,
           onStatus: (s) => send({ type: 'status', ...s }),
           waitUntil: ctx?.waitUntil?.bind(ctx),
+          signal: gone.signal,
         });
+        if (gone.signal.aborted) { close(); return; }
         send({ type: 'sources', sources: sources.map(({ excerpt, ...s }, i) => ({ n: i + 1, ...s })) });
         if (!sources.length) {
           send({ type: 'text', text: 'I couldn\'t find web results for that. Try rewording the question or adding a key name or date.' });

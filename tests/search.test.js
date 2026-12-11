@@ -237,3 +237,19 @@ test('a page redirect is checked before it is requested: private hops are never 
   const loop = await fetchPage('https://e.test/loop', {});
   assert.match(loop.error, /redirects/);
 });
+
+test('a stopped search fetches no further pages and follows no links', async () => {
+  const seen = fakeWeb();
+  const stop = new AbortController();
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input) === 'https://a.test/webb') stop.abort(); // the reader leaves while the first page loads
+    return inner(input, init);
+  };
+  const slowSearch = async () => (await search()).slice(0, 4);
+  const sources = await crawl({ env: {}, question: 'What galaxy did the James Webb telescope discover?', depth: 'pro', search: slowSearch, signal: stop.signal });
+  assert.deepEqual(sources, []);
+  assert.ok(!seen.includes('https://b.test/webb-galaxy-record'), 'link followed after stop');
+  const pages = seen.filter((u) => !u.endsWith('/robots.txt'));
+  assert.ok(pages.length <= 4, `pages: ${pages.join(' ')}`);
+});
