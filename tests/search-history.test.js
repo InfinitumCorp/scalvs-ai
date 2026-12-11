@@ -20,6 +20,14 @@ test('searches saved by another tab show up here', () => {
   assert.match(view.render(), /asked in the other tab/);
 });
 
+test('searches cleared in another tab are cleared here', () => {
+  store.set(KEY, '[]');
+  onStorage({ key: KEY });
+  assert.doesNotMatch(view.render(), /asked in the other tab/);
+  store.set(KEY, JSON.stringify([thread('other', 'asked in the other tab')]));
+  onStorage({ key: KEY });
+});
+
 test('forgetSearches empties the page and storage', () => {
   view.forgetSearches();
   assert.equal(store.get(KEY), '[]');
