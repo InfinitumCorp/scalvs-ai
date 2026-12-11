@@ -178,3 +178,19 @@ test('GET /api/run reports live when only the open-weight server is configured',
   const body = await res.json();
   assert.equal(body.live, true);
 });
+
+test('a stream whose last event has no blank line, or that ends after finish_reason without [DONE], is complete', async () => {
+  const finish = `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`;
+  for (const chunks of [
+    [delta('Hi'), 'data: [DONE]\n'],
+    [delta('Hi'), 'data: [DONE]'],
+    [delta('Hi'), finish],
+    [delta('Hi'), finish.trimEnd()],
+  ]) {
+    const events = await relayEvents(chunks);
+    assert.equal(events.filter(e => e.type === 'text').map(e => e.text).join(''), 'Hi');
+    assert.equal(events.at(-1).type, 'done', JSON.stringify(chunks));
+  }
+  // Without a finish_reason or [DONE], a stream that just stops is still cut off.
+  assert.equal((await relayEvents([delta('Hi'), delta(' there')])).at(-1).type, 'error');
+});

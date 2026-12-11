@@ -155,6 +155,7 @@ export function relayOpenWeightsStream(upstream, model) {
       let buffer = '';
       let sawText = false;
       let terminal = false;
+      let finished = false; // a choice carried a finish_reason: the model ended its answer
       let usage = null;
       const filter = reasoningFilter();
       const emit = text => {
@@ -171,13 +172,21 @@ export function relayOpenWeightsStream(upstream, model) {
         if (data.error) throw new Error('Upstream model error');
         if (data.usage) usage = data.usage;
         const choice = data.choices?.[0];
+        if (typeof choice?.finish_reason === 'string' && choice.finish_reason) finished = true;
         const delta = choice?.delta?.content ?? choice?.text ?? '';
         if (typeof delta === 'string') emit(filter(delta));
       };
       try {
         while (!terminal && !cancelled) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            // The last event may end without its blank line ("data: [DONE]" then EOF): still read it.
+            buffer = (buffer + decoder.decode()).replace(/\r\n/g, '\n');
+            if (buffer.trim()) event(buffer);
+            // Some servers close right after the finish_reason chunk and never send [DONE].
+            if (finished) terminal = true;
+            break;
+          }
           buffer += decoder.decode(value, { stream: true });
           // Normalize after concatenation so CRLF may straddle network chunks.
           buffer = buffer.replace(/\r\n/g, '\n');
