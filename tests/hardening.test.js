@@ -202,3 +202,16 @@ test('Google as the only model, failing: a retryable 502, never a keyless Claude
     resetGoogleAiState();
   }
 });
+
+test('splitThinking: a thought cut off by max_tokens is not shown as the answer', async () => {
+  const { splitThinking } = await import('../api/grok.js');
+  assert.deepEqual(splitThinking('<think>reasoning that ran out'), { thinking: 'reasoning that ran out', answer: '' });
+  assert.deepEqual(splitThinking('<think>why</think> Answer'), { thinking: 'why', answer: 'Answer' });
+  assert.deepEqual(splitThinking('why</think>Answer'), { thinking: 'why', answer: 'Answer' }); // R1 omits the opening tag
+  assert.deepEqual(splitThinking('Just an answer'), { thinking: '', answer: 'Just an answer' });
+});
+
+test('a task that cannot be turned into text is a 400, not a 500', async () => {
+  const res = await runPOST(new Request('https://scalvs.test/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"task":{"toString":1}}' }), { AI: { run: async () => ({ response: 'x' }) } });
+  assert.equal(res.status, 400);
+});

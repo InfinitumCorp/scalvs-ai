@@ -145,7 +145,8 @@ function modelFailed(err) {
 }
 
 function clip(value, max) {
-  return String(value ?? '').slice(0, max);
+  // A crafted body ({"task":{"toString":1}}) cannot be turned into text: treat it as missing (400), not a 500.
+  try { return String(value ?? '').slice(0, max); } catch { return ''; }
 }
 
 function combineSignals(...signals) {

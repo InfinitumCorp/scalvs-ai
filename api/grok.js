@@ -149,7 +149,11 @@ export function sourcesFooter(sources) {
 // Splits a reasoning model's "<think>…</think>answer" output.
 export function splitThinking(text = '') {
   const m = text.match(/^\s*(?:<think>)?([\s\S]*?)<\/think>\s*([\s\S]*)$/);
-  return m ? { thinking: m[1].trim(), answer: m[2].trim() } : { thinking: '', answer: text.trim() };
+  if (m) return { thinking: m[1].trim(), answer: m[2].trim() };
+  // Opened and never closed (the model ran out of tokens while thinking): all of it is thinking,
+  // there is no answer, rather than the raw tag and reasoning shown as one.
+  const open = text.match(/^\s*<think>([\s\S]*)$/);
+  return open ? { thinking: open[1].trim(), answer: '' } : { thinking: '', answer: text.trim() };
 }
 
 // Accepts only small inline image data URLs. Base64 wrapped over several lines (some encoders do)
