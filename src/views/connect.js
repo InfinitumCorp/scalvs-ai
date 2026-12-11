@@ -309,6 +309,7 @@ export function bind(root, rerenderView) {
       } else if (action === 'vault-perm') {
         update((st) => {
           const m = st.vault.find((x) => x.id === id);
+          if (!m || !product) return; // removed meanwhile (another tab, or sync from another device)
           m.products = m.products.includes(product) ? m.products.filter((p) => p !== product) : [...m.products, product];
         });
       } else if (action === 'vault-del') {
