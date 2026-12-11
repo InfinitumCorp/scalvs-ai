@@ -112,13 +112,15 @@ async function refreshPlan(attempts = 1) {
   for (let i = 0; i < attempts; i++) {
     try {
       const ent = await loadEntitlement({ token });
+      // Signed out or switched account while this was loading: that account's plan is not this one's.
+      if (cidToken() !== token) return;
       const next = planFromEntitlement(ent);
       update((st) => {
         st.billing = { ...(st.billing || {}), entitlement: ent && { plan: ent.plan, status: ent.status, seats: ent.seats } };
         if (next !== st.plan) { st.plan = next; if (next !== 'free') st.wallet.adsOptIn = false; }
       });
       if (next !== 'free' || i === attempts - 1) return;
-    } catch { refreshedFor = null; return; /* offline or API down: keep the last known plan */ }
+    } catch { if (refreshedFor === token) refreshedFor = null; return; /* offline or API down: keep the last known plan */ }
     await new Promise((r) => setTimeout(r, 2000)); // the Stripe webhook may land a moment after the redirect
   }
 }
