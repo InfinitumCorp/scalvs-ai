@@ -32,7 +32,7 @@ test('forwards the visitor IP only with the mirror key, strips spoofed headers, 
       assert.match(res.headers.get('location'), /^https:\/\/127\.0\.0\.1:\d+\/#\/command$/);
       assert.doesNotMatch(res.headers.get('set-cookie'), /domain=/i);
       assert.equal(seen.url, 'https://origin.test/api/run');
-      assert.equal(seen.headers.origin, undefined);
+      assert.equal(seen.headers.origin, 'https://evil.test', 'a cross-site Origin reaches the API, which refuses it');
       if (mirrorKey) {
         assert.equal(seen.headers['x-scalvs-mirror-key'], 'k3y');
         assert.equal(seen.headers['x-scalvs-client-ip'], '203.0.113.7');
@@ -91,5 +91,18 @@ test('request targets that are not plain paths are refused (no open proxy)', asy
     }
     assert.match(await raw('/ok?x=1'), /^HTTP\/1\.1 200/);
     assert.deepEqual(seen, ['https://origin.test/ok?x=1']);
+  } finally { server.close(); }
+});
+
+test('an Origin of the mirror itself is sent as scalvs.app; none stays none', async () => {
+  const seen = [];
+  const fetchImpl = async (_url, init) => { seen.push(init.headers.origin); return new Response('ok'); };
+  const { server, url } = await serve(createHandler({ origin: 'https://origin.test', fetchImpl, log: () => {} }));
+  try {
+    await fetch(`${url}/api/run`, { method: 'POST', body: '{}', headers: { origin: url } });
+    await fetch(`${url}/api/run`);
+    await fetch(`${url}/api/run`, { method: 'POST', body: '{}', headers: { origin: 'null' } });
+    await fetch(`${url}/api/run`, { method: 'POST', body: '{}', headers: { origin: 'https://evil.test', 'x-forwarded-host': 'evil.test' } });
+    assert.deepEqual(seen, ['https://origin.test', undefined, 'null', 'https://evil.test']);
   } finally { server.close(); }
 });

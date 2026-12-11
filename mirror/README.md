@@ -11,8 +11,10 @@ Mirror URL: https://scalvs-mirror-325535919239.europe-north1.run.app
 
 - **Origin:** `scalvs.app` over HTTPS. No copy of the site is kept; every deploy of
   scalvs.app shows up on the mirror at once.
-- **Headers:** the browser's `Origin` and `Referer` are not forwarded, so the API's
-  cross-site checks pass; cookies, query strings and the usual content headers are.
+- **Headers:** `Referer` is not forwarded. An `Origin` of the mirror's own host is sent as
+  `https://scalvs.app`, so the API's cross-site checks pass for the mirror's pages; any other
+  `Origin` is forwarded unchanged and refused there. Cookies, query strings and the usual content
+  headers are forwarded.
   `Domain=` is removed from cookies so they stick to the mirror host.
 - **Redirects:** `Location: https://scalvs.app/...` is rewritten to the mirror host.
 - **Streaming:** answers (server-sent events) are streamed chunk by chunk; the

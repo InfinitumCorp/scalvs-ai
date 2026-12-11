@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const ORIGIN = 'https://scalvs.app';
-// Hop-by-hop headers, plus Origin/Referer: the API rejects a cross-site Origin. The mirror's own
+// Hop-by-hop headers, plus Origin/Referer (Origin is set again below). The mirror's own
 // client-IP headers are dropped too, so a visitor can't set them.
 const DROP_REQ = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade',
   'proxy-connection', 'te', 'trailer', 'origin', 'referer', 'x-forwarded-host', 'forwarded',
@@ -45,6 +45,16 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) {
         if (!DROP_REQ.has(k)) headers[k] = Array.isArray(v) ? v.join(', ') : v;
+      }
+      // The API refuses a cross-site Origin. A page on the mirror itself is the same site as
+      // scalvs.app, so its Origin is sent as scalvs.app's; any other Origin is passed on unchanged
+      // and refused there (dropping it made every site's form posts look same-site). Host is set by
+      // the browser; X-Forwarded-Host is not trusted for this.
+      const sentOrigin = req.headers.origin;
+      if (typeof sentOrigin === 'string' && sentOrigin) {
+        let own = false;
+        try { own = new URL(sentOrigin).host === String(req.headers.host || ''); } catch { /* "null" or not a URL */ }
+        headers.origin = own ? new URL(origin).origin : sentOrigin;
       }
       if (mirrorKey) {
         const ip = clientIp(req);
