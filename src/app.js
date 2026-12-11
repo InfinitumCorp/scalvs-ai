@@ -126,7 +126,19 @@ const planAttempts = billingReturn === 'success' ? 5 : 1;
 // cumulus-id.js announces sign-in and sign-out; it may run before or after this module.
 // Agents, teams and the Context Vault follow the Cumulus ID across devices (api/sync.js).
 const sync = createSync({ getState, update, subscribe, token: cidToken, isSeed: isSeedItem, starter: starterDoc, onSwitch: search.forgetSearches });
+// Automations and Connectors load the account's records when opened. After a reload that is before
+// cumulus-bar.js has said who is signed in, so they load again once it has (and after signing out).
+let wasSignedIn = Boolean(cidToken());
+function reloadAccountView() {
+  const signedIn = Boolean(cidToken());
+  if (signedIn === wasSignedIn) return;
+  wasSignedIn = signedIn;
+  if (current !== 'automations' && current !== 'connect') return;
+  root = null;
+  navigate();
+}
 window.addEventListener('cumulus-id', (e) => {
+  reloadAccountView();
   if (e.detail) { refreshPlan(planAttempts); sync.pull(); }
   else { refreshedFor = null; renderView(); }
 });
