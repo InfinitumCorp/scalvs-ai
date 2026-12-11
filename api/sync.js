@@ -28,13 +28,14 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
 });
 
 const recordKey = async (cid) => `sync:${await sha256(`cid:${cid}`)}`;
+const SYNC_SEAL = (cid) => ({ purpose: 'sync', owner: `sync:${cid}` });
 
-// The stored entry and its readable copy. A copy that can't be opened (CONNECT_SECRET changed)
-// counts as no copy: devices upload theirs again over it.
-async function readRecord(env, store, key) {
+// The stored entry and its readable copy. A copy that can't be opened (a changed
+// INF512_MASTER_KEY or CONNECT_SECRET) counts as no copy: devices upload theirs again over it.
+async function readRecord(env, store, key, cid) {
   const entry = await store.read(key);
   if (!entry) return { entry: null, doc: null };
-  try { return { entry, doc: sanitizeDoc(await open(env, entry.sealed)) }; } catch { return { entry, doc: null }; }
+  try { return { entry, doc: sanitizeDoc(await open(env, entry.sealed, SYNC_SEAL(cid))) }; } catch { return { entry, doc: null }; }
 }
 
 /** The /api/sync handler. Options are for tests; production reads process.env. */
@@ -64,7 +65,7 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
     const store = syncStore(env);
     const key = await recordKey(cid);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const { entry, doc } = await readRecord(env, store, key);
+      const { entry, doc } = await readRecord(env, store, key, cid);
       const version = doc ? entry.version : null;
       const epoch = doc && typeof entry.epoch === 'string' ? entry.epoch : null;
       const updatedAt = doc ? entry.updatedAt ?? null : null;
@@ -75,7 +76,7 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
       // for the copy a device last saw. The epoch names the record itself (kept across saves): a device
       // only merges against its last copy within the same epoch.
       const clean = sanitizeDoc(body.doc);
-      const next = { version: randomId(12), epoch: epoch || randomId(12), updatedAt: Date.now(), sealed: await seal(env, clean) };
+      const next = { version: randomId(12), epoch: epoch || randomId(12), updatedAt: Date.now(), sealed: await seal(env, clean, SYNC_SEAL(cid)) };
       // The store saves only if the record is still the one just read (atomic with the Durable Object).
       const done = await store.write(key, entry?.version ?? null, next);
       if (done.ok) return json({ doc: clean, version: next.version, epoch: next.epoch, updatedAt: next.updatedAt });

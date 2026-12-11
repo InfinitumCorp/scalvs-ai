@@ -15,7 +15,7 @@
 // automations follow them to every device; the first signed-in request moves this browser's
 // cookie-owned automations over. Without one, the browser's HttpOnly session cookie.
 
-import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
+import { kv, randomId, readSession, seal, open, sessionCookie, sha256 } from './_vault.js';
 import * as run from './run.js';
 import { actFor } from './_internal.js';
 import { skillById } from '../src/skills.js';
@@ -59,13 +59,33 @@ async function getJson(env, key) {
   if (!v) return null;
   try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; }
 }
+// Automation lists hold task text an owner typed: they are sealed at rest like everything else.
+// With INF512_MASTER_KEY set they store as inf512-v1 envelopes; plaintext lists written before
+// this (and lists when no master is configured, which stay plain JSON) both read back fine.
+// The index and cursor stay plain: owner ids are already hashed and they name no content.
 // Only object entries count: a stored list that isn't an array, or a null entry in it (a bad
 // write, a hand-edited record), would otherwise stop every request and the cron at x.id.
+const onlyObjects = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : []);
 const load = async (env, owner) => {
-  const list = await getJson(env, `auto:${owner}`);
-  return Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  const raw = await getJson(env, `auto:${owner}`);
+  if (!raw) return [];
+  if (Array.isArray(raw)) return onlyObjects(raw); // pre-inf512 plaintext list
+  if (typeof raw.sealed === 'string') {
+    try { return onlyObjects(await open(env, raw.sealed, { purpose: 'automations', owner })); } catch { return []; }
+  }
+  return [];
 };
-const save = async (env, owner, list) => kv(env).put(`auto:${owner}`, JSON.stringify(list));
+const save = async (env, owner, list) => {
+  if (!(await sealedOk(env))) { await kv(env).put(`auto:${owner}`, JSON.stringify(list)); return; }
+  await kv(env).put(`auto:${owner}`, JSON.stringify({ sealed: await seal(env, list, { purpose: 'automations', owner }) }));
+};
+// One probe per process: does this environment have a master key? (seal() falls back to the
+// legacy envelope without one, which would wrap automation lists needlessly).
+let sealMode;
+async function sealedOk(env) {
+  sealMode ??= Boolean(await import('./_vault.js').then((m) => m.masterKey(env)));
+  return sealMode;
+}
 async function addToIndex(env, owner) {
   const store = kv(env);
   if (typeof store.list === 'function' && !(await store.get(OWNER_MARK + owner))) await store.put(OWNER_MARK + owner, '1');
