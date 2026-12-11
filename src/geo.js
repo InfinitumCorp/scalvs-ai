@@ -290,13 +290,28 @@ export function applyGeoPolicy(record, annotation, enabled) {
   return record;
 }
 
+// Only the start of the task is looked at: a run reads at most this much of it.
+const DOMAIN_SCAN_CHARS = 6000;
+const HOST = /^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i;
+
+// Linear in the text: runs of host characters are cut out first and each piece is checked
+// whole. (One unanchored regex over the raw text took quadratic time on input like "a-a-a-…",
+// and the raw request body reaches here before the task is clipped.)
 export function domainsIn(text) {
   if (typeof text !== 'string' || !text) return [];
   const found = [];
-  for (const match of text.matchAll(/\b(?:[a-z0-9-]+\.)+[a-z]{2,24}\b/gi)) {
-    const domain = normalizeDomain(match[0]);
-    if (domain && !found.includes(domain)) found.push(domain);
-    if (found.length >= 8) break;
+  for (const [run] of text.slice(0, DOMAIN_SCAN_CHARS).matchAll(/[a-z0-9.-]+/gi)) {
+    for (const part of run.split(/\.{2,}/)) {
+      let start = 0;
+      let end = part.length;
+      while (start < end && (part[start] === '.' || part[start] === '-')) start += 1;
+      while (end > start && (part[end - 1] === '.' || part[end - 1] === '-')) end -= 1;
+      const piece = part.slice(start, end);
+      if (!piece || piece.length > 253 || !HOST.test(piece)) continue;
+      const domain = normalizeDomain(piece);
+      if (domain && !found.includes(domain)) found.push(domain);
+      if (found.length >= 8) return found;
+    }
   }
   return found;
 }

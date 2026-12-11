@@ -145,6 +145,15 @@ test('domains are taken from task text only', () => {
   assert.deepEqual(domainsIn('Check mail.google.com and https://baidu.com/a today.'), ['mail.google.com', 'baidu.com']);
 });
 
+test('domain scan stays fast on crafted text and keeps edge domains', () => {
+  const started = Date.now();
+  for (const text of ['a-'.repeat(100000), '-.'.repeat(100000) + 'a', 'a.'.repeat(100000) + '1']) domainsIn(text);
+  assert.ok(Date.now() - started < 1000, 'domainsIn must stay linear');
+  assert.deepEqual(domainsIn('see -foo.com, x..bar.org. and 1.2.3.4 and a.b'), ['foo.com', 'bar.org']);
+  assert.deepEqual(domainsIn('Visit FOO.Example.COM.'), ['foo.example.com']);
+  assert.deepEqual(domainsIn(`${'x '.repeat(3000)}late.example.com`), []);
+});
+
 test('lockfile matches the official v2fly checksum lines', () => {
   const lock = loadLock();
   const byFile = Object.fromEntries(lock.datasets.map((item) => [item.file, item]));
