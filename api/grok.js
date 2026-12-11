@@ -133,8 +133,9 @@ export async function searchWeb(query, limit = 6, env = {}) {
 
 // Searches, crawls the top pages (robots.txt-aware, see _crawl.js) and returns
 // sources with the passages that best match the question.
-export async function deepSearch(env, query) {
-  const sources = await crawl({ env, question: query, depth: 'quick', search: searchWeb });
+// `signal`: Stop / a closed tab ends the crawl too.
+export async function deepSearch(env, query, { signal } = {}) {
+  const sources = await crawl({ env, question: query, depth: 'quick', search: searchWeb, signal });
   return sources.map((s) => ({ title: s.title, url: s.url, snippet: s.snippet, text: s.excerpt }));
 }
 

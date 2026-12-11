@@ -253,3 +253,20 @@ test('a stopped search fetches no further pages and follows no links', async () 
   const pages = seen.filter((u) => !u.endsWith('/robots.txt'));
   assert.ok(pages.length <= 4, `pages: ${pages.join(' ')}`);
 });
+
+test('DeepSearch (run.js) reads no page once the run is stopped', async () => {
+  const { deepSearch } = await import('../api/grok.js');
+  const seen = fakeWeb();
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('wikipedia.org/w/api.php') && url.includes('list=search')) { seen.push(url); return Response.json({ query: { search: [{ title: 'Webb' }] } }); }
+    if (url.includes('hn.algolia.com')) { seen.push(url); return Response.json({ hits: [{ title: 'Webb', url: 'https://a.test/webb' }] }); }
+    return inner(input, init);
+  };
+  const stopped = new AbortController();
+  stopped.abort();
+  assert.deepEqual(await deepSearch({}, 'James Webb galaxy', { signal: stopped.signal }), []);
+  assert.ok(!seen.includes('https://a.test/webb'), `page read after stop: ${seen.join(' ')}`);
+  assert.ok(!seen.some((u) => u.endsWith('/robots.txt')));
+});
