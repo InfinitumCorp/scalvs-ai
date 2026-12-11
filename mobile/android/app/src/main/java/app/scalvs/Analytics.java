@@ -10,7 +10,8 @@ import java.util.EnumSet;
 
 /**
  * Privacy-first Amplitude Android SDK. Public API key only (not the Secret key).
- * Sessions, app lifecycles and screen views only. No element/frustration
+ * Sessions and screen views only (the Infinitum rule: page views and sessions; no app
+ * lifecycle events). No element/frustration
  * autocapture, no remote config, no IP or precise-location fields.
  * Does not change any existing screen or layout.
  */
@@ -42,7 +43,6 @@ public final class Analytics {
             config.setEnableAutocaptureRemoteConfig(false);
             config.setAutocapture(EnumSet.of(
                 AutocaptureOption.SESSIONS,
-                AutocaptureOption.APP_LIFECYCLES,
                 AutocaptureOption.SCREEN_VIEWS
             ));
             client = new Amplitude(config);

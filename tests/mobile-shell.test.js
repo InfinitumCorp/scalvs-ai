@@ -48,3 +48,14 @@ test('Android: no backup of the WebView profile, and ads config is set before th
   assert.match(main, /SHELL_ORIGIN = "https:\/\/localhost"/);
   assert.equal(cap.server?.hostname ?? 'localhost', 'localhost', 'the document-start script is scoped to https://localhost');
 });
+
+test('phone apps send Amplitude sessions and screen views only (no app lifecycle events)', () => {
+  const android = readFileSync(join(root, 'mobile/android/app/src/main/java/app/scalvs/Analytics.java'), 'utf8');
+  assert.match(android, /AutocaptureOption\.SESSIONS/);
+  assert.match(android, /AutocaptureOption\.SCREEN_VIEWS/);
+  assert.doesNotMatch(android, /AutocaptureOption\.(APP_LIFECYCLES|DEEP_LINKS|ELEMENT_INTERACTIONS|FRUSTRATION_INTERACTIONS|NETWORK_TRACKING)/);
+  const ios = readFileSync(join(root, 'mobile/ios/App/App/AmplitudeBoot.swift'), 'utf8');
+  assert.match(ios, /autocapture: \[\.sessions, \.screenViews\]/);
+  const instrumented = readFileSync(join(root, 'mobile/android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java'), 'utf8');
+  assert.match(instrumented, /"app\.scalvs"/, 'the device test checks this app\'s real package name');
+});
