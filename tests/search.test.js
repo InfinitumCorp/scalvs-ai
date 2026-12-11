@@ -213,3 +213,27 @@ test('passage ranking copes with words that name Object.prototype members', () =
   assert.ok(Number.isFinite(score) && score > 0.2, `score ${score}`);
   assert.match(excerpt, /constructor/);
 });
+
+test('a page redirect is checked before it is requested: private hops are never fetched, public ones are followed', async () => {
+  const { fetchPage } = await import('../api/_crawl.js');
+  const seen = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    seen.push(url);
+    assert.equal(init.redirect, 'manual');
+    if (url.endsWith('/robots.txt')) return new Response(null, { status: 302, headers: { location: 'https://10.0.0.5/robots.txt' } });
+    if (url === 'https://e.test/evil') return new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/latest/meta-data/' } });
+    if (url === 'https://e.test/moved') return new Response(null, { status: 301, headers: { location: '/new' } });
+    if (url === 'https://e.test/new') return new Response(html(`<article>${para('The moved page arrived at its new public address after one redirect hop.')}</article>`), { headers: { 'content-type': 'text/html' } });
+    if (url === 'https://e.test/loop') return new Response(null, { status: 302, headers: { location: '/loop' } });
+    return new Response('nope', { status: 404 });
+  };
+  const evil = await fetchPage('https://e.test/evil', {});
+  assert.ok(evil.error);
+  assert.ok(!seen.some((u) => /169\.254|10\.0\.0\.5/.test(u)), `private hop fetched: ${seen.join(' ')}`);
+  const moved = await fetchPage('https://e.test/moved', {});
+  assert.equal(moved.url, 'https://e.test/new');
+  assert.ok(moved.paragraphs[0].includes('new public address'));
+  const loop = await fetchPage('https://e.test/loop', {});
+  assert.match(loop.error, /redirects/);
+});
