@@ -5,6 +5,7 @@
 // <APP>_CLIENT_ID and <APP>_CLIENT_SECRET as Worker secrets.
 
 import { readUpTo } from './_vault.js';
+import { stripComments, stripElements, stripTags } from './_html.js';
 
 const MAX_TEXT = 20000;
 // A file is read only this far (clip keeps 20,000 characters anyway): a huge Drive or OneDrive
@@ -87,6 +88,11 @@ const b64urlUtf8 = (text) => {
 };
 const fromB64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
 
+// Files that are text. Office documents are zips even though their type names mention "xml".
+const isText = (mime) => /^text\/|^application\/(json|xml|csv|x-ndjson|x-yaml|yaml|markdown|javascript)$|\+(json|xml)$/i.test(String(mime || '').split(';')[0].trim());
+// A listing's end: the given one, or a week after its start.
+const weekFrom = (from, to) => new Date(to || new Date(from || Date.now()).getTime() + 7 * 864e5).toISOString();
+
 // ---------- Google ----------
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const header = (msg, name) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
@@ -94,8 +100,20 @@ function gmailBody(part) {
   if (!part) return '';
   if (part.mimeType === 'text/plain' && part.body?.data) return fromB64url(part.body.data);
   for (const p of part.parts || []) { const t = gmailBody(p); if (t) return t; }
-  if (part.mimeType === 'text/html' && part.body?.data) return fromB64url(part.body.data).replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ');
+  // Styles and scripts go with their contents: a newsletter's CSS alone can fill the whole reply.
+  if (part.mimeType === 'text/html' && part.body?.data) return stripTags(stripElements(stripComments(fromB64url(part.body.data)), 'style|script')).replace(/\s+/g, ' ').trim();
   return '';
+}
+
+const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+// A time written without "Z" or an offset ("3pm") means 3pm where the calendar's owner is, not in UTC.
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+async function eventTimes(t, ...values) {
+  const texts = values.map((v) => String(v).trim());
+  const zone = texts.some((v) => LOCAL_TIME.test(v)) ? (await getJson(t, `${CAL}?maxResults=1&fields=timeZone`)).timeZone || 'UTC' : null;
+  return texts.map((v) => (LOCAL_TIME.test(v)
+    ? { dateTime: `${v.replace(' ', 'T')}${v.length === 16 ? ':00' : ''}`, timeZone: zone }
+    : { dateTime: new Date(v).toISOString() }));
 }
 
 const google = {
@@ -126,7 +144,7 @@ const google = {
       inputSchema: obj({ from: str('ISO start (default now)'), to: str('ISO end (default +7 days)'), query: str('Text to match'), max: num('Max events, 1-50') }),
       async run(t, a) {
         const p = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: String(count(a.max, 20, 50)),
-          timeMin: new Date(a.from || Date.now()).toISOString(), timeMax: new Date(a.to || Date.now() + 7 * 864e5).toISOString() });
+          timeMin: new Date(a.from || Date.now()).toISOString(), timeMax: weekFrom(a.from, a.to) });
         if (a.query) p.set('q', a.query);
         const d = await getJson(t, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${p}`);
         return (d.items || []).map((e) => `${e.start?.dateTime || e.start?.date} → ${e.end?.dateTime || e.end?.date}  ${e.summary || '(no title)'}${e.location ? ` @ ${e.location}` : ''}${e.attendees?.length ? `\n  with ${e.attendees.map((x) => x.email).join(', ')}` : ''}`).join('\n') || 'No events in that range.';
@@ -134,8 +152,9 @@ const google = {
     { name: 'calendar_create_event', readOnly: false, description: 'Create an event on the primary calendar. Attendees are not emailed.',
       inputSchema: obj({ summary: str('Title'), start: str('ISO start'), end: str('ISO end'), description: str('Notes'), attendees: { type: 'array', items: { type: 'string' }, description: 'Attendee emails' } }, ['summary', 'start', 'end']),
       async run(t, a) {
-        const e = await getJson(t, 'https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none', { method: 'POST', body: JSON.stringify({
-          summary: a.summary, description: a.description, start: { dateTime: new Date(a.start).toISOString() }, end: { dateTime: new Date(a.end).toISOString() },
+        const [start, end] = await eventTimes(t, a.start, a.end);
+        const e = await getJson(t, `${CAL}?sendUpdates=none`, { method: 'POST', body: JSON.stringify({
+          summary: a.summary, description: a.description, start, end,
           attendees: (a.attendees || []).map((email) => ({ email })) }) });
         return `Event created: ${e.htmlLink}`;
       } },
@@ -156,7 +175,7 @@ const google = {
         const exportAs = { 'application/vnd.google-apps.document': 'text/plain', 'application/vnd.google-apps.presentation': 'text/plain', 'application/vnd.google-apps.spreadsheet': 'text/csv' }[f.mimeType];
         let r;
         if (exportAs) r = await api(t, `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(exportAs)}`);
-        else if (/^text\/|json|xml|csv|markdown/.test(f.mimeType)) r = await api(t, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+        else if (isText(f.mimeType)) r = await api(t, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
         else return `${f.name} is a ${f.mimeType} file; only documents, sheets, slides and text files can be read.`;
         return clip(`# ${f.name}\n\n${await readUpTo(r, READ_BYTES)}`);
       } },
@@ -192,7 +211,7 @@ const microsoft = {
     { name: 'outlook_calendar_events', readOnly: true, description: 'List calendar events. Defaults to the next 7 days.',
       inputSchema: obj({ from: str('ISO start'), to: str('ISO end') }),
       async run(t, a) {
-        const p = new URLSearchParams({ startDateTime: new Date(a.from || Date.now()).toISOString(), endDateTime: new Date(a.to || Date.now() + 7 * 864e5).toISOString(), $top: '50', $select: 'subject,start,end,location,organizer', $orderby: 'start/dateTime' });
+        const p = new URLSearchParams({ startDateTime: new Date(a.from || Date.now()).toISOString(), endDateTime: weekFrom(a.from, a.to), $top: '50', $select: 'subject,start,end,location,organizer', $orderby: 'start/dateTime' });
         const d = await getJson(t, `${GRAPH}/me/calendarView?${p}`);
         return (d.value || []).map((e) => `${e.start?.dateTime} → ${e.end?.dateTime} (${e.start?.timeZone})  ${e.subject}${e.location?.displayName ? ` @ ${e.location.displayName}` : ''}`).join('\n') || 'No events in that range.';
       } },
@@ -206,13 +225,14 @@ const microsoft = {
       inputSchema: obj({ id: str('File id from onedrive_search') }, ['id']),
       async run(t, a) {
         const f = await getJson(t, `${GRAPH}/me/drive/items/${encodeURIComponent(a.id)}?$select=name,file`);
-        if (!/^text\/|json|xml|csv/.test(f.file?.mimeType || '')) return `${f.name} is a ${f.file?.mimeType || 'binary'} file; only text files can be read here.`;
+        if (!isText(f.file?.mimeType)) return `${f.name} is a ${f.file?.mimeType || 'binary'} file; only text files can be read here.`;
         return clip(`# ${f.name}\n\n${await readUpTo(await api(t, `${GRAPH}/me/drive/items/${encodeURIComponent(a.id)}/content`), READ_BYTES)}`);
       } },
   ],
 };
 
 // ---------- Slack ----------
+const SLACK_TEXT = 7900;
 async function slackApi(t, method, params = {}, post = false) {
   const r = post
     ? await api(t, `https://slack.com/api/${method}`, { method: 'POST', body: JSON.stringify(params), headers: { 'content-type': 'application/json; charset=utf-8' } })
@@ -233,7 +253,17 @@ const slack = {
       inputSchema: obj({ channel: str('Channel id from slack_list_channels'), limit: num('Messages, 1-100 (default 30)') }, ['channel']),
       async run(t, a) {
         const d = await slackApi(t, 'conversations.history', { channel: a.channel, limit: String(count(a.limit, 30, 100)) });
-        return clip(d.messages.reverse().map((m) => `[${new Date(Number(m.ts) * 1000).toISOString()}] ${m.user || m.bot_id || '?'}: ${m.text}`).join('\n')) || 'No messages.';
+        // Slack lists newest first. Agents get about 8,000 characters (api/connectors.js), so when it
+        // doesn't all fit, the oldest messages are the ones left out.
+        const kept = [];
+        let size = 0;
+        for (const m of d.messages) {
+          const line = `[${new Date(Number(m.ts) * 1000).toISOString()}] ${m.user || m.bot_id || '?'}: ${m.text}`;
+          if (kept.length && size + line.length > SLACK_TEXT) break;
+          kept.push(line);
+          size += line.length + 1;
+        }
+        return clip(kept.reverse().join('\n'), SLACK_TEXT) || 'No messages.';
       } },
     { name: 'slack_search', readOnly: true, description: 'Search messages across Slack.',
       inputSchema: obj({ query: str('Slack search query') }, ['query']),
