@@ -146,7 +146,9 @@ export function takeAttachments() {
 export function speak(text) {
   if (!('speechSynthesis' in window)) { toast('Read aloud is not supported in this browser'); return; }
   if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
-  const plain = text.replace(/```[\s\S]*?```/g, ' code block ').replace(/[*_#>`|[\]]/g, '').replace(/\(https?:[^)]+\)/g, '');
+  // Only the first 8,000 characters are read; cleaning a bounded slice keeps an unclosed "(https:…"
+  // pattern from rescanning a very long answer once per occurrence.
+  const plain = String(text ?? '').slice(0, 32000).replace(/```[\s\S]*?```/g, ' code block ').replace(/[*_#>`|[\]]/g, '').replace(/\(https?:[^)]+\)/g, '');
   speechSynthesis.speak(new SpeechSynthesisUtterance(plain.slice(0, 8000)));
 }
 
