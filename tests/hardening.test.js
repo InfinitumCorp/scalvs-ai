@@ -174,3 +174,31 @@ test('worker answers 405 to a custom method naming an inherited property (no req
     assert.equal(res.headers.get('authorization'), null, method);
   }
 });
+
+test('Google as the only model, failing: a retryable 502, never a keyless Claude call or "no model"', async () => {
+  resetGoogleAiState();
+  const realFetch = globalThis.fetch;
+  const saved = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  process.env.GEMINI_API_KEY = 'k';
+  const hosts = [];
+  globalThis.fetch = async (url) => {
+    hosts.push(new URL(String(url)).hostname);
+    if (!String(url).includes('/chat/completions')) return Response.json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
+    return new Response('{"error":"quota"}', { status: 429 });
+  };
+  try {
+    const res = await runPOST(new Request('https://scalvs.test/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'hello' }) }), {});
+    assert.equal(res.status, 502);
+    assert.ok(!hosts.some((h) => h.includes('anthropic')), hosts.join());
+    resetGoogleAiState();
+    const s = await streamCompletion({ env: {}, system: 's', user: 'u' });
+    assert.equal(s.status, 502);
+    assert.ok(!hosts.some((h) => h.includes('anthropic')));
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+    if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+    resetGoogleAiState();
+  }
+});

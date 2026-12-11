@@ -299,6 +299,8 @@ async function runTask(request, env) {
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream);
     if (hasOpenWeights()) return runOpenWeights(buildSystemPrompt(body.agent, body.context) + personaLine, withFiles, stream, request.signal);
+    // Only Google is set up and it could not answer (quota, outage): never call Claude without a key.
+    return modelFailed();
   }
 
   try {
@@ -491,6 +493,8 @@ export async function streamCompletion({ env, system, user, signal, maxTokens = 
   if (!key) {
     if (hasWorkersAi(env)) return runWorkersAi(env, system, user, true);
     if (hasOpenWeights()) return runOpenWeights(system, user, true, signal);
+    // Google is set up but could not answer just now: that is a failure to retry, not "no model".
+    if (hasGoogleAi()) return modelFailed();
     return json({ mode: 'demo', error: 'No model is configured' }, 503);
   }
   try {
