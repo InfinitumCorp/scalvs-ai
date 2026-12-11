@@ -1,7 +1,9 @@
 // Anthropic Messages API <-> the repo's neutral (OpenAI chat) message / tool-call format.
 // Used by custom providers of kind "anthropic" in api/_ai-providers.js. Keys never appear here.
 
-const parseArgs = (a) => { if (typeof a !== 'string') return a ?? {}; try { return JSON.parse(a || '{}'); } catch { return {}; } };
+// The Messages API wants tool input as a JSON object: "null", "5" or a list (or bad JSON) become {}.
+const asObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const parseArgs = (a) => { if (typeof a !== 'string') return asObject(a); try { return asObject(JSON.parse(a || '{}')); } catch { return {}; } };
 
 /** Neutral request body -> Anthropic Messages request body. */
 export function toAnthropicBody(body, model) {
@@ -14,7 +16,8 @@ export function toAnthropicBody(body, model) {
     if (m.role === 'system') { system.push(String(m.content ?? '')); continue; }
     if (m.role === 'tool') { push('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: String(m.content ?? ''), ...(m.is_error ? { is_error: true } : {}) }]); continue; }
     const blocks = [];
-    if (m.content) blocks.push({ type: 'text', text: String(m.content) });
+    // A whitespace-only text block is refused by the Messages API (a model often sends "\n" beside its tool calls).
+    if (m.content && String(m.content).trim()) blocks.push({ type: 'text', text: String(m.content) });
     for (const c of m.tool_calls || []) blocks.push({ type: 'tool_use', id: c.id, name: c.function?.name, input: parseArgs(c.function?.arguments) });
     if (blocks.length) push(m.role === 'assistant' ? 'assistant' : 'user', blocks);
   }
