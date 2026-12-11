@@ -141,21 +141,41 @@ export function poolFor(urls, opts = {}) {
 // ---------------------------------------------------------------------------- redaction
 
 const SECRET_PATTERNS = [
-  ['private-key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g],
   ['aws-access-key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/g],
   ['anthropic-key', /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g],
   ['api-key', /\bsk-[A-Za-z0-9]{32,}\b/g],
   ['slack-token', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g],
   ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/g],
-  ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
+  // Starts only where a token can start: with a plain \b, "eyJ-eyJ-eyJ-…" offered a start every few
+  // characters and each one rescanned the rest of the text (100 KB took 15 s of CPU).
+  ['jwt', /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
   ['bearer-token', /\b(Bearer)\s+[A-Za-z0-9._~+/-]{20,}=*/g],
 ];
 
 /** Replace credentials with [REDACTED:kind] so they never leave for a model server. */
-export function redactSecrets(text) {
+// PEM private keys, found with two linear searches. One lazy BEGIN…END regex rescanned the rest
+// of the text from every BEGIN line when no END followed (quadratic on crafted text).
+const PEM_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
+const PEM_END = /-----END [A-Z ]*PRIVATE KEY-----/g;
+function redactPrivateKeys(text) {
+  let out = '';
+  let from = 0;
   let count = 0;
-  let out = String(text ?? '');
+  PEM_BEGIN.lastIndex = 0;
+  for (let begin; (begin = PEM_BEGIN.exec(text));) {
+    PEM_END.lastIndex = PEM_BEGIN.lastIndex;
+    const end = PEM_END.exec(text);
+    if (!end) break; // no END after this BEGIN means none after any later BEGIN either
+    out += `${text.slice(from, begin.index)}[REDACTED:private-key]`;
+    from = PEM_BEGIN.lastIndex = PEM_END.lastIndex;
+    count++;
+  }
+  return { text: count ? out + text.slice(from) : text, count };
+}
+
+export function redactSecrets(text) {
+  let { text: out, count } = redactPrivateKeys(String(text ?? ''));
   for (const [kind, re] of SECRET_PATTERNS) {
     out = out.replace(re, (m, g1) => { count++; return g1 === 'Bearer' ? `Bearer [REDACTED:${kind}]` : `[REDACTED:${kind}]`; });
   }

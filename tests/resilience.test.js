@@ -164,3 +164,15 @@ test('error responses that are retried are closed; only the one returned stays r
   // A cancelled body reads as finished with no data; an untouched one would still yield its text.
   for (const r of made.slice(0, 3)) assert.equal((await r.body.getReader().read()).done, true);
 });
+
+test('redaction is linear on crafted text and still finds keys and JWTs', () => {
+  const t0 = performance.now();
+  redactSecrets('eyJ-'.repeat(25000));
+  redactSecrets('-----BEGIN PRIVATE KEY-----'.repeat(4000));
+  assert.ok(performance.now() - t0 < 1500, 'took too long');
+  const jwt = `eyJhbGciOiJIUzI1NiJ9.${'a'.repeat(12)}.${'b'.repeat(12)}`;
+  const pem = (n) => `-----BEGIN RSA PRIVATE KEY-----\nMII${n}\n-----END RSA PRIVATE KEY-----`;
+  const r = redactSecrets(`a ${pem(1)} b ${pem(2)} c token=${jwt} -----BEGIN PRIVATE KEY----- unfinished`);
+  assert.equal(r.text, 'a [REDACTED:private-key] b [REDACTED:private-key] c token=[REDACTED:jwt] -----BEGIN PRIVATE KEY----- unfinished');
+  assert.equal(r.count, 3);
+});
