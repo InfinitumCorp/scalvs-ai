@@ -89,7 +89,9 @@ export function paymentRequirements(config, request, description = 'SCALVS.ai AP
     amount: config.amount,
     asset: config.asset,
     payTo: config.payTo,
-    maxTimeoutSeconds: 60,
+    // Payment settles after the answer, so the signed authorization must outlive the longest run
+    // (a browse run may take 150 s, a streamed one longer).
+    maxTimeoutSeconds: 600,
     extra: { name: 'USD Coin', version: '2' },
     resource: request.url,
     description,
