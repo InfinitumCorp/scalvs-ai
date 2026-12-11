@@ -6,27 +6,53 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserConfig } from './scripts/browser-config.mjs';
+import { mixpanelBoot } from './scripts/mixpanel-boot.mjs';
 import * as runApi from './api/run.js';
 import * as forecastApi from './api/forecast.js';
 import * as googleApi from './api/google.js';
 import * as jobsApi from './api/jobs.js';
 import * as stateApi from './api/state.js';
+import * as connectorsApi from './api/connectors.js';
+import * as automationsApi from './api/automations.js';
+import { imagine, share } from './api/grok.js';
+import { applyGeoArgs, GEO_HELP } from './api/geo-settings.js';
+import * as scalvsAgentApi from './api/scalvs-agent.js';
+import * as searchApi from './api/search.js';
+import * as syncApi from './api/sync.js';
 
-const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/jobs': jobsApi, '/api/state': stateApi };
+const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/jobs': jobsApi, '/api/state': stateApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi };
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(GEO_HELP);
+  process.exit(0);
+}
+let geoOn = false;
+try {
+  geoOn = applyGeoArgs(process.argv.slice(2), process.env, ROOT);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png',
 };
 
 createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url;
+  // A malformed Host header must not take the server down.
+  try { url = new URL(req.url, `http://${req.headers.host}`); } catch { res.writeHead(400).end(); return; }
   try {
-    const api = url.pathname.startsWith('/api/google') ? googleApi : APIS[url.pathname];
+    const isConnectors = url.pathname.startsWith('/api/connectors') || url.pathname === '/api/oauth/callback';
+    const isAutomations = url.pathname.startsWith('/api/automations');
+    const isGoogle = url.pathname.startsWith('/api/google');
+    const api = isGoogle ? { [req.method]: googleApi.handle } : isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : APIS[url.pathname];
     if (api) {
-      const handler = url.pathname.startsWith('/api/google') ? googleApi.handle : api[req.method];
+      const handler = Object.hasOwn(api, req.method) && typeof api[req.method] === 'function' ? api[req.method] : null;
       if (!handler) { res.writeHead(405).end(); return; }
       const chunks = [];
       for await (const c of req) chunks.push(c);
@@ -34,14 +60,10 @@ createServer(async (req, res) => {
       res.on('close', () => abort.abort());
       const request = new Request(url, { method: req.method, headers: req.headers, signal: abort.signal, body: chunks.length ? Buffer.concat(chunks) : undefined });
       const response = await handler(request);
-      const headers = {};
-      for (const [key, value] of response.headers) {
-        if (key.toLowerCase() === 'set-cookie') continue;
-        headers[key] = value;
-      }
-      const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
-      if (cookies.length) headers['set-cookie'] = cookies;
-      res.writeHead(response.status, headers);
+      const outHeaders = Object.fromEntries(response.headers);
+      const cookies = response.headers.getSetCookie?.() || [];
+      if (cookies.length) outHeaders['set-cookie'] = cookies;
+      res.writeHead(response.status, outHeaders);
       if (!response.body) { res.end(); return; }
       const reader = response.body.getReader();
       try {
@@ -57,11 +79,33 @@ createServer(async (req, res) => {
     const urlPath = url.pathname.replace(/\/+$/, '/');
     let path = normalize(decodeURIComponent(urlPath)).replace(/^(\.\.[/\\])+/, '');
     if (path === '/' || path === '\\') path = '/index.html';
+    if (url.pathname === '/public/mixpanel-boot.js') {
+      res.writeHead(200, { 'content-type': TYPES['.js'] }).end(mixpanelBoot());
+      return;
+    }
+    if (url.pathname === '/src/config.js') {
+      res.writeHead(200, { 'content-type': TYPES['.js'] }).end(browserConfig());
+      return;
+    }
+    // The dev server serves the checkout itself (on every interface): never its dotfiles (.env,
+    // .dev.vars, .git, .wrangler state), local data or dependencies.
+    const parts = path.split(/[/\\]+/).filter(Boolean);
+    if (parts.some((p) => p.startsWith('.')) || ['data', 'node_modules'].includes(parts[0])) throw new Error('not found');
     const file = join(ROOT, path);
     if (!file.startsWith(ROOT) || !(await stat(file)).isFile()) throw new Error('not found');
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
     res.end(await readFile(file));
-  } catch {
+  } catch (err) {
+    if (res.headersSent) { res.end(); return; }
+    // An API that throws is a server error (as on the Worker), not a missing file.
+    if (url.pathname.startsWith('/api/')) {
+      console.error('api error', url.pathname, String(err?.message || err).slice(0, 300));
+      res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Something went wrong. Please try again.' }));
+      return;
+    }
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
   }
-}).listen(PORT, () => console.log(`SCALVS.ai dev server → http://localhost:${PORT}`));
+}).listen(PORT, () => {
+  console.log(`SCALVS.ai dev server → http://localhost:${PORT}`);
+  console.log(`Geo routing: ${geoOn ? 'on' : 'off'}`);
+});

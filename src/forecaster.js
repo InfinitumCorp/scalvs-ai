@@ -2,7 +2,8 @@
 // /api/forecast one step at a time, persists it, and resumes after reloads.
 // Without CONJURE_URL it runs a clearly labeled demo that simulates nothing.
 
-import { getState, update, uid, plan } from './store.js';
+import { getState, update, uid, plan, refresh } from './store.js';
+import { withLock, claimedLocks, forecastLock } from './tab-locks.js';
 import { REWARD_RULES } from './data.js';
 import { creditUsage } from './runner.js';
 import { noteServiceFlags, queueEnabled } from './remote.js';
@@ -25,6 +26,9 @@ export const STAGES = [
 export const stageIndex = (step) => Math.max(0, STAGES.findIndex((s) => s.steps.includes(step)));
 
 let liveStatus = null; // null unknown, true CONJURE configured, false demo
+// The last probe failed (offline, a 502 page): shown as demo, but asked again before a forecast starts
+// so a passing network blip doesn't turn every later forecast into a demo until reload.
+let probeFailed = false;
 const drivers = new Map(); // forecastId -> { stopped }
 let draft = null;
 
@@ -36,10 +40,12 @@ export async function checkForecastLive() {
   try {
     const res = await fetch(API_URL, { method: 'GET' });
     const data = await res.json();
-    liveStatus = Boolean(data.live);
+    liveStatus = Boolean(data?.live);
     noteServiceFlags(data);
+    probeFailed = false;
   } catch {
     liveStatus = false;
+    probeFailed = true;
   }
   return liveStatus;
 }
@@ -51,8 +57,9 @@ const post = async (body) => {
     if (queued) return queued;
   }
   const res = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  return { res, data };
+  // A JSON null (or non-object) answer reads as an empty one, like an unreadable body.
+  const data = await res.json().catch(() => null);
+  return { res, data: data && typeof data === 'object' ? data : {} };
 };
 
 function mutate(id, fn) {
@@ -69,14 +76,21 @@ export async function startForecast(input) {
   if (cost > creditUsage().available) {
     return { error: `A forecast uses ${cost} AI credits and you have ${creditUsage().available} left this month on the ${plan().label} plan.` };
   }
-  if (liveStatus === null) await checkForecastLive();
+  if (liveStatus === null || probeFailed) {
+    await checkForecastLive();
+    if (probeFailed) return { error: 'Could not reach SCALVS.ai to start the forecast. Check your connection and retry.' };
+  }
 
   let job;
   let mode = 'demo';
   if (liveStatus) {
-    const { res, data } = await post({ action: 'create', ...input });
-    if (res.status === 503) liveStatus = false;
-    else if (!res.ok || !data.job) return { error: data.error || 'Could not start the forecast. Please retry.' };
+    let res, data;
+    try { ({ res, data } = await post({ action: 'create', ...input })); } catch {
+      // Offline or the request was cut: say so, and leave the form usable.
+      return { error: 'Could not reach SCALVS.ai to start the forecast. Check your connection and retry.' };
+    }
+    if (res.status === 503 && data?.mode === 'demo') liveStatus = false; // not configured (any other 503 is an error to retry)
+    else if (!res.ok || !data.job) return { error: (typeof data.error === 'string' && data.error) || 'Could not start the forecast. Please retry.' };
     else { job = data.job; mode = 'live'; }
   }
   if (!job) {
@@ -85,12 +99,17 @@ export async function startForecast(input) {
     job = demoJob(input);
   }
 
+  // Checked again now: another tab or a second quick submit may have used the credit meanwhile.
+  if (cost > creditUsage().available) {
+    if (mode === 'live') post({ action: 'stop', job }).catch(() => {});
+    return { error: `A forecast uses ${cost} AI credits and you have ${creditUsage().available} left this month on the ${plan().label} plan.` };
+  }
   const forecast = { id: uid('fc'), createdAt: Date.now(), mode, job, chat: [] };
   update((st) => {
     st.wallet.creditsUsed += cost;
     st.forecasts.unshift(forecast);
     let finished = 0;
-    st.forecasts = st.forecasts.filter((f) => f.job.status === 'running' || finished++ < 20);
+    st.forecasts = st.forecasts.filter((f) => f.job?.status === 'running' || finished++ < 20);
   });
   drive(forecast.id);
   return { forecast };
@@ -107,8 +126,14 @@ function drive(id) {
   if (drivers.has(id)) return;
   const handle = { stopped: false };
   drivers.set(id, handle);
-  const f = find(id);
-  (f.mode === 'live' ? driveLive(id, handle) : driveDemo(id, handle))
+  const { mode } = find(id);
+  // One tab drives a forecast at a time; a second tab waits and takes over if this one closes.
+  Promise.resolve(withLock(forecastLock(id), () => {
+    refresh();
+    if (handle.stopped) return undefined;
+    return mode === 'live' ? driveLive(id, handle) : driveDemo(id, handle);
+  }))
+    .catch((err) => console.error('forecast driver stopped', err?.message || err))
     .finally(() => { if (drivers.get(id) === handle) drivers.delete(id); });
 }
 
@@ -120,7 +145,7 @@ async function driveLive(id, handle) {
     try {
       const { res, data } = await post({ action: 'advance', job: f.job });
       if (handle.stopped) return;
-      if (!res.ok || !data.job) throw new Error(data.error || `Request failed (${res.status})`);
+      if (!res.ok || !data.job) throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
       apiFailures = 0;
       mutate(id, (x) => { if (x.job.status === 'running') x.job = { ...data.job, report: data.job.report ?? x.job.report }; });
       if (/_wait$/.test(data.job.step) && data.job.status === 'running') await sleep(pollMs);
@@ -206,26 +231,32 @@ export async function stopForecast(id) {
 }
 
 // Live forecasts are stateless on the server, so they resume after a reload.
-// Demo forecasts can't, and are stopped.
-export function resumeForecasts() {
-  getState().forecasts.filter((f) => f.job.status === 'running' && !drivers.has(f.id)).forEach((f) => {
-    if (f.mode === 'live') drive(f.id);
-    else mutate(f.id, (x) => { x.job.status = 'stopped'; x.job.message = 'Interrupted by a page reload'; });
-  });
+// Demo forecasts can't, and are stopped unless another open tab is still running them.
+export async function resumeForecasts() {
+  const orphans = getState().forecasts.filter((f) => f.job?.status === 'running' && !drivers.has(f.id));
+  orphans.filter((f) => f.mode === 'live').forEach((f) => drive(f.id));
+  const demos = orphans.filter((f) => f.mode !== 'live').map((f) => f.id);
+  if (!demos.length) return;
+  const claimed = await claimedLocks();
+  refresh();
+  demos.filter((id) => !drivers.has(id) && !claimed.has(forecastLock(id)) && find(id)?.job.status === 'running')
+    .forEach((id) => mutate(id, (x) => { x.job.status = 'stopped'; x.job.message = 'Interrupted by a page reload'; }));
 }
 
 export async function askReportAgent(id, message) {
   const f = find(id);
   message = String(message || '').trim();
-  if (!f || f.job.status !== 'completed' || !message) return { error: 'Ask a question about a completed forecast.' };
-  const history = f.chat.map(({ role, content }) => ({ role, content }));
-  mutate(id, (x) => { x.chat.push({ role: 'user', content: message }); x.asking = true; });
+  if (!f || f.job?.status !== 'completed' || !message) return { error: 'Ask a question about a completed forecast.' };
+  const history = (Array.isArray(f.chat) ? f.chat : []).map(({ role, content }) => ({ role, content }));
+  const asked = { role: 'user', content: message };
+  mutate(id, (x) => { if (!Array.isArray(x.chat)) x.chat = []; x.chat.push(asked); x.asking = true; });
   let reply;
   let error;
   if (f.mode === 'live') {
     try {
       const { res, data } = await post({ action: 'chat', job: f.job, message, history });
-      if (!res.ok || !data.reply) error = data.error || 'The ReportAgent could not answer. Please retry.';
+      // Only a text reply is shown; an error that isn't text reads as the plain message.
+      if (!res.ok || typeof data.reply !== 'string' || !data.reply) error = (typeof data.error === 'string' && data.error) || 'The ReportAgent could not answer. Please retry.';
       else reply = data.reply;
     } catch {
       error = 'The ReportAgent could not be reached. Please retry.';
@@ -237,11 +268,16 @@ export async function askReportAgent(id, message) {
   mutate(id, (x) => {
     x.asking = false;
     if (reply) x.chat.push({ role: 'assistant', content: reply });
-    else x.chat.pop();
+    else {
+      // Take back this question only: another ask may have been added after it meanwhile.
+      let at = x.chat.indexOf(asked);
+      if (at < 0) { const last = x.chat.length - 1; if (x.chat[last]?.role === 'user' && x.chat[last].content === message) at = last; }
+      if (at >= 0) x.chat.splice(at, 1);
+    }
   });
   return error ? { error } : { reply };
 }
 
 export function clearFinishedForecasts() {
-  update((st) => { st.forecasts = st.forecasts.filter((f) => f.job.status === 'running'); });
+  update((st) => { st.forecasts = st.forecasts.filter((f) => f.job?.status === 'running'); });
 }

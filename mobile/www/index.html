@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SCALVS.ai</title>
+<style>
+  body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#111820;background:#fff;-webkit-font-smoothing:antialiased}
+  main{text-align:center;max-width:360px;padding:24px}
+  .mark{font-size:28px;font-weight:400;letter-spacing:-.04em;line-height:1}
+  .mark sup{font-size:.42em;font-weight:400;letter-spacing:0;line-height:0;margin-left:.06em;vertical-align:super;opacity:.55}
+  p{color:#52606b;font-size:15px;line-height:22px}
+  button{font:inherit;font-weight:500;border:0;background:#111820;color:#fff;padding:12px 22px;min-height:44px;border-radius:12px;cursor:pointer}
+  #offline p{margin:0 0 20px}
+  [hidden]{display:none}
+  @media (prefers-color-scheme:dark){
+    body{color:#e7edf2;background:#0c0e11}
+    p{color:#9aa6b2}
+    button{background:#e7edf2;color:#111820}
+  }
+</style></head>
+<body><main>
+  <div class="mark">SCALVS.ai<sup>™</sup></div>
+  <p id="status">Connecting…</p>
+  <div id="offline" hidden>
+    <p>Can't reach SCALVS.ai right now. Check your connection, then try again.</p>
+    <button id="retry" type="button">Try again</button>
+  </div>
+</main>
+<script src="ads-config.js"></script>
+<script src="ads.js"></script>
+<script>
+// Some networks (for example in Russia) throttle Cloudflare, where scalvs.app
+// lives. The mirror (Google Cloud Run, see mirror/README.md) serves the same
+// site. Try both and open whichever fully loads a 32 KB file first (public/connect-probe.png, noise so it cannot compress): throttled
+// connections stall after about 16 KB, so a small probe would pass by mistake.
+var HOSTS = ['https://scalvs.app', 'https://scalvs-mirror-325535919239.europe-north1.run.app'];
+var PROBE = '/public/connect-probe.png';
+var TIMEOUT = 15000;
+
+function probe(base) {
+  return new Promise(function (resolve, reject) {
+    var img = new Image();
+    var timer = setTimeout(function () { img.src = ''; reject(new Error('timeout')); }, TIMEOUT);
+    img.onload = function () { clearTimeout(timer); resolve(base); };
+    img.onerror = function () { clearTimeout(timer); reject(new Error('error')); };
+    img.src = base + PROBE + '?app=' + Date.now();
+  });
+}
+
+function firstOf(promises) {
+  return new Promise(function (resolve, reject) {
+    var failed = 0;
+    promises.forEach(function (p) {
+      p.then(resolve, function () { if (++failed === promises.length) reject(new Error('all failed')); });
+    });
+  });
+}
+
+function start() {
+  document.getElementById('status').hidden = false;
+  document.getElementById('offline').hidden = true;
+  firstOf(HOSTS.map(probe))
+    .then(function (base) { location.replace(base + '/#/command'); })
+    .catch(function () {
+      document.getElementById('status').hidden = true;
+      document.getElementById('offline').hidden = false;
+    });
+}
+
+document.getElementById('retry').onclick = start;
+window.addEventListener('online', start);
+
+// When ads are off (the default) this is just start() — no change to launch.
+// When they are on, give the native banner a short moment to attach before
+// the shell navigates to scalvs.app; the banner itself is outside this HTML.
+function boot() {
+  if (!window.scalvsAdsEnabled || !window.scalvsAdsEnabled()) {
+    start();
+    return;
+  }
+  var done = false;
+  function go() { if (done) return; done = true; start(); }
+  (window.startScalvsAds ? window.startScalvsAds() : Promise.resolve()).then(go, go);
+  setTimeout(go, 2500);
+}
+boot();
+</script></body></html>

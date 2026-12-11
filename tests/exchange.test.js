@@ -77,3 +77,13 @@ test('forecasts from excluded products never contribute', () => {
   collect(state([], [f('f3', '+SPCTR')]), ex);
   assert.equal(ex.points.usage, 5);
 });
+
+test('ensureExchange repairs a saved exchange with missing or wrong-typed parts', async () => {
+  const { ensureExchange } = await import('../src/exchange.js');
+  const wallet = { exchange: { consent: null, sold: 'x', receipts: {}, points: 5, seen: 'y' } };
+  const ex = ensureExchange(wallet);
+  assert.equal(hasConsent(ex, CATEGORIES[0].id, 'x'), false);
+  assert.deepEqual(available(state([run('r1', 'compare prices')]), ex).usage, 3);
+  assert.ok(Array.isArray(ex.receipts));
+  assert.deepEqual(ensureExchange({ exchange: {} }).sold, {});
+});

@@ -217,7 +217,7 @@ test('demo forecasts are labelled, charge credits once and never claim a predict
   const { forecast } = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
   assert.equal(forecast.mode, 'demo');
   assert.equal(store.getState().wallet.creditsUsed, 60);
-  // Demo mode sleeps 900ms between six stages, so the wait has to outlast that.
+  // Six deliberate 900 ms demo pauses take at least 5.4 seconds.
   await tick(() => forecast.job.status === 'completed', 400);
   assert.match(forecast.job.report, /Demo mode: simulated output/);
   assert.match(forecast.job.report, /not a prediction/);
@@ -266,8 +266,90 @@ test('interrupted demo forecasts are stopped on reload; live ones resume', async
     s.forecasts.push({ id: 'fc_demo', mode: 'demo', createdAt: 1, job: { ...job }, chat: [] });
     s.forecasts.push({ id: 'fc_live', mode: 'live', createdAt: 1, job: { ...job }, chat: [] });
   });
-  forecaster.resumeForecasts();
+  await forecaster.resumeForecasts();
   const get = (id) => store.getState().forecasts.find((f) => f.id === id);
   assert.equal(get('fc_demo').job.status, 'stopped');
   assert.equal(get('fc_live').job.status, 'running');
+});
+
+test('a network failure starting a live forecast is an error message, not a rejected promise', async () => {
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? Promise.reject(new TypeError('Failed to fetch')) : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.match(r.error, /Could not reach SCALVS\.ai/);
+  assert.equal(store.getState().wallet.creditsUsed, 0);
+});
+
+test('two quick submits with credit for one forecast start only one', async () => {
+  store.update((s) => { s.wallet.creditsUsed = 140; }); // 60 left: one forecast
+  let n = 0;
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return Response.json({ live: true });
+    const body = JSON.parse(init.body);
+    if (body.action === 'create') { await new Promise((r) => setTimeout(r, 20)); return Response.json({ job: { ...newJob(), id: `j${++n}` } }); }
+    return new Promise(() => {}); // polling: never answers in this test
+  };
+  await forecaster.checkForecastLive();
+  const [a, b] = await Promise.all([1, 2].map(() => forecaster.startForecast({ question: 'Q?', seed: SEED })));
+  assert.equal([a, b].filter((r) => r.forecast).length, 1);
+  assert.match([a, b].find((r) => r.error).error, /60 AI credits/);
+  assert.equal(store.getState().wallet.creditsUsed, 200);
+});
+
+test('only the server\'s "not configured" 503 switches to demo; another 503 is an error and live stays on', async () => {
+  let reply = () => new Response('Service Unavailable', { status: 503 });
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? reply() : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.ok(r.error);
+  assert.equal(forecaster.isForecastLive(), true);
+  reply = () => Response.json({ mode: 'demo', error: 'No forecasting engine is configured' }, { status: 503 });
+  const d = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.equal(d.forecast.mode, 'demo');
+  assert.equal(forecaster.isForecastLive(), false);
+});
+
+test('a failed engine probe is asked again at start: no silent demo forecast after a network blip', async () => {
+  const before = store.getState().wallet.creditsUsed;
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await forecaster.checkForecastLive();
+  assert.equal(forecaster.isForecastLive(), false);
+  const r = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.match(r.error, /Could not reach SCALVS\.ai/);
+  assert.equal(store.getState().wallet.creditsUsed, before);
+  // Back online with the engine configured: the next start is live again.
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return Response.json({ live: true });
+    const body = JSON.parse(init.body);
+    if (body.action === 'create') return Response.json({ job: newJob() });
+    return new Promise(() => {});
+  };
+  const ok = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.equal(ok.forecast?.mode, 'live');
+});
+
+test('a JSON null answer from the forecast API is an error, not a TypeError', async () => {
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? Response.json(null, { status: 500 }) : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.match(r.error, /Could not start the forecast/);
+});
+
+test('a forecast without a job is dropped from saved state; asking is not restored', () => {
+  const out = store.normalizeSaved({ forecasts: [{ id: 'f1' }, null, { id: 'f2', job: { status: 'completed' }, asking: true }] });
+  assert.deepEqual(out.forecasts.map((f) => f.id), ['f2']);
+  assert.equal(out.forecasts[0].asking, false);
+  assert.deepEqual(out.forecasts[0].chat, []);
+});
+
+test('an error that is not text, or a reply that is not text, reads as the plain message', async () => {
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? Response.json({ error: { code: 'x' } }, { status: 400 }) : Response.json({ live: true }));
+  await forecaster.checkForecastLive();
+  const r = await forecaster.startForecast({ question: 'Q?', seed: SEED });
+  assert.equal(r.error, 'Could not start the forecast. Please retry.');
+  store.update((s) => { s.forecasts.push({ id: 'fc_ask', mode: 'live', createdAt: 1, job: { ...newJob(), status: 'completed' }, chat: [] }); });
+  globalThis.fetch = async () => Response.json({ reply: { text: 'hi' } });
+  const a = await forecaster.askReportAgent('fc_ask', 'Why?');
+  assert.equal(a.error, 'The ReportAgent could not answer. Please retry.');
+  assert.deepEqual(store.getState().forecasts.find((f) => f.id === 'fc_ask').chat, []);
 });
