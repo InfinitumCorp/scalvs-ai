@@ -16,4 +16,9 @@ const isLocalPage = (url, file) => {
     return u.protocol === 'file:' && decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(want.pathname).toLowerCase();
   } catch { return false; }
 };
-module.exports = { isAllowed, opensInApp, isLocalPage };
+const GRANTED = new Set(['media', 'clipboard-sanitized-write']);
+/** Permission request answer: only the microphone and clipboard writes, and only when both the page
+ * and the frame that asks are scalvs.app (an embedded third-party frame on a scalvs.app page gets nothing). */
+const mayGrant = (permission, pageUrl, details) => GRANTED.has(permission) && isAllowed(pageUrl)
+  && isAllowed(details?.requestingUrl || pageUrl);
+module.exports = { isAllowed, opensInApp, isLocalPage, mayGrant };

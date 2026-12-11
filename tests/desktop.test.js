@@ -34,3 +34,13 @@ test('the only local page the window may show is the bundled offline page', () =
     assert.equal(isLocalPage(url, offline), false, url);
   }
 });
+
+test('permissions go only to scalvs.app frames on scalvs.app pages', () => {
+  const { mayGrant } = require('../desktop/hosts.js');
+  const page = 'https://scalvs.app/#/command';
+  assert.equal(mayGrant('media', page, { requestingUrl: page }), true);
+  assert.equal(mayGrant('clipboard-sanitized-write', page, {}), true);
+  assert.equal(mayGrant('media', page, { requestingUrl: 'https://evil.test/embed' }), false);
+  assert.equal(mayGrant('media', 'https://evil.test/', { requestingUrl: page }), false);
+  assert.equal(mayGrant('geolocation', page, { requestingUrl: page }), false);
+});

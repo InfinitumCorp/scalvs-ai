@@ -6,7 +6,7 @@ const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const path = require('node:path');
 
 const HOME = 'https://scalvs.app/#/command';
-const { isAllowed, opensInApp, isLocalPage } = require('./hosts.js');
+const { isAllowed, opensInApp, isLocalPage, mayGrant } = require('./hosts.js');
 const OFFLINE = path.join(__dirname, 'offline.html');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -59,8 +59,9 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 app.whenReady().then(() => {
   // Only scalvs.app, and only the microphone (voice input) and writing the clipboard (Copy, share links).
-  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
-    callback((permission === 'media' || permission === 'clipboard-sanitized-write') && isAllowed(wc.getURL()));
+  // The frame that asks must be scalvs.app too, not just the page it sits in.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    callback(mayGrant(permission, wc.getURL(), details));
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
