@@ -95,7 +95,8 @@ export function collect(state, ex, options) {
   const add = (cat, n) => { ex.points[cat] = (ex.points[cat] || 0) + n; };
   const credit = (id, kind, fn) => { const k = `${id}:${kind}`; if (!seen.has(k)) { seen.add(k); fn(); } };
   const items = [
-    ...(state.runs || []).filter((r) => EXCHANGE_PRODUCTS.includes(r.product || 'SCALVS.ai'))
+    // Private chats are "never shared": they earn nothing that could be sold.
+    ...(state.runs || []).filter((r) => !r?.private && EXCHANGE_PRODUCTS.includes(r.product || 'SCALVS.ai'))
       .map((r) => ({ id: r.id, done: r.status === 'completed', text: r.task, usage: 3 })),
     ...(state.forecasts || []).filter((f) => EXCHANGE_PRODUCTS.includes(f.job?.product))
       .map((f) => ({ id: f.id, done: f.job.status === 'completed', text: f.job.question, usage: 5 })),

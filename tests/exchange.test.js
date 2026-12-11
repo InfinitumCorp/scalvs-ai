@@ -87,3 +87,11 @@ test('ensureExchange repairs a saved exchange with missing or wrong-typed parts'
   assert.ok(Array.isArray(ex.receipts));
   assert.deepEqual(ensureExchange({ exchange: {} }).sold, {});
 });
+
+test('private chats earn no Data Exchange points', () => {
+  const ex = {};
+  const state = { runs: [{ id: 'p1', private: true, status: 'completed', task: 'compare vendor pricing for a new laptop' }] };
+  const points = collect(state, ex);
+  assert.equal(Object.values(points).reduce((a, b) => a + b, 0), 0);
+  assert.deepEqual(ex.seen, []);
+});
