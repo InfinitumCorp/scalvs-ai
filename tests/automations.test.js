@@ -410,3 +410,28 @@ test('an automation paused while an earlier one is running does not run', async 
   assert.equal(first.running, undefined);
   assert.equal(second.runs.length, 0);
 });
+
+test('a schedule changed while the automation runs keeps its new next run time', async () => {
+  const env = makeEnv();
+  const past = Date.now() - 1000;
+  env._m.set('auto:index', JSON.stringify(['s']));
+  env._m.set('auto:s', JSON.stringify([{ id: 'a1', task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: past, runs: [] }]));
+  // Read 1 is runDue loading the list, read 2 the re-read before running, read 3 storing the result.
+  // Between them the person switches the agent to hourly (its next run is set to within the hour).
+  const soon = Date.now() + 3600e3;
+  const get = env.CONNECT.get;
+  let reads = 0;
+  env.CONNECT.get = async (k) => {
+    if (k === 'auto:s' && ++reads === 3) {
+      const list = JSON.parse(env._m.get('auto:s'));
+      Object.assign(list[0], { every: 'hour', next: soon });
+      env._m.set('auto:s', JSON.stringify(list));
+    }
+    return get(k);
+  };
+  assert.equal(await auto.runDue(env), 1);
+  const [a] = JSON.parse(env._m.get('auto:s'));
+  assert.equal(a.every, 'hour');
+  assert.equal(a.runs.length, 1);
+  assert.equal(a.next, soon, 'not tomorrow at 09:00 from the old daily schedule');
+});

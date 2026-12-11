@@ -104,7 +104,10 @@ async function storeResult(env, owner, a) {
   const list = await load(env, owner);
   const cur = list.find((x) => x.id === a.id);
   if (!cur) return null;
-  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next });
+  // A cadence or hour changed while this ran (Agent Studio, another tab) already set the new next
+  // run; a.next was worked out from the old schedule and would undo it.
+  const same = cur.every === a.every && cur.hour === a.hour;
+  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled && same ? a.next : cur.next });
   delete cur.running;
   await save(env, owner, list);
   return cur;
