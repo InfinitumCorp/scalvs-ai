@@ -21,6 +21,7 @@ const bill = {
   seats: 1,
 };
 
+let pageshowBound = false;
 const signedIn = () => !!cidToken();
 const rerender = () => update(() => {});
 
@@ -265,11 +266,15 @@ export function bind(root) {
     else if (e.target.name === 'seats') bill.seats = Math.max(1, Math.min(10000, Math.floor(Number(e.target.value) || 1)));
   });
   // Back from Stripe can restore this page as it was left, still waiting: let the buttons work again.
-  globalThis.addEventListener?.('pageshow', (e) => {
-    if (!e.persisted || !bill.busy) return;
-    bill.busy = '';
-    rerender();
-  });
+  // bind runs on every visit to this page; the window listener is added once.
+  if (!pageshowBound) {
+    pageshowBound = true;
+    globalThis.addEventListener?.('pageshow', (e) => {
+      if (!e.persisted || !bill.busy) return;
+      bill.busy = '';
+      rerender();
+    });
+  }
   if (!bill.plans) loadPlans();
   root.addEventListener('change', (e) => {
     const t = e.target;

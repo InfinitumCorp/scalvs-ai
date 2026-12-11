@@ -232,7 +232,8 @@ export function bind(root, rerender) {
     else if (action === 'stop') { stopRun(id); toast('Run stopped'); }
     else if (action === 'forecast') {
       const run = getState().runs.find((x) => x.id === id);
-      const out = run?.steps[Number(el.dataset.step)]?.output || '';
+      if (!run) return; // removed meanwhile (Clear, another tab or device)
+      const out = run.steps[Number(el.dataset.step)]?.output || '';
       setDraft({ seed: out.slice(0, 60000), question: `How will people react to this, and what happens next? (${run.task.slice(0, 160)})`, product: 'SCALVS.ai' });
       location.hash = '#/forecast';
     }
