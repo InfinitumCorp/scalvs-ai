@@ -24,6 +24,20 @@ export function clientIp(req, hops = Number(process.env.MIRROR_XFF_HOPS) || 1) {
   return list[list.length - Math.max(1, hops)] || req.socket?.remoteAddress || '';
 }
 
+/**
+ * The host visitors used, for rewriting redirects back to the mirror. A proxy in front may name it
+ * in X-Forwarded-Host, as a list when proxies chain ("a, b": the first is the visitor's); a value
+ * that is not a plain host[:port] is ignored, so a redirect never points at "https://a, b/...".
+ */
+const HOST = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+export function publicHost(req) {
+  for (const v of [req.headers['x-forwarded-host'], req.headers.host]) {
+    const first = String(Array.isArray(v) ? v[0] : v ?? '').split(',')[0].trim();
+    if (HOST.test(first)) return first;
+  }
+  return '';
+}
+
 /** Resolves when the response can take more, or the visitor has gone. */
 function drained(res) {
   return new Promise((resolve) => {
@@ -50,7 +64,7 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
         res.writeHead(400, { 'content-type': 'text/plain' });
         return res.end('Bad request');
       }
-      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      const host = publicHost(req);
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) {
         if (!DROP_REQ.has(k)) headers[k] = Array.isArray(v) ? v.join(', ') : v;
@@ -74,7 +88,7 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
       const out = {};
       upstream.headers.forEach((v, k) => {
         if (DROP_RES.has(k) || k === 'set-cookie') return;
-        out[k] = k === 'location' ? v.replace(/^https:\/\/(www\.)?scalvs\.app(?=\/|$)/i, 'https://' + host) : v;
+        out[k] = k === 'location' && host ? v.replace(/^https:\/\/(www\.)?scalvs\.app(?=\/|$)/i, 'https://' + host) : v;
       });
       const cookies = upstream.headers.getSetCookie?.() || [];
       if (cookies.length) out['set-cookie'] = cookies.map((c) => c.replace(/;\s*domain=[^;]*/i, ''));

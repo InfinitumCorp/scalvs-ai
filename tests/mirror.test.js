@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { createHandler, clientIp } from '../mirror/cloudrun/server.mjs';
+import { createHandler, clientIp, publicHost } from '../mirror/cloudrun/server.mjs';
 import { rateLimitKey } from '../worker.js';
 
 async function serve(handler) {
@@ -119,4 +119,12 @@ test('an upstream that drops part-way breaks the download instead of ending it a
   try {
     await assert.rejects(async () => (await fetch(`${url}/app.js`)).text());
   } finally { server.closeAllConnections?.(); server.close(); }
+});
+
+test('redirects go back to the first forwarded host; a malformed one falls back to Host', () => {
+  const req = (h) => ({ headers: h });
+  assert.equal(publicHost(req({ 'x-forwarded-host': 'mirror.example.ru, internal.run.app', host: 'x.run.app' })), 'mirror.example.ru');
+  assert.equal(publicHost(req({ 'x-forwarded-host': 'bad host/evil', host: 'x.run.app' })), 'x.run.app');
+  assert.equal(publicHost(req({ host: 'x.run.app:8080' })), 'x.run.app:8080');
+  assert.equal(publicHost(req({})), '');
 });
