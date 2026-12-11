@@ -28,9 +28,18 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 
+let asked = 0; // only the newest request's answer counts: one sent before sign-in was known may arrive last
 async function load() {
-  try { remote = await api(''); loadError = null; }
-  catch (e) { loadError = e.message; }
+  const n = ++asked;
+  try {
+    const next = await api('');
+    if (n !== asked) return;
+    remote = next;
+    loadError = null;
+  } catch (e) {
+    if (n !== asked) return;
+    loadError = e.message;
+  }
   rerender();
 }
 

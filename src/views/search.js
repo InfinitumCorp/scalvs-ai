@@ -58,8 +58,11 @@ function save() {
 // A search this tab is still running stays as it is here.
 globalThis.addEventListener?.('storage', (e) => {
   if (e.key !== KEY) return;
+  const stored = load();
+  // Emptied there (Clear, reset, another account): empty here too, or a running search would put it all back.
+  if (!stored.length) { forgetSearches(); return; }
   const mine = threads.filter((t) => t.turns.some((x) => x.running));
-  threads = [...mine, ...load().filter((t) => !mine.some((m) => m.id === t.id))]
+  threads = [...mine, ...stored.filter((t) => !mine.some((m) => m.id === t.id))]
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   paint();
 });

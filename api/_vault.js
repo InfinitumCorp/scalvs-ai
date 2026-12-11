@@ -99,7 +99,8 @@ export async function takePending(env, state) {
 // Custom connectors and OAuth metadata point the Worker at URLs from the internet:
 // only public https endpoints are allowed. SCALVS_ALLOW_LOCAL=1 (tests, local dev)
 // also allows http://localhost.
-const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
+const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^192\.0\.0\./, /^192\.0\.2\./, /^198\.1[89]\./, /^198\.51\.100\./, /^203\.0\.113\./, /^(22[4-9]|2[3-5]\d)\./];
 export function checkUrl(value, env) {
   let u;
   try { u = new URL(value); } catch { throw new Error('Enter a full URL, starting with https://'); }

@@ -56,6 +56,7 @@ test('run now records a result, then cools down; pause and delete work', async (
   const again = await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('A') });
   assert.equal(again.res.status, 429);
   assert.ok(Number(again.res.headers.get('retry-after')) > 0);
+  assert.equal((await call(env, `/api/automations/${id}/bogus`, { method: 'POST', cookie: sid('A'), body: { enabled: false } })).res.status, 405, 'an unknown action must not toggle');
   const paused = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('A'), body: { enabled: false } });
   assert.equal(paused.data.automation.enabled, false);
   assert.equal((await call(env, `/api/automations/${id}`, { method: 'DELETE', cookie: sid('A') })).data.ok, true);

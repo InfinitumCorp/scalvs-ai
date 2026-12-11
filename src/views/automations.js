@@ -20,8 +20,19 @@ async function api(path = '', opts = {}) {
   if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`);
   return data;
 }
+let asked = 0; // only the newest request's answer counts: one sent before sign-in was known may arrive last
 async function refresh() {
-  try { const d = await api(); list = Array.isArray(d?.automations) ? d.automations.filter((a) => a && typeof a === 'object') : []; error = ''; } catch (e) { error = e.message; list = list || []; }
+  const n = ++asked;
+  try {
+    const d = await api();
+    if (n !== asked) return;
+    list = Array.isArray(d?.automations) ? d.automations.filter((a) => a && typeof a === 'object') : [];
+    error = '';
+  } catch (e) {
+    if (n !== asked) return;
+    error = e.message;
+    list = list || [];
+  }
   rerenderRef();
 }
 
