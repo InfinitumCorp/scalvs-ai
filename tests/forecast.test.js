@@ -353,3 +353,16 @@ test('an error that is not text, or a reply that is not text, reads as the plain
   assert.equal(a.error, 'The ReportAgent could not answer. Please retry.');
   assert.deepEqual(store.getState().forecasts.find((f) => f.id === 'fc_ask').chat, []);
 });
+
+test('an error answer to the engine probe is a failed probe, not "demo" for the rest of the session', async () => {
+  const before = store.getState().wallet.creditsUsed;
+  globalThis.fetch = async () => Response.json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
+  await forecaster.checkForecastLive();
+  assert.equal(forecaster.isForecastLive(), false);
+  const r = await forecaster.startForecast({ question: 'How will buyers react?', seed: SEED });
+  assert.match(r.error, /Could not reach SCALVS\.ai/);
+  assert.equal(store.getState().wallet.creditsUsed, before, 'no demo forecast was charged');
+  globalThis.fetch = async (url, init) => (init?.method === 'POST' ? new Promise(() => {}) : Response.json({ live: 'yes' }));
+  await forecaster.checkForecastLive();
+  assert.equal(forecaster.isForecastLive(), false, 'only live: true counts as live');
+});

@@ -36,7 +36,10 @@ export function takeDraft() { const d = draft; draft = null; return d; }
 export async function checkForecastLive() {
   try {
     const res = await fetch(API_URL, { method: 'GET' });
-    liveStatus = Boolean((await res.json())?.live);
+    // An error answer (a JSON 500 or a mirror's 502) is a failed probe like a network error, so it is
+    // asked again at the next start instead of turning every later forecast into a demo until reload.
+    if (!res.ok) throw new Error(`probe answered ${res.status}`);
+    liveStatus = (await res.json())?.live === true;
     probeFailed = false;
   } catch {
     liveStatus = false;
