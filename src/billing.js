@@ -34,7 +34,14 @@ async function call(fetchFn, method, path, { token, body } = {}) {
     throw new BillingError(0, 'network', 'Billing is unreachable. Check your connection and try again.');
   }
   const json = (await res.json().catch(() => null)) || {};
-  if (!res.ok) throw new BillingError(res.status, json?.error?.code ?? 'http_error', json?.error?.message ?? `Billing request failed (${res.status}).`);
+  if (!res.ok) {
+    // The message is shown to the person: only text from billing, never an object ("[object Object]").
+    const err = json?.error;
+    const code = typeof err?.code === 'string' && err.code ? err.code : 'http_error';
+    const message = typeof err?.message === 'string' && err.message.trim() ? err.message
+      : typeof err === 'string' && err.trim() ? err : `Billing request failed (${res.status}).`;
+    throw new BillingError(res.status, code, message);
+  }
   return json && typeof json === 'object' ? json : {};
 }
 

@@ -146,3 +146,13 @@ test('catalog plans with an odd id, price or interval are dropped or read as Fre
   assert.equal(plans[1].name, 'scalvs_team');
   assert.equal(formatPrice(plans[1]), '$49 / year');
 });
+
+test('a billing error shows text only: an object message or code is not "[object Object]"', async () => {
+  const fail = (body) => recorder(() => json(body, 403)).fetch;
+  await assert.rejects(startCheckout({ planId: 'p', origin: 'https://scalvs.app', token: 't', fetch: fail({ error: { code: { x: 1 }, message: { detail: 'x' } } }) }),
+    (e) => e instanceof BillingError && e.code === 'http_error' && e.message === 'Billing request failed (403).');
+  await assert.rejects(openPortal({ origin: 'https://scalvs.app', token: 't', fetch: fail({ error: 'No subscription yet.' }) }),
+    (e) => e instanceof BillingError && e.status === 403 && e.message === 'No subscription yet.');
+  await assert.rejects(openPortal({ origin: 'https://scalvs.app', token: 't', fetch: fail({ error: { code: 'no_customer', message: 'No billing account.' } }) }),
+    (e) => e.code === 'no_customer' && e.message === 'No billing account.');
+});
