@@ -157,10 +157,12 @@ export async function shareRun(run) {
     });
     const data = (await res.json().catch(() => null)) || {}; // a proxy error page is not JSON
     if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || 'Share failed');
+    if (typeof data.id !== 'string' || !data.id) throw new Error('Share failed'); // never a link to "undefined"
     const link = `${location.origin}${location.pathname}#/shared?id=${data.id}`;
     await navigator.clipboard?.writeText(link).catch(() => {});
     toast('Share link copied');
-    window.prompt('Anyone with this link can read this chat:', link);
+    // The desktop app (Electron) has no prompt(): it throws there, after the link was already copied.
+    try { window.prompt('Anyone with this link can read this chat:', link); } catch { /* the copied link is enough */ }
   } catch (e) { toast(e.message || 'Share failed'); }
 }
 
