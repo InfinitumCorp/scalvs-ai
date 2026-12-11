@@ -116,3 +116,15 @@ test('AI_PROVIDERS_FILE that cannot be read (e.g. Workers, no filesystem) stops 
   assert.deepEqual(await orderedProviders(), []);
   assert.equal(hasAiProviders(), false, 'read and empty: no live model from it');
 });
+
+test('a custom provider\'s streamed answer may outlast the connect timeout', async () => {
+  process.env.AI_PROVIDERS_JSON = JSON.stringify([entry()]);
+  globalThis.fetch = async (_url, init) => new Response(new ReadableStream({
+    start(c) {
+      const t = setTimeout(() => { c.enqueue(new TextEncoder().encode('data: [DONE]' + NL + NL)); c.close(); }, 120);
+      init.signal.addEventListener('abort', () => { clearTimeout(t); c.error(init.signal.reason); });
+    },
+  }), { status: 200 });
+  const { res } = await providerChat({ body: { stream: true, messages: [] }, timeoutMs: 30 });
+  assert.match(await res.text(), /DONE/);
+});

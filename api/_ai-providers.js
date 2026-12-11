@@ -3,7 +3,7 @@
 // providerChat() takes the repo's neutral OpenAI-style body and returns { res, model, provider }
 // with an OpenAI-shaped Response (JSON or SSE), failing over provider by provider and model by
 // model with cool-downs. When it throws AiUnavailable the caller uses its legacy providers.
-import { GoogleUnavailable, googleChat, googleKey, hasGoogleAi } from './_google-ai.js';
+import { GoogleUnavailable, STREAM_BODY_MS, googleChat, googleKey, hasGoogleAi } from './_google-ai.js';
 import { loadProviders, parseProviders } from './_ai-registry.js';
 import { toAnthropicBody, fromAnthropicMessage, fromAnthropicStream } from './_ai-anthropic.js';
 
@@ -78,17 +78,27 @@ async function callCustom(p, body, tier, signal, timeoutMs) {
   if (!models.length) throw new AiUnavailable(`${p.name}: no model available`);
   for (const model of models) {
     if (signal?.aborted) throw new AiUnavailable('aborted');
-    const guard = AbortSignal.timeout(timeoutMs); const k = `${p.name}:${model}`;
+    // As for Google: timeoutMs bounds the wait for the answer to start, and a streamed answer then
+    // gets STREAM_BODY_MS to finish (one fixed timer cut slow answers off mid-stream).
+    const guard = new AbortController(); const k = `${p.name}:${model}`;
+    const arm = (ms) => {
+      const t = setTimeout(() => guard.abort(new DOMException('The model took too long', 'TimeoutError')), ms);
+      t?.unref?.(); // never keeps a Node process (tests) alive
+      return t;
+    };
+    const timer = arm(timeoutMs);
     let res;
     try {
       res = await globalThis.fetch(p.kind === 'anthropic' ? `${p.baseUrl}/messages` : `${p.baseUrl}/chat/completions`, {
-        method: 'POST', headers: headersFor(p), signal: signal ? AbortSignal.any([signal, guard]) : guard,
+        method: 'POST', headers: headersFor(p), signal: signal ? AbortSignal.any([signal, guard.signal]) : guard.signal,
         body: JSON.stringify(p.kind === 'anthropic' ? toAnthropicBody(body, model) : { ...body, model }),
       });
     } catch {
+      clearTimeout(timer);
       if (signal?.aborted) throw new AiUnavailable('aborted'); // the caller left; the model did nothing wrong
       cool(k, 30000); continue;
     }
+    if (res.ok && body.stream) { clearTimeout(timer); arm(Math.max(timeoutMs, STREAM_BODY_MS)); }
     if (res.ok) {
       if (p.kind !== 'anthropic') return { res, model, provider: p.name };
       return { res: body.stream ? fromAnthropicStream(res, model) : new Response(JSON.stringify(fromAnthropicMessage(await res.json(), model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
