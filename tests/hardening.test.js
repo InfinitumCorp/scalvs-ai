@@ -194,3 +194,22 @@ test('splitThinking is linear and keeps its split', async () => {
   splitThinking(`${' '.repeat(400_000)}x`);
   assert.ok(Date.now() - t < 1000, 'whitespace without </think> is not rescanned');
 });
+
+test('line-wrapped base64 images are joined; non-base64 after the prefix is dropped', async () => {
+  const { cleanImages } = await import('../api/grok.js');
+  assert.deepEqual(cleanImages(['data:image/png;base64,AAAA\r\nBBBB==', 'data:image/png;base64,<svg>', 'data:image/png;base64,']), ['data:image/png;base64,AAAABBBB==']);
+});
+
+test('images with no vision model configured get a clear 400, not a TypeError 502', async () => {
+  const saved = { key: process.env.ANTHROPIC_API_KEY, ow: process.env.OPEN_WEIGHTS_URL };
+  delete process.env.ANTHROPIC_API_KEY;
+  process.env.OPEN_WEIGHTS_URL = 'https://ow.example/v1';
+  try {
+    const res = await runPOST(new Request('https://scalvs.app/api/run', { method: 'POST', body: JSON.stringify({ task: 'what is this', images: ['data:image/png;base64,AAAA'] }) }), {});
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /vision model/);
+  } finally {
+    if (saved.ow === undefined) delete process.env.OPEN_WEIGHTS_URL; else process.env.OPEN_WEIGHTS_URL = saved.ow;
+    if (saved.key !== undefined) process.env.ANTHROPIC_API_KEY = saved.key;
+  }
+});

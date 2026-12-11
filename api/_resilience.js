@@ -47,7 +47,13 @@ export class CircuitBreaker {
   }
 }
 
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+// Ends early when the request is aborted (Stop during a backoff no longer holds the Worker for up to 8 s).
+const sleepMs = (ms, signal) => new Promise((resolve) => {
+  if (signal?.aborted) return resolve();
+  const t = setTimeout(done, ms);
+  function done() { clearTimeout(t); signal?.removeEventListener?.('abort', done); resolve(); }
+  signal?.addEventListener?.('abort', done, { once: true });
+});
 /** Close a response we won't read, so its connection isn't held open (Workers caps open connections). */
 const discard = (res) => { try { res?.body?.cancel?.().catch?.(() => {}); } catch { /* already used */ } };
 const trim = (u) => String(u).trim().replace(/\/+$/, '');
@@ -102,15 +108,16 @@ export class EndpointPool {
           lastRes = res;
           lastErr = null;
           if (attempt < this.retries) {
-            await this.sleep(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random, retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) }));
+            await this.sleep(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random, retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) }), init.signal);
             continue;
           }
         } catch (err) {
           if (init.signal?.aborted) { breaker.release(); discard(lastRes); throw err; }
           lastErr = err;
+          discard(lastRes); // an earlier error response is closed, not left holding a connection
           lastRes = null;
           if (attempt < this.retries) {
-            await this.sleep(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random }));
+            await this.sleep(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random }), init.signal);
             continue;
           }
         }

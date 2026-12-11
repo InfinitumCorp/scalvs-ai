@@ -181,3 +181,8 @@ test('runs orphaned by a page reload are stopped and release reservations', () =
   assert.match(orphan.error, /reload/);
   assert.equal(runner.creditUsage().reserved, 0);
 });
+
+test('relay skips a data line that is JSON but not an event object', async () => {
+  const out = await events(relayStream(sse([START, 'data: null\n\n', 'data: 5\n\n', delta('Hi'), STOP])));
+  assert.deepEqual(out.map((e) => e.type), ['text', 'done']);
+});

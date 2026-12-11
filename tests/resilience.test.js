@@ -183,3 +183,21 @@ test('redaction and <think> stripping are linear on unclosed markers, and match 
   const oldThink = (s) => s.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   for (const s of ['<think>a</think>b<think>c</think> d', '<think>x<think>y</think>z<think>open', 'plain']) assert.equal(stripThink(s), oldThink(s));
 });
+
+test('an error response kept for its message is closed when the next attempt throws', async () => {
+  let cancelled = 0;
+  const kept = new Response(new ReadableStream({ pull() {}, cancel() { cancelled++; } }), { status: 503 });
+  const pool = new EndpointPool(['http://a/v1'], { retries: 1, sleep: async () => {}, random: () => 0 });
+  const answers = [() => kept, () => { throw new Error('network'); }];
+  await assert.rejects(pool.fetch('/x', {}, { fetchImpl: async () => answers.shift()() }), /network/);
+  assert.equal(cancelled, 1);
+});
+
+test('the backoff between retries ends as soon as the request is aborted', async () => {
+  const pool = new EndpointPool(['http://a/v1'], { retries: 2, baseMs: 5000, maxMs: 8000, random: () => 1 });
+  const ctl = new AbortController();
+  const t = Date.now();
+  setTimeout(() => ctl.abort(), 50);
+  await assert.rejects(pool.fetch('/x', { signal: ctl.signal }, { fetchImpl: async () => new Response('busy', { status: 503 }) }));
+  assert.ok(Date.now() - t < 2000, `stopped after ${Date.now() - t} ms`);
+});

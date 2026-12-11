@@ -225,6 +225,9 @@ async function runTask(request, env) {
 
   // A /skill from the composer: instructions come from src/skills.js by id, never from the request.
   const personaLine = (persona ? `\n\nPersonality: ${persona}` : '') + skillBlock(body.skill);
+  // Images go to Claude (a key) or the Workers AI vision model; with neither, say so (env.AI.run
+  // on a missing binding was a TypeError answered as a vague 502).
+  if (images.length && !key && !hasWorkersAi(env)) return json({ error: 'Image attachments need a vision model, which this server does not have. Remove the images and retry.' }, 400);
   if (mode !== 'auto' || images.length) {
     let system = buildSystemPrompt(body.agent, body.context) + personaLine;
     try {
@@ -345,6 +348,8 @@ export function relayStream(upstream) {
       const usage = {};
 
       const handle = (data) => {
+        // A data line that is JSON but not an event object (null, a number) is skipped like bad JSON.
+        if (!data || typeof data !== 'object') return;
         if (data.type === 'content_block_delta' && data.delta?.type === 'text_delta' && typeof data.delta.text === 'string') {
           if (data.delta.text.trim()) sawText = true;
           send(controller, { type: 'text', text: data.delta.text });

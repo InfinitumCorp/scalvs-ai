@@ -158,9 +158,13 @@ export function splitThinking(text = '') {
 }
 
 // Accepts only small inline image data URLs.
+// Line-wrapped (MIME-style) base64 is joined first; anything but base64 after the prefix is dropped
+// (the Anthropic path splits these with a one-line regex, and a newline made that throw: a 502).
 export function cleanImages(list) {
   if (!Array.isArray(list)) return [];
-  return list.filter((d) => typeof d === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(d) && d.length < 2_800_000).slice(0, 4);
+  return list.filter((d) => typeof d === 'string' && d.length < 2_800_000)
+    .map((d) => d.replace(/\s+/g, ''))
+    .filter((d) => /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(d)).slice(0, 4);
 }
 
 export async function imagine(request, env) {
