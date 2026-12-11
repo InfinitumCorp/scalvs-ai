@@ -202,7 +202,13 @@ export function translateDom(i18n, root = globalThis.document?.body) {
     }
     return false;
   };
-  const split = (s) => /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+  // Leading space, text, trailing space. trimStart/trimEnd strip the same characters as \s;
+  // a lazy /^(\s*)([\s\S]*?)(\s*)$/ was quadratic on long inner runs of spaces (30,000 took 1.7 s).
+  const split = (s) => {
+    const start = s.length - s.trimStart().length;
+    const end = start === s.length ? s.length : s.trimEnd().length;
+    return [s, s.slice(0, start), s.slice(start, end), s.slice(end)];
+  };
   const doText = (node) => {
     const cur = node.nodeValue;
     if (shownText.get(node) !== cur) sourceText.set(node, cur);

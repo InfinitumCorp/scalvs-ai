@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import catalogs from '../src/i18n/catalogs.js';
-import { createI18n, LOCALES } from '../src/i18n/i18n.js';
+import { createI18n, LOCALES, translateDom } from '../src/i18n/i18n.js';
 
 const en = JSON.parse(readFileSync(new URL('../src/i18n/locales/en.json', import.meta.url)));
 
@@ -24,4 +24,17 @@ test('translations keep their {n} placeholders', () => {
 test('Arabic switches the page to right-to-left', () => {
   const i18n = createI18n({ catalogs: { ...catalogs, ar: catalogs.ar ?? { 'New task': 'x' } }, locale: 'ar', autoApply: false });
   assert.equal(i18n.dir, 'rtl');
+});
+
+test('page text keeps its spacing when translated, and long runs of spaces are fast', () => {
+  const i18n = { lookup: (k) => (k === 'Hello world' ? 'Привет мир' : null), subscribe: () => () => {} };
+  const doc = { title: '' };
+  const text = (nodeValue) => ({ nodeType: 3, nodeValue, parentElement: null, ownerDocument: doc });
+  const a = text('\n  Hello \t world \u00a0');
+  translateDom(i18n, a);
+  assert.equal(a.nodeValue, '\n  Привет мир \u00a0');
+  const b = text(`x${' '.repeat(200000)}y`);
+  const t0 = performance.now();
+  translateDom(i18n, b);
+  assert.ok(performance.now() - t0 < 500, 'took too long');
 });
