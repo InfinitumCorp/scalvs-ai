@@ -46,13 +46,19 @@ subscribe((state, info) => {
 const isPrivate = (runId) => getState().runs.some((r) => r.id === runId && r.private);
 
 export async function checkLive() {
+  let res;
   try {
-    const res = await fetch(API_URL, { method: 'GET' });
-    const data = await res.json();
-    liveStatus = Boolean(data.live);
+    res = await fetch(API_URL, { method: 'GET' });
   } catch {
-    liveStatus = false;
+    // Offline for a moment: unknown, not demo. The next run asks the server itself (its own
+    // "no model configured" 503 switches to demo), so a blip at load doesn't fake every answer.
+    liveStatus = null;
+    return liveStatus;
   }
+  const data = await res.json().catch(() => null);
+  // A gateway or proxy error page (5xx, not the server's own JSON) is the same passing blip.
+  if (res.status >= 500 && !(data && typeof data === 'object')) liveStatus = null;
+  else liveStatus = Boolean(data?.live);
   return liveStatus;
 }
 export const isLive = () => liveStatus;

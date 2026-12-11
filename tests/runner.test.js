@@ -151,3 +151,20 @@ test('a 503 that is not the server\'s "no model" answer fails the run and keeps 
   assert.equal(run.status, 'failed');
   assert.equal(runner.isLive(), true);
 });
+
+test('a failed live check at load (offline, a proxy 502 page) leaves the mode unknown, so runs still go live', async () => {
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  assert.equal(await runner.checkLive(), null);
+  globalThis.fetch = async () => new Response('<html>502 Bad Gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+  assert.equal(await runner.checkLive(), null);
+  globalThis.fetch = async () => Response.json({ mode: 'live', output: 'A real answer.' });
+  const { run } = runner.startRun({ task: 'Write a brief', agentIds: [store.getState().agents[0].id] });
+  await tick(() => run.status !== 'running');
+  assert.equal(run.steps[0].mode, 'live');
+  assert.equal(runner.isLive(), true);
+  // The server's own answers still decide: live:false is demo, and so is a page with no API (404).
+  globalThis.fetch = async () => Response.json({ live: false });
+  assert.equal(await runner.checkLive(), false);
+  globalThis.fetch = async () => new Response('Not found', { status: 404 });
+  assert.equal(await runner.checkLive(), false);
+});
