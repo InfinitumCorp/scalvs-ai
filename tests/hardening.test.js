@@ -184,3 +184,13 @@ test('the vault seals and opens a copy as large as a full sync doc (no stack ove
   const big = { text: 'é'.repeat(200_000) }; // ~400 KB of JSON, past the old ~200 KB limit
   assert.deepEqual(await open({}, await seal({}, big)), big);
 });
+
+test('splitThinking is linear and keeps its split', async () => {
+  const { splitThinking } = await import('../api/grok.js');
+  assert.deepEqual(splitThinking('  <think> plan </think>\n answer '), { thinking: 'plan', answer: 'answer' });
+  assert.deepEqual(splitThinking('plan</think>answer</think>x'), { thinking: 'plan', answer: 'answer</think>x' });
+  assert.deepEqual(splitThinking(' just text '), { thinking: '', answer: 'just text' });
+  const t = Date.now();
+  splitThinking(`${' '.repeat(400_000)}x`);
+  assert.ok(Date.now() - t < 1000, 'whitespace without </think> is not rescanned');
+});

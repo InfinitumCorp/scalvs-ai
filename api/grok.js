@@ -147,9 +147,14 @@ export function sourcesFooter(sources) {
 }
 
 // Splits a reasoning model's "<think>…</think>answer" output.
+// Linear: the old regex backtracked over leading whitespace when there was no </think>
+// (400 KB of spaces took ~20 s of CPU).
 export function splitThinking(text = '') {
-  const m = text.match(/^\s*(?:<think>)?([\s\S]*?)<\/think>\s*([\s\S]*)$/);
-  return m ? { thinking: m[1].trim(), answer: m[2].trim() } : { thinking: '', answer: text.trim() };
+  const end = text.indexOf('</think>');
+  if (end < 0) return { thinking: '', answer: text.trim() };
+  let head = text.slice(0, end).trimStart();
+  if (head.startsWith('<think>')) head = head.slice(7);
+  return { thinking: head.trim(), answer: text.slice(end + 8).trim() };
 }
 
 // Accepts only small inline image data URLs.
