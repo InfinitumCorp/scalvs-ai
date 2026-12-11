@@ -59,12 +59,16 @@ export const CATALOG = [
 export const findConnector = (id) => CATALOG.find((c) => c.id === id);
 
 // Read-only tools are on for agents by default; anything that writes starts off.
-const READ_VERBS = /^(get|list|search|read|fetch|find|query|retrieve|describe|lookup|view|show|count|resolve|ask|browse|check)/i;
+// The verb must be a whole word: "checkout_create", "countersign_document", "listing_update" or
+// "showcase_delete" only start with a read verb's letters and stay off.
+const READ_VERBS = new Set(['get', 'list', 'search', 'read', 'fetch', 'find', 'query', 'retrieve', 'describe', 'lookup', 'view', 'show', 'count', 'resolve', 'ask', 'browse', 'check']);
+/** "getIssue", "LIST_ITEMS", "notion-search" -> ["get", "issue"], ["list", "items"], ["notion", "search"]. */
+const words = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 export function isReadOnlyTool(tool) {
   const a = tool?.annotations || {};
   if (typeof a.readOnlyHint === 'boolean') return a.readOnlyHint;
   if (typeof tool?.readOnly === 'boolean') return tool.readOnly;
-  const name = String(tool?.name || '');
+  const [first, second] = words(String(tool?.name || ''));
   // also matches prefixed names such as "notion-search" or "gmail_read"
-  return READ_VERBS.test(name) || READ_VERBS.test(name.replace(/^[a-z0-9]+[_-]/i, ''));
+  return READ_VERBS.has(first) || (second !== undefined && READ_VERBS.has(second));
 }

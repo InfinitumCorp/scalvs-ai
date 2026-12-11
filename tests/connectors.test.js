@@ -367,3 +367,15 @@ test('a refresh that fails before the token expires marks the connection Reconne
   await assert.rejects(withToken({}, {}, conn, async () => 'never'));
   assert.equal(conn.error, 'Sign-in expired. Reconnect.');
 });
+
+test('a tool is read-only by name only when a read verb is a whole word', async () => {
+  const { isReadOnlyTool } = await import('../src/connectors.js');
+  for (const name of ['get_issue', 'getIssue', 'LIST_ITEMS', 'search', 'notion-search', 'gmail_read', 'resolve-library-id', 'fetch']) {
+    assert.equal(isReadOnlyTool({ name }), true, name);
+  }
+  for (const name of ['checkout_create', 'createCheckoutSession', 'countersign_document', 'listing_update', 'showcase_delete', 'getaway_book', 'viewer_add', 'send_message', '']) {
+    assert.equal(isReadOnlyTool({ name }), false, name);
+  }
+  assert.equal(isReadOnlyTool({ name: 'checkout_create', annotations: { readOnlyHint: true } }), true);
+  assert.equal(isReadOnlyTool({ name: 'get_issue', readOnly: false }), false);
+});
