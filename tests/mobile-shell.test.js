@@ -37,3 +37,29 @@ test('every probed host is allowed to load inside the app', () => {
     assert.equal(new URL(base).protocol, 'https:');
   }
 });
+
+test('an older attempt failing does not show "offline" while a newer attempt is still probing', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const code = /<script>\s*([\s\S]*?)<\/script>/.exec(shell.slice(shell.indexOf('<script>')))[1];
+  const els = { status: { hidden: false }, offline: { hidden: true }, retry: {} };
+  const images = []; const listeners = {}; let replaced = null;
+  class Image { constructor() { images.push(this); } }
+  const ctx = {
+    Image, Promise, Error, Date,
+    setTimeout: () => 0, clearTimeout: () => {},
+    document: { getElementById: (id) => els[id] },
+    location: { replace: (u) => { replaced = u; } },
+    window: { addEventListener: (t, f) => { listeners[t] = f; } },
+  };
+  runInNewContext(code, ctx);
+  const first = images.splice(0);            // attempt 1 (at launch) is probing
+  listeners.online();                        // the network comes back: attempt 2 starts
+  const second = images.splice(0);
+  for (const img of first) img.onerror();    // attempt 1 fails late
+  await new Promise((r) => setImmediate(r));
+  assert.equal(els.offline.hidden, true, 'a stale attempt hid "Connecting…" behind the offline message');
+  second[0].onload();                        // attempt 2 reaches the first host
+  await new Promise((r) => setImmediate(r));
+  assert.equal(replaced, `${HOSTS[0]}/#/command`);
+  for (const img of second) img.onerror?.();
+});

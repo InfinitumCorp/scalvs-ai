@@ -47,12 +47,17 @@ function firstOf(promises) {
   });
 }
 
+// Each start() is one attempt; Try again or coming back online starts a new one. Only the newest
+// attempt may show the offline message (an older one failing must not hide a probe still running).
+var attempt = 0;
 function start() {
+  var mine = ++attempt;
   document.getElementById('status').hidden = false;
   document.getElementById('offline').hidden = true;
   firstOf(HOSTS.map(probe))
     .then(function (base) { location.replace(base + '/#/command'); })
     .catch(function () {
+      if (mine !== attempt) return;
       document.getElementById('status').hidden = true;
       document.getElementById('offline').hidden = false;
     });
