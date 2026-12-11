@@ -99,6 +99,8 @@ export function bindExtras(root, rerender, setText) {
           }
         } catch { toast(`Could not read ${file.name}`); }
       }
+      // Cleared, so removing an attachment and picking the same file again fires "change" again.
+      try { t.value = ''; } catch { /* some browsers refuse; nothing to do */ }
       rerender();
     }
   });
