@@ -59,3 +59,19 @@ test('a busy Slack channel keeps the newest messages, oldest first', async () =>
 test('an x402 authorization outlives a long run', () => {
   assert.ok(paymentRequirements({}, new Request('https://scalvs.app/api/run')).maxTimeoutSeconds >= 300);
 });
+
+test('an Outlook draft to several people, or to "Name <address>", names each recipient', async () => {
+  const m365 = { provider: 'microsoft', service: 'm365' };
+  const { calls } = await withFetch(() => ({ id: 'd' }), () => native.runNativeTool(m365, 't', 'outlook_create_draft',
+    { to: 'anna@x.com, "Bob Lee" <bob@y.com>; ', subject: 's', body: 'b' }));
+  assert.deepEqual(JSON.parse(calls[0].body).toRecipients, [
+    { emailAddress: { address: 'anna@x.com' } },
+    { emailAddress: { name: 'Bob Lee', address: 'bob@y.com' } },
+  ]);
+});
+
+test('calendar attendees given as one string are still invited', async () => {
+  const { calls } = await withFetch(() => ({ htmlLink: 'x' }),
+    () => tool('calendar_create_event').run('t', { summary: 's', start: '2026-12-15T15:00:00Z', end: '2026-12-15T16:00:00Z', attendees: 'a@x.com, Bo <b@y.com>' }));
+  assert.deepEqual(JSON.parse(calls.at(-1).body).attendees, [{ email: 'a@x.com' }, { email: 'b@y.com' }]);
+});

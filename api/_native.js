@@ -19,6 +19,14 @@ const num = (description) => ({ type: 'number', description });
 const count = (v, dflt, max) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : dflt; };
 /** One mail header value: CR/LF (and other control characters) would start a new header, such as Bcc. */
 const oneLine = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+/** Recipients a model wrote as a list or as one "a@x.com, Anna <b@y.com>; c@z.com" string: [{ name, address }]. */
+const addresses = (v) => (Array.isArray(v) ? v : [v]).flatMap((x) => oneLine(x).split(/[,;]/))
+  .map((x) => x.trim()).filter(Boolean)
+  .map((x) => {
+    const lt = x.lastIndexOf('<');
+    if (lt < 0 || !x.endsWith('>')) return { name: '', address: x };
+    return { name: x.slice(0, lt).trim().replace(/^"|"$/g, '').trim(), address: x.slice(lt + 1, -1).trim() };
+  });
 
 // OAuth apps. `app` names the env prefix; `services` adds per-connector scopes.
 export const APPS = {
@@ -155,7 +163,7 @@ const google = {
         const [start, end] = await eventTimes(t, a.start, a.end);
         const e = await getJson(t, `${CAL}?sendUpdates=none`, { method: 'POST', body: JSON.stringify({
           summary: a.summary, description: a.description, start, end,
-          attendees: (a.attendees || []).map((email) => ({ email })) }) });
+          attendees: addresses(a.attendees ?? []).map(({ address }) => ({ email: address })) }) });
         return `Event created: ${e.htmlLink}`;
       } },
   ],
@@ -205,7 +213,7 @@ const microsoft = {
     { name: 'outlook_create_draft', readOnly: false, description: 'Create an Outlook draft (not sent).',
       inputSchema: obj({ to: str('Recipient email'), subject: str('Subject'), body: str('Plain-text body') }, ['to', 'subject', 'body']),
       async run(t, a) {
-        await getJson(t, `${GRAPH}/me/messages`, { method: 'POST', body: JSON.stringify({ subject: a.subject, body: { contentType: 'Text', content: a.body }, toRecipients: [{ emailAddress: { address: a.to } }] }) });
+        await getJson(t, `${GRAPH}/me/messages`, { method: 'POST', body: JSON.stringify({ subject: a.subject, body: { contentType: 'Text', content: a.body }, toRecipients: addresses(a.to).map(({ name, address }) => ({ emailAddress: name ? { name, address } : { address } })) }) });
         return 'Draft created in Outlook → Drafts.';
       } },
     { name: 'outlook_calendar_events', readOnly: true, description: 'List calendar events. Defaults to the next 7 days.',
