@@ -477,3 +477,15 @@ test('sanitizeDoc drops items whose id is missing or not a string', () => {
   assert.deepEqual(out.teams, []);
   assert.deepEqual(out.vault, []);
 });
+
+test('a forecast whose ReportAgent chat outgrows the limit stays synced with its newest messages', () => {
+  const long = (i) => ({ role: i % 2 ? 'assistant' : 'user', content: `${i} ${'x'.repeat(7000)}` });
+  const f = { id: 'f1', createdAt: 1, mode: 'live', job: { status: 'completed', report: 'r'.repeat(20000) }, chat: [0, 1, 2, 3, 4, 5].map(long) };
+  const [synced] = sanitizeDoc({ forecasts: [f] }).forecasts;
+  assert.ok(synced, 'the forecast is still part of the synced copy');
+  assert.ok(synced.chat.length >= 1 && synced.chat.length < 6);
+  assert.equal(synced.chat.at(-1).content, f.chat.at(-1).content);
+  // So the next save from the device that chatted does not delete it elsewhere.
+  const before = sanitizeDoc({ forecasts: [{ ...f, chat: [] }] });
+  assert.equal(mergeDocs(before, sanitizeDoc({ forecasts: [f] }), before).forecasts.length, 1);
+});

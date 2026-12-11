@@ -13,7 +13,7 @@ export const RUN_BYTES = 96 * 1024;
 export const FORECAST_BYTES = 80 * 1024;
 const FORECASTS = 10;
 const HISTORY_MARGIN = 8 * 1024; // JSON framing, the `base` field and the request wrapper
-const FORECAST_MAX = 40 * 1024; // one forecast larger than this stays on its device
+const FORECAST_MAX = 40 * 1024; // one forecast whose job alone is larger than this stays on its device
 export const COLLECTIONS = ['agents', 'teams', 'vault', 'runs', 'forecasts'];
 const FINISHED = new Set(['completed', 'failed', 'stopped', 'rejected']);
 const STEP_STATUS = new Set(['queued', 'running', 'done', 'failed', 'stopped', 'rejected', 'awaiting_approval']);
@@ -105,6 +105,9 @@ function forecast(f) {
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .map((m) => ({ role: m.role, content: m.content.slice(0, LIMITS.output) }));
   const out = { id: f.id, createdAt: time(f.createdAt), mode: f.mode === 'live' ? 'live' : 'demo', job, chat };
+  // A long chat loses its oldest messages in the synced copy. Leaving the whole forecast out once
+  // it grew too big would read as "deleted" and remove it from the account and the other devices.
+  while (JSON.stringify(out).length > FORECAST_MAX && out.chat.length) out.chat = out.chat.slice(1);
   return JSON.stringify(out).length <= FORECAST_MAX ? out : null;
 }
 
