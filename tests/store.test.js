@@ -76,3 +76,9 @@ test('a saved run reads task, step name/output as text and attached as a list of
   assert.deepEqual(out.runs[1].attached, ['a.txt']);
   assert.equal('attached' in store.normalizeSaved({ runs: [{ id: 'r3', task: 't', steps: [] }] }).runs[0], false);
 });
+
+test('a credit month that is not "YYYY-MM" text restarts at this month, so monthly credits can reset', () => {
+  const out = store.normalizeSaved({ wallet: { creditMonth: 202501, creditsUsed: 99 } });
+  assert.equal(out.wallet.creditMonth, undefined);
+  assert.equal(store.normalizeSaved({ wallet: { creditMonth: '2025-01' } }).wallet.creditMonth, '2025-01');
+});

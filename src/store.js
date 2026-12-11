@@ -121,6 +121,9 @@ export function normalizeSaved(saved, base = seed()) {
   out.wallet.ledger = Array.isArray(out.wallet.ledger) ? out.wallet.ledger.filter(isObj) : [];
   if (!isObj(out.wallet.datasets)) out.wallet.datasets = {};
   if (out.wallet.exchange !== undefined && !isObj(out.wallet.exchange)) delete out.wallet.exchange; // rebuilt on use
+  // The month is compared as "YYYY-MM" text: another value (a number from a hand edit) never
+  // compared as older, so monthly credits never reset. It restarts at this month instead.
+  if (out.wallet.creditMonth !== undefined && !(typeof out.wallet.creditMonth === 'string' && /^\d{4}-\d{2}$/.test(out.wallet.creditMonth))) delete out.wallet.creditMonth;
   for (const n of ['creditsUsed', 'activity', 'sclv', 'sclvThisWeek', 'usd', 'adsDays']) if (!Number.isFinite(out.wallet[n])) out.wallet[n] = 0;
   if (!isObj(out.connections)) out.connections = base.connections;
   if (typeof out.plan !== 'string' || !Object.hasOwn(PLANS, out.plan)) out.plan = base.plan;

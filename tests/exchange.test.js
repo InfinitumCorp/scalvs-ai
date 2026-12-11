@@ -87,3 +87,11 @@ test('ensureExchange repairs a saved exchange with missing or wrong-typed parts'
   assert.ok(Array.isArray(ex.receipts));
   assert.deepEqual(ensureExchange({ exchange: {} }).sold, {});
 });
+
+test('money rounds half up on the decimal value, not on floating-point noise', async () => {
+  const { round } = await import('../src/exchange.js');
+  assert.equal(round(1.5 * SHARE), 1.28); // 1.2749999… in floating point
+  assert.equal(round(0.285), 0.29);
+  assert.equal(round(1.005), 1.01);
+  assert.equal(round(2.674), 2.67);
+});

@@ -458,3 +458,25 @@ test('sanitizeDoc drops items whose id is missing or not a string', () => {
   assert.deepEqual(out.teams, []);
   assert.deepEqual(out.vault, []);
 });
+
+test('a save over the sync limit (413) is not retried in a loop', async () => {
+  const timers = [];
+  const state = { agents: [agent('a1', 'Atlas')], teams: [], vault: [], runs: [] };
+  const s = createSync({
+    getState: () => state, update: (fn) => fn(state), subscribe: () => () => {},
+    token: () => tokenFor('cid_big'),
+    fetch: async (_url, init) => (init.method === 'GET'
+      ? new Response('{"doc":null,"version":null,"epoch":null}', { status: 200 })
+      : new Response('{"error":"Too much to sync."}', { status: 413 })),
+    storage: { getItem: () => null, setItem: () => {} },
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
+  });
+  assert.equal(await s.pull(), 'too-large');
+  assert.equal(timers.length, 0);
+});
+
+test('the per-forecast cap is counted in bytes (CJK text is 3 bytes a character)', () => {
+  const f = (q) => ({ id: 'f1', createdAt: 1, mode: 'live', job: { status: 'completed', question: q }, chat: [] });
+  assert.equal(sanitizeDoc({ forecasts: [f('問'.repeat(20_000))] }).forecasts.length, 0); // ~20K chars, ~60 KB
+  assert.equal(sanitizeDoc({ forecasts: [f('q'.repeat(20_000))] }).forecasts.length, 1);
+});

@@ -148,4 +148,6 @@ export function applySale(ex, quote, now = Date.now()) {
   return quote.sclv;
 }
 
-const round = (n) => Math.round(n * 100) / 100;
+// Cents, half up on the decimal value: 1.5 × 0.85 is 1.2749999… in floating point, which
+// Math.round(n * 100) took to 1.27 instead of 1.28 (12 significant digits drop that noise).
+export const round = (n) => Math.round(Number((n * 100).toPrecision(12))) / 100;

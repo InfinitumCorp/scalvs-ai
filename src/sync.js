@@ -155,6 +155,9 @@ export function createSync({
         status = 'synced';
         return status;
       }
+      // 413: this copy is over the sync limit. Sending it again can't help (it was retried with backoff
+      // forever); the next edit tries again, so removing agents or memories lets it through.
+      if (code === 413) { status = 'too-large'; return status; }
       if (code !== 409) { status = code === 401 ? 'signed-out' : 'error'; return status; }
       if (!data.doc) {
         // The server lost its copy (or never had one): this device's copy becomes it.

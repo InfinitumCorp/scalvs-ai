@@ -105,7 +105,8 @@ function forecast(f) {
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .map((m) => ({ role: m.role, content: m.content.slice(0, LIMITS.output) }));
   const out = { id: f.id, createdAt: time(f.createdAt), mode: f.mode === 'live' ? 'live' : 'demo', job, chat };
-  return JSON.stringify(out).length <= FORECAST_MAX ? out : null;
+  // Counted in bytes like the budget after it (CJK text is 3 bytes a character).
+  return bytesOf(out) <= FORECAST_MAX ? out : null;
 }
 
 const SHAPE = { agents: agent, teams: team, vault: memory, runs: run, forecasts: forecast };
