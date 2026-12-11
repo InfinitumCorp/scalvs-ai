@@ -88,8 +88,14 @@ export function createI18n(options) {
     ? baseLanguage(options.locale)
     : detectLocale({ supported, fallback, storageKey });
 
+  // Own entries only: a page text such as "constructor" or "toString" read Object.prototype
+  // members, and the function's source replaced the text in every non-English language.
+  const entry = (code, key) => {
+    const cat = catalogs[code];
+    return cat && typeof key === "string" && Object.hasOwn(cat, key) && typeof cat[key] === "string" ? cat[key] : undefined;
+  };
   const t = (key, vars) => {
-    const hit = catalogs[locale]?.[key] ?? catalogs[fallback]?.[key];
+    const hit = entry(locale, key) ?? entry(fallback, key);
     return format(hit ?? key, vars);
   };
 
@@ -110,7 +116,7 @@ export function createI18n(options) {
   /** Translation of an exact English UI string in the current language, or null. */
   const lookup = (text) => {
     if (locale === fallback) return null;
-    const exact = catalogs[locale]?.[text];
+    const exact = entry(locale, text);
     if (exact != null) return exact;
     for (const [re, value] of patternsFor(locale)) {
       const m = re.exec(text);
@@ -126,7 +132,7 @@ export function createI18n(options) {
     locales: LOCALES.filter((l) => supported.includes(l.code)),
     t,
     lookup,
-    has: (key) => Boolean(catalogs[locale]?.[key] ?? catalogs[fallback]?.[key]),
+    has: (key) => Boolean(entry(locale, key) ?? entry(fallback, key)),
     /** Switch language and remember the choice. `null` forgets it and follows the browser again. */
     setLocale(code) {
       let next;

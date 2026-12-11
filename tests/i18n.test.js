@@ -25,3 +25,12 @@ test('Arabic switches the page to right-to-left', () => {
   const i18n = createI18n({ catalogs: { ...catalogs, ar: catalogs.ar ?? { 'New task': 'x' } }, locale: 'ar', autoApply: false });
   assert.equal(i18n.dir, 'rtl');
 });
+
+test('a page text naming an Object.prototype member is left as it is', () => {
+  const i18n = createI18n({ catalogs, locale: 'ru' });
+  for (const word of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    assert.equal(i18n.lookup(word), null, word);
+    assert.equal(i18n.has(word), false, word);
+    assert.equal(i18n.t(word), word, word);
+  }
+});
