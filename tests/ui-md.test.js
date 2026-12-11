@@ -21,3 +21,14 @@ test('code blocks keep their content escaped', () => {
   assert.equal(md('```\n<b>hi</b>\n```'), '<pre><code>&lt;b&gt;hi&lt;/b&gt;</code></pre>');
   assert.equal(esc(`"'<>&`), '&quot;&#39;&lt;&gt;&amp;');
 });
+
+test('md: long lines of "[" or unclosed links render in linear time, and links render as before', () => {
+  for (const unit of ['[', '![', '**[', '[x](http://a', '[x](https://a.b/']) {
+    const line = unit.repeat(Math.ceil(40000 / unit.length));
+    const t0 = performance.now();
+    md(line);
+    assert.ok(performance.now() - t0 < 250, `${JSON.stringify(unit)} x ${line.length} chars took too long`);
+  }
+  assert.equal(md('See [Docs](https://a.b/c?d=1) now'), '<p>See <a href="https://a.b/c?d=1" target="_blank" rel="noopener noreferrer">Docs</a> now</p>');
+  assert.equal(md('[a](javascript:alert(1))'), '<p>[a](javascript:alert(1))</p>');
+});

@@ -32,7 +32,11 @@ export function md(src) {
       return `\u0000${links.length - 1}\u0000`;
     };
     return t
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, text, href) => a(href, text))
+      // Link text stops at the next "[" too, so a line of many "[" is scanned once, not once per "["
+      // (20,000 of them took ~0.7 s on every render).
+      // The address is taken whole (lookahead + backreference = no backtracking): giving characters
+      // back can never reach the ")", it only made an unclosed "(https://…" quadratic.
+      .replace(/\[([^[\]]+)\]\((?=(https?:\/\/[^\s)]{1,2048}))\2\)/g, (_, text, href) => a(href, text))
       .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, (_, pre, href) => pre + a(href, href))
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
