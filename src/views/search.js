@@ -119,7 +119,7 @@ function turnView(t, i, thread) {
     <div class="row gap sx-actions">
       <button class="btn ghost sm" data-action="copy" data-i="${i}">Copy</button>
       ${t.depth !== 'pro' ? `<button class="btn ghost sm" data-action="pro" data-i="${i}">Search deeper (Pro)</button>` : ''}
-      <span class="tiny muted">${t.depth === 'pro' ? 'Pro' : 'Quick'}${t.sources?.length ? ` · ${t.sources.filter((s) => s.read).length} pages read` : ''}${t.ms ? ` · ${(t.ms / 1000).toFixed(1)} s` : ''}</span>
+      <span class="tiny muted">${t.depth === 'pro' ? 'Pro' : 'Quick'}${t.sources?.length ? ` · ${t.sources.filter((s) => s.read).length} pages read` : ''}${Number(t.ms) > 0 ? ` · ${(t.ms / 1000).toFixed(1)} s` : ''}</span>
     </div>` : ''}
     ${last && !t.running && t.related?.length ? `
     <h3 class="sx-h">Related</h3>
@@ -287,9 +287,8 @@ export function bind(root, rerender) {
         try { await navigator.clipboard.writeText(copyText(turn)); toast('Answer copied with its sources.'); } catch { toast('Copy failed.'); }
         break;
       case 'clear':
-        threads = [];
-        save();
-        rerender();
+        // A search still running would go on reading pages and spending the AI budget unseen.
+        forgetSearches();
         break;
       default:
     }
