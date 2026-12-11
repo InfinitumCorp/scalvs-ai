@@ -46,6 +46,9 @@ test('unpaid or missing subscriptions count as Free', () => {
   assert.equal(planFromEntitlement(null), 'free');
   assert.equal(planFromEntitlement({ plan: 'scalvs_team', status: 'canceled' }), 'free');
   assert.equal(planFromEntitlement({ plan: 'scalvs_team', status: 'active' }), 'business');
+  // An odd reply naming an inherited property is not a plan (it became the app's plan id, a function).
+  assert.equal(planFromEntitlement({ plan: 'constructor', status: 'active' }), 'free');
+  assert.equal(planFromEntitlement({ plan: 'toString', status: 'active' }), 'free');
 });
 
 test('signed out: billing calls fail without touching the network', async () => {
@@ -102,4 +105,44 @@ test('REVENUE_URL comes from the environment at build time, safely', () => {
   assert.equal(cleanUrl('http://evil.example', 'd'), 'd');
   assert.equal(cleanUrl('http://localhost:8787', 'd'), 'http://localhost:8787');
   assert.equal(cleanUrl('https://x.example/";alert(1)//', 'd').includes('"'), false);
+});
+
+test('a checkout or portal reply without an https link is an error, not a navigation to "undefined"', async () => {
+  for (const reply of [{}, { url: 'javascript:alert(1)' }, { url: '/relative' }, null]) {
+    const { fetch } = recorder(() => json(reply));
+    await assert.rejects(startCheckout({ planId: 'p', origin: 'https://scalvs.app', token: 't', fetch }), (e) => e instanceof BillingError && e.code === 'bad_response');
+    await assert.rejects(openPortal({ origin: 'https://scalvs.app', token: 't', fetch }), (e) => e instanceof BillingError && e.code === 'bad_response');
+  }
+});
+
+test('odd catalog or entitlement shapes give no plans / no entitlement instead of a TypeError', async () => {
+  for (const body of [null, { plans: 'x' }, { plans: [null] }]) {
+    assert.deepEqual(await loadCatalog({ fetch: recorder(() => json(body)).fetch }), []);
+  }
+  for (const body of [null, { products: {} }, { products: [null] }]) {
+    assert.equal(await loadEntitlement({ token: 't', fetch: recorder(() => json(body)).fetch }), null);
+  }
+});
+
+test('catalog and entitlement fields shown on the page are typed: no markup through trialDays/seats, no missing name', async () => {
+  const [p] = await loadCatalog({ fetch: recorder(() => json({ plans: [{ id: 'scalvs_pro', product: 'scalvs', priceCents: 900, trialDays: '<b>7</b>' }] })).fetch });
+  assert.equal(p.trialDays, 0);
+  assert.equal(typeof p.name, 'string');
+  const ent = await loadEntitlement({ token: 't', fetch: recorder(() => json({ products: [{ product: 'scalvs', plan: 'scalvs_pro', status: 7, seats: '<i>9</i>' }] })).fetch });
+  assert.equal(ent.seats, 1);
+  assert.equal(ent.status, '');
+});
+
+test('catalog plans with an odd id, price or interval are dropped or read as Free / month (no "$NaN")', async () => {
+  const body = { plans: [
+    { id: 42, product: 'scalvs', name: 'No text id', priceCents: 100 },
+    { id: 'scalvs_pro', product: 'scalvs', name: 'SCALVS.ai Pro', priceCents: 'lots', interval: { x: 1 } },
+    { id: 'scalvs_team', product: 'scalvs', priceCents: 4900, interval: 'year' },
+  ] };
+  const plans = await loadCatalog({ fetch: recorder(() => json(body)).fetch });
+  assert.deepEqual(plans.map((p) => p.id), ['scalvs_pro', 'scalvs_team']);
+  assert.equal(formatPrice(plans[0]), 'Free');
+  assert.equal(plans[0].interval, 'month');
+  assert.equal(plans[1].name, 'scalvs_team');
+  assert.equal(formatPrice(plans[1]), '$49 / year');
 });

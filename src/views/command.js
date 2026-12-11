@@ -1,6 +1,6 @@
 import { getState } from '../store.js';
 import { TEMPLATES } from '../data.js';
-import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID } from '../runner.js';
+import { startRun, approve, reject, stopRun, isLive, mediaFor, chainOf, inputsOf, startScalvsAgentRun, SCALVS_AGENT_ID, startSearchRun, SEARCH_AGENT_ID, teamAgentIds } from '../runner.js';
 import { mentionIn, conjureQuestion, searchQuestion } from '../mentions.js';
 import { parseSkill, skillsHelp } from '../skills.js';
 import { update, uid } from '../store.js';
@@ -24,11 +24,20 @@ function resolveTarget() {
   if (!valid(target)) target = s.agents[0] ? `agent:${s.agents[0].id}` : null;
 }
 
+/** The hash without ?agent= and ?team= (an open ?run= stays). */
+export function withoutTarget(hash) {
+  const [path, query] = hash.split('?');
+  const q = new URLSearchParams(query || '');
+  q.delete('agent');
+  q.delete('team');
+  return `${path}${q.toString() ? `?${q}` : ''}`;
+}
+
 function exampleFor() {
   if (!target) return 'Describe an outcome…';
   const s = getState();
   const [kind, id] = target.split(':');
-  const agent = kind === 'agent' ? s.agents.find((a) => a.id === id) : s.agents.find((a) => a.id === s.teams.find((t) => t.id === id)?.agentIds[0]);
+  const agent = kind === 'agent' ? s.agents.find((a) => a.id === id) : s.agents.find((a) => a.id === teamAgentIds(id)[0]);
   const tpl = TEMPLATES.find((t) => t.id === agent?.template);
   return tpl ? `e.g. ${tpl.example}` : 'Describe an outcome…';
 }
@@ -45,16 +54,16 @@ const ICON = {
 
 function message(r, st, i) {
   const busy = st.status === 'running';
-  const label = st.status === 'done' ? '' : statusLabel[st.status];
+  const label = st.status === 'done' ? '' : (Object.hasOwn(statusLabel, st.status) ? statusLabel[st.status] : undefined);
   const tools = st.output && !busy ? `
     <div class="msg-tools">
-      <button class="tool" data-action="copy" data-id="${r.id}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
-      <button class="tool" data-action="speak" data-id="${r.id}" data-step="${i}" aria-label="Read ${esc(st.name)}'s answer aloud">Read aloud</button>
-      ${r.private ? '' : `<button class="tool" data-action="share" data-id="${r.id}" aria-label="Create a share link for this chat">Share</button>`}
-      <button class="tool" data-action="automate" data-id="${r.id}" aria-label="Run this task on a schedule">Automate</button>
-      <button class="tool" data-action="regenerate" data-id="${r.id}" aria-label="Regenerate this answer">Regenerate</button>
-      ${r.private ? '' : `<button class="tool" data-action="remember" data-id="${r.id}" data-step="${i}" aria-label="Save this answer to memory">Remember</button>`}
-      ${st.status === 'done' ? `<button class="tool" data-action="forecast" data-id="${r.id}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}
+      <button class="tool" data-action="copy" data-id="${esc(r.id)}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
+      <button class="tool" data-action="speak" data-id="${esc(r.id)}" data-step="${i}" aria-label="Read ${esc(st.name)}'s answer aloud">Read aloud</button>
+      ${r.private ? '' : `<button class="tool" data-action="share" data-id="${esc(r.id)}" aria-label="Create a share link for this chat">Share</button>`}
+      <button class="tool" data-action="automate" data-id="${esc(r.id)}" aria-label="Run this task on a schedule">Automate</button>
+      <button class="tool" data-action="regenerate" data-id="${esc(r.id)}" aria-label="Regenerate this answer">Regenerate</button>
+      ${r.private ? '' : `<button class="tool" data-action="remember" data-id="${esc(r.id)}" data-step="${i}" aria-label="Save this answer to memory">Remember</button>`}
+      ${st.status === 'done' ? `<button class="tool" data-action="forecast" data-id="${esc(r.id)}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}
     </div>` : '';
   return `
   <div class="msg agent ${esc(st.status)}">
@@ -69,7 +78,8 @@ function message(r, st, i) {
 
 function media(r, i, st) {
   const m = mediaFor(r.id, i);
-  const img = m.image ? `<figure class="gen-image"><img src="${esc(m.image)}" alt="Generated image"><figcaption><a class="tool" href="${esc(m.image)}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
+  // An image is shown and downloadable only as a data:image or https URL (never javascript:).
+  const img = typeof m.image === 'string' && /^(data:image\/|https:\/\/)/i.test(m.image) ? `<figure class="gen-image"><img src="${esc(m.image)}" alt="Generated image"><figcaption><a class="tool" href="${esc(m.image)}" download="scalvs-image.jpg">Download</a></figcaption></figure>` : (st.hasImage ? '<p class="small muted">Generated image (not kept after reload).</p>' : '');
   const shots = (m.shots || []).length ? `<div class="shots" aria-label="Browser screenshots">${m.shots.map((x, k) => `<figure><img src="${esc(x.image)}" alt="Browser step ${k + 1}: ${esc(x.title || x.url)}" loading="lazy"><figcaption class="small muted">${k + 1}. ${esc(x.title || x.url)}</figcaption></figure>`).join('')}</div>` : (st.shotCount ? `<p class="small muted">${st.shotCount} browser screenshots (not kept after reload).</p>` : '');
   return img + shots;
 }
@@ -84,8 +94,8 @@ function thread(r) {
     ${r.status === 'awaiting_approval' ? `
     <div class="approval">
       <span class="small">${esc(r.steps[r.current]?.name || 'This agent')} asks for your approval before continuing.</span>
-      <div class="row gap"><button class="btn primary sm" data-action="approve" data-id="${r.id}">Approve</button>
-      <button class="btn sm" data-action="reject" data-id="${r.id}">Reject</button></div>
+      <div class="row gap"><button class="btn primary sm" data-action="approve" data-id="${esc(r.id)}">Approve</button>
+      <button class="btn sm" data-action="reject" data-id="${esc(r.id)}">Reject</button></div>
     </div>` : ''}
   </div>`;
 }
@@ -97,12 +107,12 @@ function composer(s, running, live, followUp = false) {
     <textarea name="task" rows="1" maxlength="6000" required placeholder="${followUp ? 'Ask a follow-up' : 'Give your agents a task'}" title="${esc(exampleFor())}" aria-label="Task">${esc(taskDraft)}</textarea>
     <div class="composer-bar">
       <select name="target" aria-label="Agent or team" class="pill-select">
-        ${s.agents.length ? `<optgroup label="Agents">${s.agents.map((a) => `<option value="agent:${a.id}" ${target === `agent:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''}
-        ${s.teams.length ? `<optgroup label="Teams">${s.teams.map((t) => `<option value="team:${t.id}" ${target === `team:${t.id}` ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
+        ${s.agents.length ? `<optgroup label="Agents">${s.agents.map((a) => `<option value="agent:${esc(a.id)}" ${target === `agent:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''}
+        ${s.teams.length ? `<optgroup label="Teams">${s.teams.map((t) => `<option value="team:${esc(t.id)}" ${target === `team:${t.id}` ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
       </select>
       ${composerExtras('bar')}
       ${running
-        ? `<button class="send" type="button" data-action="stop" data-id="${running.id}" aria-label="Stop task">${ICON.stop}</button>`
+        ? `<button class="send" type="button" data-action="stop" data-id="${esc(running.id)}" aria-label="Stop task">${ICON.stop}</button>`
         : `<button class="send" type="submit" aria-label="Run task" ${s.agents.length ? '' : 'disabled'}>${ICON.send}</button>`}
     </div>
   </form>
@@ -144,7 +154,12 @@ export function bind(root, rerender) {
     }
   });
   root.addEventListener('change', (e) => {
-    if (e.target.name === 'target') { target = e.target.value; rerender(); }
+    if (e.target.name === 'target') {
+      target = e.target.value;
+      // "Run" in Studio opens #/command?agent=… (or ?team=…): the address must not override a later pick.
+      history.replaceState(null, '', withoutTarget(location.hash));
+      rerender();
+    }
   });
   root.addEventListener('keydown', (e) => {
     if (e.target.name === 'task' && e.key === 'Enter' && !e.shiftKey) {
@@ -170,7 +185,9 @@ export function bind(root, rerender) {
       return;
     }
     const open = selectedRun();
-    const followUp = open && open.status !== 'running' && open.status !== 'awaiting_approval' ? { parentId: open.id, private: open.private || undefined } : {};
+    const parent = open && open.status !== 'running' && open.status !== 'awaiting_approval' ? open : null;
+    // The lock applies to every kind of run, @search and @scalvs included; a private chat's follow-ups stay private.
+    const followUp = { parentId: parent?.id, private: parent?.private || attachState.private || undefined };
     // "@scalvs <task>" or "@scalus <task>": the SCALVS agent on OpenClaw answers.
     if (mention === 'scalvs') {
       const res = startScalvsAgentRun({ task, opts: followUp, token: cidToken() });
@@ -195,13 +212,14 @@ export function bind(root, rerender) {
     if (slash && !slash.task) { toast(`Write the task after /${slash.skill.id}.`); return; }
     const s = getState();
     const [kind, id] = String(fd.get('target')).split(':');
-    const agentIds = kind === 'team' ? (s.teams.find((t) => t.id === id)?.agentIds || []) : [id];
+    const agentIds = kind === 'team' ? teamAgentIds(id) : [id]; // a deleted member is skipped, as Studio promises
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
     if (slash) opts.skill = slash.skill.id;
     if (followUp.parentId) { opts.parentId = followUp.parentId; if (followUp.private) opts.private = true; }
     const res = startRun({ task: slash ? slash.task : task, agentIds, title, opts });
-    if (res.error) { toast(res.error); return; }
+    // A refused run (no credits, say) gives the attached images and files back.
+    if (res.error) { Object.assign(attachState, { images: opts.images, files: opts.files }); toast(res.error); return; }
     taskDraft = '';
     location.hash = `#/command?run=${res.run.id}`;
   });
@@ -233,7 +251,7 @@ export function bind(root, rerender) {
         location.hash = `#/command?run=${again.run.id}`;
         return;
       }
-      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { mode: run.kind || 'auto', skill: run.skill, parentId: run.parentId, private: run.private } });
+      const res = startRun({ task: run.task, agentIds: run.steps.map((st) => st.agentId), title: run.title, opts: { ...inputsOf(run.id), mode: run.kind || 'auto', skill: run.skill, parentId: run.parentId, private: run.private } });
       if (res.error) { toast(res.error); return; }
       location.hash = `#/command?run=${res.run.id}`;
     }

@@ -33,10 +33,17 @@ async function call(fetchFn, method, path, { token, body } = {}) {
   } catch {
     throw new BillingError(0, 'network', 'Billing is unreachable. Check your connection and try again.');
   }
-  const json = await res.json().catch(() => ({}));
+  const json = (await res.json().catch(() => null)) || {};
   if (!res.ok) throw new BillingError(res.status, json?.error?.code ?? 'http_error', json?.error?.message ?? `Billing request failed (${res.status}).`);
-  return json;
+  return json && typeof json === 'object' ? json : {};
 }
+
+// Checkout and the billing portal send the browser to the URL billing returns: only an https link.
+const linkFrom = (data) => {
+  const url = typeof data?.url === 'string' ? data.url : '';
+  if (!/^https:\/\//i.test(url)) throw new BillingError(502, 'bad_response', 'Billing returned no link. Please try again.');
+  return url;
+};
 
 const needToken = (token) => {
   if (!token) throw new BillingError(401, 'signed_out', 'Sign in with Cumulus ID to manage your plan.');
@@ -55,21 +62,31 @@ export function formatPrice(plan) {
 
 /** SCALVS.ai plans from the public catalog, cheapest first. Contract-only plans are left out. */
 export async function loadCatalog({ fetch: fetchFn = globalThis.fetch } = {}) {
-  const { plans = [] } = await call(fetchFn, 'GET', '/v1/catalog');
-  return plans.filter((p) => p.product === PRODUCT && p.channel !== 'contract').sort((a, b) => a.priceCents - b.priceCents);
+  const { plans } = await call(fetchFn, 'GET', '/v1/catalog');
+  // Shown in the plan cards: a name must be text and trial days a whole number (anything else is dropped).
+  // A plan needs a text id; a price that is not a whole, non-negative number of cents counts as Free (it showed "$NaN"
+  // and made the sort order arbitrary), and an interval that is not text reads as "month".
+  return (Array.isArray(plans) ? plans : []).filter((p) => p && p.product === PRODUCT && p.channel !== 'contract' && typeof p.id === 'string' && p.id)
+    .map((p) => ({
+      ...p, name: typeof p.name === 'string' ? p.name : p.id, trialDays: Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 0,
+      priceCents: Number.isSafeInteger(p.priceCents) && p.priceCents > 0 ? p.priceCents : 0,
+      interval: typeof p.interval === 'string' && p.interval ? p.interval : 'month',
+    }))
+    .sort((a, b) => a.priceCents - b.priceCents);
 }
 
 /** This user's SCALVS.ai entitlement ({ plan, status, seats, ... }) or null. */
 export async function loadEntitlement({ token = cidToken(), fetch: fetchFn = globalThis.fetch } = {}) {
   const ent = await call(fetchFn, 'GET', '/v1/me/entitlements', { token: needToken(token) });
-  return ent?.products?.find((x) => x.product === PRODUCT) ?? null;
+  const p = (Array.isArray(ent?.products) ? ent.products : []).find((x) => x?.product === PRODUCT) ?? null;
+  return p && { ...p, status: typeof p.status === 'string' ? p.status : '', seats: Number.isInteger(p.seats) ? p.seats : 1 };
 }
 
 /** The app plan id ('free' | 'pro' | 'business' | 'government') for an entitlement. Unpaid subscriptions fall back to Free. */
 export function planFromEntitlement(p) {
   if (!p) return 'free';
   if (p.plan !== 'scalvs_free' && !PAID.has(p.status)) return 'free';
-  return FROM_REVENUE[p.plan] ?? 'free';
+  return typeof p.plan === 'string' && Object.hasOwn(FROM_REVENUE, p.plan) ? FROM_REVENUE[p.plan] : 'free';
 }
 
 /** Where Stripe and the portal send people back: this app's root, which reads ?billing= on load. */
@@ -86,12 +103,12 @@ export async function switchToBusiness({ name, token = cidToken(), fetch: fetchF
 export async function startCheckout({ planId, quantity, origin, token = cidToken(), fetch: fetchFn = globalThis.fetch }) {
   const body = { planId, returnUrl: returnUrl(origin) };
   if (quantity && quantity > 1) body.quantity = Math.min(10000, Math.floor(quantity));
-  return (await call(fetchFn, 'POST', '/v1/subscriptions/checkout', { token: needToken(token), body })).url;
+  return linkFrom(await call(fetchFn, 'POST', '/v1/subscriptions/checkout', { token: needToken(token), body }));
 }
 
 /** Stripe customer portal: change or cancel the plan, update cards, download invoices. */
 export async function openPortal({ origin, token = cidToken(), fetch: fetchFn = globalThis.fetch }) {
-  return (await call(fetchFn, 'POST', '/v1/billing/portal', { token: needToken(token), body: { returnUrl: returnUrl(origin) } })).url;
+  return linkFrom(await call(fetchFn, 'POST', '/v1/billing/portal', { token: needToken(token), body: { returnUrl: returnUrl(origin) } }));
 }
 
 /** 'success' | 'cancelled' | null, from the query string Stripe returns with. */

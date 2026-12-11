@@ -35,11 +35,14 @@ export const pick = (state) => sanitizeDoc(Object.fromEntries(COLLECTIONS.map((k
  * Start syncing. Everything is injected so tests can drive it without a browser.
  * Returns { pull, push, flush, stop, status } where status() reports the last result.
  */
+const utf8 = new TextEncoder();
+
 export function createSync({
   getState, update, subscribe,
   token = () => null,
   fetch: fetchFn = (...a) => globalThis.fetch(...a),
   storage = typeof localStorage !== 'undefined' ? localStorage : null,
+  onSwitch = () => {},
   isSeed = () => false,
   // What a browser shows for an account that has no saved copy yet, after another account used it.
   starter = () => ({ agents: [], teams: [], vault: [] }),
@@ -77,14 +80,16 @@ export function createSync({
   // The last agreed copy is only a valid merge base against the same server record (epoch).
   const baseFor = (meta, data) => (meta.version && meta.epoch && data.epoch === meta.epoch ? meta.base : null);
 
-  function apply(doc) {
+  // `replace`: the screen holds another account's data, so none of it may stay, including history
+  // that never synced (running, private, or past the sync budget): a kept item would be uploaded.
+  function apply(doc, { replace = false } = {}) {
     const clean = sanitizeDoc(doc);
-    if (fingerprint(pick(getState())) === fingerprint(clean)) return;
+    if (!replace && fingerprint(pick(getState())) === fingerprint(clean)) return;
     applying = true;
     try {
       update((st) => {
         for (const k of COLLECTIONS) {
-          if (!SYNCED[k]) { st[k] = clean[k]; continue; }
+          if (replace || !SYNCED[k]) { st[k] = clean[k]; continue; }
           // History (runs, forecasts): keep this device's running and private items, and its own copy
           // of a synced item when nothing changed (it may hold detail that isn't synced, like screenshots).
           const isSynced = SYNCED[k];
@@ -115,11 +120,12 @@ export function createSync({
       method,
       headers: { authorization: `Bearer ${t}`, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: text,
-      // A save started as the tab closes still reaches the server (browsers allow 64 KB with keepalive).
-      ...(text && text.length < 60_000 ? { keepalive: true } : {}),
+      // A save started as the tab closes still reaches the server (browsers allow 64 KB with keepalive,
+      // counted in bytes: Cyrillic text is two bytes a character, so string length is not enough).
+      ...(text && utf8.encode(text).length < 60_000 ? { keepalive: true } : {}),
     });
-    const data = await res.json().catch(() => ({}));
-    return { status: res.status, data };
+    const data = await res.json().catch(() => null);
+    return { status: res.status, data: data && typeof data === 'object' ? data : {} }; // a JSON null/number body reads as empty
   }
 
   // One sync pass: pull, merge, and push if this device has something the server lacks.
@@ -133,7 +139,8 @@ export function createSync({
       lastPull = now();
       if (meta.switched) {
         // Another account was signed in here before: show this account's own copy, never a mix.
-        apply(data.doc || starter());
+        apply(data.doc || starter(), { replace: true });
+        onSwitch(); // history kept outside the synced state (searches) is the other account's too
         meta = save({ cid: who.cid, version: data.doc ? data.version : null, epoch: data.doc ? data.epoch : null, base: data.doc ? sanitizeDoc(data.doc) : null });
       } else if (data.doc && data.version !== meta.version) {
         apply(mergeDocs(pick(getState()), data.doc, baseFor(meta, data), { isSeed }));
@@ -187,8 +194,9 @@ export function createSync({
   const pull = () => run({ pullFirst: true });
   const push = () => run({ pullFirst: false });
 
-  const unsubscribe = subscribe(() => {
-    if (applying || !account()) return;
+  const unsubscribe = subscribe((_state, info) => {
+    // A change another tab saved is that tab's to upload.
+    if (applying || info?.external || !account()) return;
     if (timer) clearTimer(timer);
     timer = setTimer(() => { timer = null; push(); }, delay);
   });

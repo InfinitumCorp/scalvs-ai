@@ -16,6 +16,9 @@
 // The browser signals (Sec-Fetch-*, Origin) can be imitated, so this is a toll for honest
 // agents, not access control. The per-IP rate limit in worker.js still applies to everyone.
 
+import { sha256 } from './_vault.js';
+
+const FACILITATOR_TIMEOUT_MS = 10_000;
 export const USDC_BASE = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 export const BASE_MAINNET = 'eip155:8453';
 export const DEFAULT_FACILITATOR = 'https://x402.org/facilitator';
@@ -86,7 +89,9 @@ export function paymentRequirements(config, request, description = 'SCALVS.ai AP
     amount: config.amount,
     asset: config.asset,
     payTo: config.payTo,
-    maxTimeoutSeconds: 60,
+    // Payment settles after the answer, so the signed authorization must outlive the longest run
+    // (a browse run may take 150 s, a streamed one longer).
+    maxTimeoutSeconds: 600,
     extra: { name: 'USD Coin', version: '2' },
     resource: request.url,
     description,
@@ -118,6 +123,36 @@ function challenge(config, request, error, baseHeaders = {}) {
   });
 }
 
+// A signed payment pays for one call. It is settled only after the call succeeds (failed calls are
+// never charged), so until then the same signature could be sent many times at once: each would pass
+// /verify and run, and only one would settle. A payment is therefore claimed before the call runs:
+// in this isolate at once, and in KV (CONNECT, when bound) for other isolates — best effort there,
+// since KV is eventually consistent. Released again if the call fails or does not settle.
+const claimed = new Set();
+const USED_TTL = 7 * 86400; // seconds; payment authorizations expire well before this
+// What makes two payments the same one: the signed authorization (payer + nonce), not the header
+// text, which can be re-encoded endlessly (spacing, key order) around the same signature.
+function paymentId(payload) {
+  const auth = payload?.payload?.authorization;
+  if (typeof auth?.from === 'string' && typeof auth?.nonce === 'string') return `${auth.from}:${auth.nonce}`.toLowerCase();
+  return JSON.stringify(payload?.payload ?? payload);
+}
+
+async function claim(env, payment) {
+  const key = `x402:used:${await sha256(payment)}`;
+  if (claimed.has(key)) return null;
+  claimed.add(key);
+  try {
+    if (env?.CONNECT && await env.CONNECT.get(key)) { claimed.delete(key); return null; }
+    await env?.CONNECT?.put(key, '1', { expirationTtl: USED_TTL });
+  } catch { /* KV down: the in-isolate claim still stops the simple replay */ }
+  return {
+    release: async () => { claimed.delete(key); try { await env?.CONNECT?.delete(key); } catch { /* expires anyway */ } },
+    // Settled: the facilitator now refuses this payment anyway; free the memory, keep the KV marker.
+    done: () => { claimed.delete(key); },
+  };
+}
+
 async function facilitatorCall(config, path, payload, requirements, fetchImpl) {
   const headers = { 'content-type': 'application/json' };
   if (config.facilitatorKey) headers.authorization = `Bearer ${config.facilitatorKey}`;
@@ -125,6 +160,8 @@ async function facilitatorCall(config, path, payload, requirements, fetchImpl) {
     method: 'POST',
     headers,
     body: JSON.stringify({ x402Version: 2, paymentPayload: payload, paymentRequirements: requirements }),
+    // A hung facilitator must not hold paying requests until the platform limit.
+    signal: AbortSignal.timeout(FACILITATOR_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`facilitator ${path} answered ${res.status}`);
   return res.json();
@@ -153,15 +190,34 @@ export async function withX402(request, env, run, { fetch: fetchImpl = globalThi
   } catch {
     return challenge(config, request, 'facilitator_unavailable', baseHeaders);
   }
-  const response = await run();
-  if (!response.ok) return response; // nothing delivered, nothing settled
+  const hold = await claim(env, paymentId(payload));
+  if (!hold) return challenge(config, request, 'payment_already_used', baseHeaders);
+  let response;
+  try { response = await run(); } catch (e) { await hold.release(); throw e; }
+  if (!response.ok) { await hold.release(); return response; } // nothing delivered, nothing settled
+  // A stream answers 200 before the model has said anything. Agents pay for an answer, so read it
+  // to the end first and settle only if it finished without an error.
+  if ((response.headers.get('content-type') || '').includes('text/event-stream')) {
+    let text;
+    try { text = await response.text(); } catch { text = ''; }
+    const types = [...text.matchAll(/^data: *(\{.*)$/gm)].map((m) => { try { return JSON.parse(m[1]).type; } catch { return null; } });
+    response = new Response(text, { status: response.status, headers: response.headers });
+    if (!types.includes('done') || types.includes('error')) { await hold.release(); return response; }
+  }
+  // Not settled means not delivered: stop the answer so nothing keeps generating it.
+  const refuse = async (reason) => {
+    await hold.release();
+    response.body?.cancel().catch(() => {});
+    return challenge(config, request, reason, baseHeaders);
+  };
   let settled;
   try {
     settled = await facilitatorCall(config, '/settle', payload, requirements, fetchImpl);
   } catch {
-    return challenge(config, request, 'settlement_failed', baseHeaders);
+    return refuse('settlement_failed');
   }
-  if (!settled?.success) return challenge(config, request, settled?.errorReason || 'settlement_failed', baseHeaders);
+  if (!settled?.success) return refuse(settled?.errorReason || 'settlement_failed');
+  hold.done();
   const out = new Headers(response.headers);
   out.set('PAYMENT-RESPONSE', b64encode(settled));
   out.set('Access-Control-Expose-Headers', EXPOSE);

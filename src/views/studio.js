@@ -4,6 +4,7 @@ import { esc, toast } from '../ui.js';
 import { syncAgentSchedule } from '../agent-schedule.js';
 
 let draft = null;       // agent being created/edited
+let typed = null;       // what is in its form right now: any state update re-renders the page
 let teamDraft = null;   // { name, agentIds: [] }
 
 const tplOf = (id) => TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
@@ -26,9 +27,9 @@ function agentCard(a) {
       <span class="${a.approval ? 'on' : ''}">● Approval ${a.approval ? 'required' : 'not required'}</span>
     </div>
     <div class="row gap">
-      <a class="btn primary sm" href="#/command?agent=${a.id}">Run</a>
-      <button class="btn sm" data-action="edit-agent" data-id="${a.id}">Edit</button>
-      <button class="btn ghost sm" data-action="delete-agent" data-id="${a.id}" aria-label="Delete ${esc(a.name)}">Delete</button>
+      <a class="btn primary sm" href="#/command?agent=${esc(a.id)}">Run</a>
+      <button class="btn sm" data-action="edit-agent" data-id="${esc(a.id)}">Edit</button>
+      <button class="btn ghost sm" data-action="delete-agent" data-id="${esc(a.id)}" aria-label="Delete ${esc(a.name)}">Delete</button>
     </div>
   </article>`;
 }
@@ -36,6 +37,7 @@ function agentCard(a) {
 function editor() {
   if (!draft) return '';
   const t = tplOf(draft.template);
+  const v = { ...draft, ...typed };
   return `
   <section class="panel editor" aria-label="Agent editor">
     <div class="panel-head">
@@ -43,22 +45,22 @@ function editor() {
       <button class="btn ghost sm" data-action="close-editor">Cancel</button>
     </div>
     <form id="agent-form" class="form">
-      <label>Name<input name="name" required maxlength="40" value="${esc(draft.name)}" placeholder="e.g. Atlas"></label>
-      <label>Role<input name="role" required maxlength="200" value="${esc(draft.role)}"></label>
-      <label>Instructions<textarea name="instructions" rows="3" maxlength="2000" placeholder="How should this agent work? Tone, rules, sources…">${esc(draft.instructions)}</textarea></label>
+      <label>Name<input name="name" required maxlength="40" value="${esc(v.name)}" placeholder="e.g. Atlas"></label>
+      <label>Role<input name="role" required maxlength="200" value="${esc(v.role)}"></label>
+      <label>Instructions<textarea name="instructions" rows="3" maxlength="2000" placeholder="How should this agent work? Tone, rules, sources…">${esc(v.instructions)}</textarea></label>
       <fieldset>
         <legend>Tools</legend>
         <div class="checks">
-          ${ALL_TOOLS.map((tool) => `<label class="check"><input type="checkbox" name="tools" value="${esc(tool)}" ${draft.tools.includes(tool) ? 'checked' : ''}> ${esc(tool)}</label>`).join('')}
+          ${ALL_TOOLS.map((tool) => `<label class="check"><input type="checkbox" name="tools" value="${esc(tool)}" ${v.tools.includes(tool) ? 'checked' : ''}> ${esc(tool)}</label>`).join('')}
         </div>
       </fieldset>
       <div class="grid2">
-        <label class="check"><input type="checkbox" name="memory" ${draft.memory ? 'checked' : ''}> Use the Nexus Context Vault</label>
-        <label class="check"><input type="checkbox" name="approval" ${draft.approval ? 'checked' : ''}> Require my approval before finishing</label>
+        <label class="check"><input type="checkbox" name="memory" ${v.memory ? 'checked' : ''}> Use the Nexus Context Vault</label>
+        <label class="check"><input type="checkbox" name="approval" ${v.approval ? 'checked' : ''}> Require my approval before finishing</label>
       </div>
       <label>Schedule
         <select name="schedule">
-          ${['none', 'hourly', 'daily', 'weekly'].map((s) => `<option value="${s}" ${draft.schedule === s ? 'selected' : ''}>${s === 'none' ? 'On demand' : s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
+          ${['none', 'hourly', 'daily', 'weekly'].map((s) => `<option value="${s}" ${v.schedule === s ? 'selected' : ''}>${s === 'none' ? 'On demand' : s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
         </select>
       </label>
       <div class="row gap"><button class="btn primary" type="submit">${draft.id ? 'Save changes' : 'Create agent'}</button></div>
@@ -68,14 +70,14 @@ function editor() {
 
 function teams() {
   const s = getState();
-  const byId = Object.fromEntries(s.agents.map((a) => [a.id, a]));
+  const byId = new Map(s.agents.map((a) => [a.id, a])); // a Map: a team member id "constructor" read Object as the agent
   const list = s.teams.map((tm) => `
     <li class="team">
       <div><strong>${esc(tm.name)}</strong>
-      <span class="muted small">${tm.agentIds.map((id) => esc(byId[id]?.name || 'deleted')).join(' → ')}</span></div>
+      <span class="muted small">${tm.agentIds.map((id) => esc(byId.get(id)?.name || 'deleted')).join(' → ')}</span></div>
       <div class="row gap">
-        <a class="btn sm primary" href="#/command?team=${tm.id}">Run</a>
-        <button class="btn ghost sm" data-action="delete-team" data-id="${tm.id}">Delete</button>
+        <a class="btn sm primary" href="#/command?team=${esc(tm.id)}">Run</a>
+        <button class="btn ghost sm" data-action="delete-team" data-id="${esc(tm.id)}">Delete</button>
       </div>
     </li>`).join('');
 
@@ -85,7 +87,7 @@ function teams() {
       <p class="small muted">Pick agents in the order /CNDCTR/ should run them. Each one builds on the previous output.</p>
       <div class="chips pick">${s.agents.map((a) => {
         const pos = teamDraft.agentIds.indexOf(a.id);
-        return `<button type="button" class="chip ${pos >= 0 ? 'sel' : ''}" data-action="team-toggle" data-id="${a.id}">${pos >= 0 ? `${pos + 1}. ` : ''}${esc(a.name)}</button>`;
+        return `<button type="button" class="chip ${pos >= 0 ? 'sel' : ''}" data-action="team-toggle" data-id="${esc(a.id)}">${pos >= 0 ? `${pos + 1}. ` : ''}${esc(a.name)}</button>`;
       }).join('')}</div>
       <div class="row gap"><button class="btn primary" type="submit">Save team</button><button type="button" class="btn ghost" data-action="team-cancel">Cancel</button></div>
     </form>` : `<button class="btn" data-action="team-new" ${s.agents.length < 2 ? 'disabled' : ''}>New team</button>`;
@@ -116,7 +118,7 @@ export function render() {
     </div>
     <div class="templates">
       ${TEMPLATES.map((t) => `
-        <button class="tpl" data-action="new-agent" data-id="${t.id}" ${atLimit ? 'disabled' : ''}>
+        <button class="tpl" data-action="new-agent" data-id="${esc(t.id)}" ${atLimit ? 'disabled' : ''}>
           <span class="glyph" aria-hidden="true">${t.glyph}</span>
           <span class="tpl-name">${t.name}</span>
           <span class="small muted">${esc(t.tools.join(' · '))}</span>
@@ -135,7 +137,28 @@ export function render() {
   ${teams()}`;
 }
 
+function readAgentForm(form) {
+  const fd = new FormData(form);
+  return {
+    name: String(fd.get('name') ?? ''),
+    role: String(fd.get('role') ?? ''),
+    instructions: String(fd.get('instructions') ?? ''),
+    tools: fd.getAll('tools'),
+    memory: fd.get('memory') === 'on',
+    approval: fd.get('approval') === 'on',
+    schedule: fd.get('schedule'),
+  };
+}
+
 export function bind(root, rerender) {
+  const remember = (e) => {
+    const form = e.target.closest?.('form');
+    if (form?.id === 'agent-form') typed = readAgentForm(form);
+    else if (form?.id === 'team-form' && teamDraft && e.target.name === 'name') teamDraft.name = e.target.value;
+  };
+  root.addEventListener('input', remember);
+  root.addEventListener('change', remember);
+
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -143,15 +166,17 @@ export function bind(root, rerender) {
     const s = getState();
     if (action === 'new-agent') {
       const t = tplOf(id);
+      typed = null;
       draft = { template: t.id, name: '', role: t.role, instructions: '', tools: [...t.tools], memory: true, approval: t.id === 'sales', schedule: 'none' };
       rerender();
       root.querySelector('#agent-form input[name=name]')?.focus();
     } else if (action === 'edit-agent') {
+      typed = null;
       draft = structuredClone(s.agents.find((a) => a.id === id));
       rerender();
       root.querySelector('.editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (action === 'close-editor') {
-      draft = null; rerender();
+      draft = null; typed = null; rerender();
     } else if (action === 'delete-agent') {
       const a = s.agents.find((x) => x.id === id);
       if (a && confirm(`Delete ${a.name}? Teams using it will skip it.`)) {
@@ -166,7 +191,6 @@ export function bind(root, rerender) {
     } else if (action === 'team-toggle') {
       const i = teamDraft.agentIds.indexOf(id);
       if (i >= 0) teamDraft.agentIds.splice(i, 1); else teamDraft.agentIds.push(id);
-      teamDraft.name = root.querySelector('#team-form input[name=name]')?.value ?? teamDraft.name;
       rerender();
     } else if (action === 'delete-team') {
       update((st) => { st.teams = st.teams.filter((t) => t.id !== id); });
@@ -178,15 +202,13 @@ export function bind(root, rerender) {
     const form = e.target;
     const fd = new FormData(form);
     if (form.id === 'agent-form') {
+      const fields = readAgentForm(form);
       const data = {
         ...draft,
-        name: fd.get('name').trim(),
-        role: fd.get('role').trim(),
-        instructions: fd.get('instructions').trim(),
-        tools: fd.getAll('tools'),
-        memory: fd.get('memory') === 'on',
-        approval: fd.get('approval') === 'on',
-        schedule: fd.get('schedule'),
+        ...fields,
+        name: fields.name.trim(),
+        role: fields.role.trim(),
+        instructions: fields.instructions.trim(),
       };
       const isNew = !data.id;
       // Recheck the plan limit on save: the draft may predate a plan change or another tab's agent.
@@ -195,6 +217,7 @@ export function bind(root, rerender) {
         if (getState().agents.length >= p.agents) { toast(`The ${p.label} plan allows ${p.agents} agents. Change plan to add more.`); return; }
       }
       draft = null;
+      typed = null;
       const before = isNew ? null : getState().agents.find((a) => a.id === data.id) || null;
       const saved = isNew ? { ...data, id: uid('agt'), createdAt: Date.now() } : data;
       update((st) => {
@@ -202,8 +225,9 @@ export function bind(root, rerender) {
         else st.agents = st.agents.map((a) => (a.id === data.id ? data : a));
       });
       toast(isNew ? `${data.name} is ready` : 'Changes saved');
-      // Hourly, daily and weekly agents run on the server's automations cron.
-      syncAgentSchedule(before, saved).catch((err) => toast(err.message));
+      // Hourly, daily and weekly agents run on the server's automations cron. An agent deleted
+      // meanwhile (another device, via sync) was not saved, so it must not get a schedule either.
+      if (isNew || before) syncAgentSchedule(before, saved).catch((err) => toast(err.message));
     } else if (form.id === 'team-form') {
       if (teamDraft.agentIds.length < 2) { toast('Pick at least two agents'); return; }
       const name = fd.get('name').trim();

@@ -78,11 +78,12 @@ function historyBlock(history) {
   return history.map((h) => `Q: ${h.q}\nA: ${h.a}`).join('\n\n');
 }
 
-async function planQueries(env, q, history, pro) {
+async function planQueries(env, q, history, pro, signal) {
   const prior = history.length ? `Earlier in this conversation:\n${historyBlock(history)}\n\n` : '';
   const { output } = await generate({
     env,
     key: process.env.ANTHROPIC_API_KEY,
+    signal,
     system: 'You write web search engine queries. Reply with the queries only, one per line, no numbering, no commentary.',
     user: `${prior}Today is ${today()}.\nQuestion: ${q}\n\nWrite ${pro ? 'up to 3 short, different' : '1 short'} web search ${pro ? 'queries that together answer' : 'query that answers'} the question. Make each one self-contained (resolve words like "it" or "they" from the conversation). Add the year when the question is about recent events.`,
   });
@@ -106,22 +107,36 @@ function answerPrompt(q, sources, history) {
   return { system, user: `${prior}Question: ${q}\n\nSources:\n${block}` };
 }
 
-// Reads the minimal SSE contract from streamCompletion.
-async function readEvents(res, onEvent) {
+// Reads the minimal SSE contract from streamCompletion. CRLF line ends are accepted, and a last
+// event without the closing blank line (an upstream that just ends) is still delivered.
+export async function readEvents(res, onEvent) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let cut;
-    while ((cut = buffer.indexOf('\n\n')) !== -1) {
-      const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
-      buffer = buffer.slice(cut + 2);
-      if (!line) continue;
-      try { onEvent(JSON.parse(line.slice(5))); } catch { /* skip */ }
+  const emit = (block) => {
+    const line = block.split('\n').find((l) => l.startsWith('data:'));
+    if (!line) return;
+    try { onEvent(JSON.parse(line.slice(5))); } catch { /* skip */ }
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      // A lone trailing CR may be the first half of a CRLF in the next chunk: keep it raw.
+      const hold = buffer.endsWith('\r') ? '\r' : '';
+      buffer = buffer.slice(0, buffer.length - hold.length).replace(/\r\n?/g, '\n') + hold;
+      let cut;
+      while ((cut = buffer.indexOf('\n\n')) !== -1) {
+        emit(buffer.slice(0, cut));
+        buffer = buffer.slice(cut + 2);
+      }
     }
+    buffer = (buffer + decoder.decode()).replace(/\r\n?/g, '\n');
+    if (buffer.trim()) emit(buffer);
+  } finally {
+    // Stopped or failed part-way: release the model stream so the upstream call ends too.
+    reader.cancel().catch(() => {});
   }
 }
 
@@ -155,7 +170,7 @@ export async function POST(request, env, ctx) {
         if (depth === 'pro' || history.length) {
           send({ type: 'status', stage: 'planning' });
           try {
-            const planned = await planQueries(env, q, history, depth === 'pro');
+            const planned = await planQueries(env, q, history, depth === 'pro', gone.signal);
             if (planned.length) queries = depth === 'pro' && !history.length ? [q, ...planned].slice(0, 4) : planned;
           } catch { /* plan failed: search the question as typed */ }
           send({ type: 'queries', queries });

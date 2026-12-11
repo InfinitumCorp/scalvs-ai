@@ -22,10 +22,21 @@ export function toAnthropicBody(body, model) {
   if (body.stream) out.stream = true;
   if (body.temperature != null) out.temperature = body.temperature;
   if (body.tools?.length) out.tools = body.tools.map((t) => ({ name: t.function.name, description: t.function.description, input_schema: t.function.parameters || { type: 'object', properties: {} } }));
+  else {
+    // The tool loop's last request offers no tools, but the Messages API refuses a history with
+    // tool calls unless they are declared: name them, and forbid calling any.
+    const used = [...new Set(messages.flatMap((m) => m.content).filter((b) => b.type === 'tool_use').map((b) => b.name))];
+    if (used.length) {
+      out.tools = used.map((name) => ({ name, input_schema: { type: 'object', properties: {} } }));
+      out.tool_choice = { type: 'none' };
+    }
+  }
   return out;
 }
 
 const STOP = { end_turn: 'stop', max_tokens: 'length', tool_use: 'tool_calls', stop_sequence: 'stop' };
+// Own keys only: an unexpected stop_reason (even one naming an inherited property) maps to 'stop'.
+const stopOf = (reason) => (typeof reason === 'string' && Object.hasOwn(STOP, reason) ? STOP[reason] : 'stop');
 
 /** Anthropic Messages response JSON -> neutral chat completion JSON. */
 export function fromAnthropicMessage(data, model) {
@@ -35,7 +46,7 @@ export function fromAnthropicMessage(data, model) {
   const content = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
   return {
     model: data?.model || model,
-    choices: [{ index: 0, finish_reason: STOP[data?.stop_reason] || 'stop', message: { role: 'assistant', content, ...(tool_calls.length ? { tool_calls } : {}) } }],
+    choices: [{ index: 0, finish_reason: stopOf(data?.stop_reason), message: { role: 'assistant', content, ...(tool_calls.length ? { tool_calls } : {}) } }],
     usage: data?.usage ? { prompt_tokens: data.usage.input_tokens, completion_tokens: data.usage.output_tokens } : undefined,
   };
 }
@@ -59,7 +70,7 @@ export function fromAnthropicStream(res, model) {
         } else if (ev.type === 'content_block_delta') {
           if (ev.delta?.type === 'text_delta') ctl.enqueue(sse({ content: ev.delta.text }));
           else if (ev.delta?.type === 'input_json_delta') ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, function: { arguments: ev.delta.partial_json } }] }));
-        } else if (ev.type === 'message_delta') ctl.enqueue(sse({}, STOP[ev.delta?.stop_reason] || 'stop'));
+        } else if (ev.type === 'message_delta') ctl.enqueue(sse({}, stopOf(ev.delta?.stop_reason)));
         else if (ev.type === 'message_stop') ctl.enqueue(enc.encode(`data: [DONE]${NL}${NL}`));
       }
     },

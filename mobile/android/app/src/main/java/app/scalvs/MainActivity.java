@@ -36,11 +36,33 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) return;
         WebView web = getBridge().getWebView();
         if (web == null) return;
-        String banner = BuildConfig.ADMOB_BANNER_ID.replace("\\", "\\\\").replace("'", "\\'");
-        String js = "window.SCALVS_ADS_DEBUG=" + (BuildConfig.DEBUG ? "true" : "false")
-            + ";window.SCALVS_ADS_ENABLED=" + (BuildConfig.ADS_ENABLED ? "true" : "false")
-            + ";window.SCALVS_ADMOB_BANNER_ID='" + banner + "';"
+        web.evaluateJavascript(adsConfigScript(BuildConfig.DEBUG, BuildConfig.ADS_ENABLED, BuildConfig.ADMOB_BANNER_ID), null);
+    }
+
+    /** The script injectAdsConfig runs; pure so it can be unit tested. */
+    static String adsConfigScript(boolean debug, boolean adsEnabled, String bannerId) {
+        return "window.SCALVS_ADS_DEBUG=" + (debug ? "true" : "false")
+            + ";window.SCALVS_ADS_ENABLED=" + (adsEnabled ? "true" : "false")
+            + ";window.SCALVS_ADMOB_BANNER_ID='" + jsString(bannerId) + "';"
             + "window.startScalvsAds&&window.startScalvsAds();";
-        web.evaluateJavascript(js, null);
+    }
+
+    /** Escapes a value for a single-quoted JavaScript string literal. */
+    static String jsString(String value) {
+        if (value == null) return "";
+        StringBuilder out = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\': out.append("\\\\"); break;
+                case '\'': out.append("\\'"); break;
+                case '\n': out.append("\\n"); break;
+                case '\r': out.append("\\r"); break;
+                case ' ': out.append("\\u2028"); break;
+                case ' ': out.append("\\u2029"); break;
+                default: out.append(c);
+            }
+        }
+        return out.toString();
     }
 }

@@ -178,6 +178,25 @@ test("a shared browser: the next account sees its own copy, never the previous a
   assert.deepEqual(again.state.agents.map((x) => x.name), ['A private']);
 });
 
+test("a shared browser: none of the previous account's history stays or is uploaded to the next one", async () => {
+  const env = makeEnv();
+  const handler = createSyncHandler({ verify });
+  const storage = new Map();
+  const a = device(handler, env, 'cid_a', [], storage);
+  await a.s.pull();
+  // Past the sync budget, private and running items never reach A's server copy.
+  const run = (i, extra = {}) => ({ id: `run_${i}`, title: 't', task: `A secret ${i}`, status: 'completed', createdAt: 1000 + i, steps: [], ...extra });
+  a.edit((st) => { st.runs = [run(900, { private: true }), run(901, { status: 'running' }), ...Array.from({ length: 40 }, (_, i) => run(i))]; });
+  await a.s.flush();
+  const b = device(handler, env, 'cid_b', [], storage);
+  b.edit((st) => { st.runs = a.state.runs; });
+  assert.equal(await b.s.pull(), 'synced');
+  assert.deepEqual(b.state.runs, []);
+  const other = device(handler, env, 'cid_b', []);
+  await other.s.pull();
+  assert.deepEqual(other.state.runs || [], []);
+});
+
 test('an edit made while a save is in flight survives the 409 merge', async () => {
   const env = makeEnv();
   const handler = createSyncHandler({ verify });
@@ -394,11 +413,79 @@ test('a failed save is retried with backoff until it goes through', async () => 
   });
   assert.equal(await s.pull(), 'error');
   assert.equal(timers.at(-1).ms, 15000);
-  timers.at(-1).fn(); await s.flush().catch(() => {}); await new Promise((r) => setTimeout(r, 10));
+  // Each retry seals the record with WebCrypto; on a busy machine that takes
+  // longer than a fixed 10-20 ms sleep, so wait for the outcome instead.
+  const waitFor = async (pred) => {
+    for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  const before = timers.length;
+  timers.at(-1).fn(); await s.flush().catch(() => {});
+  await waitFor(() => timers.length > before);
   assert.equal(timers.at(-1).ms, 30000);
-  timers.at(-1).fn(); await new Promise((r) => setTimeout(r, 20));
+  timers.at(-1).fn();
+  await waitFor(() => s.status() === 'synced');
   assert.equal(s.status(), 'synced');
   const n = timers.length;
   await s.push();
   assert.equal(timers.length, n); // nothing more scheduled once synced
+});
+
+test('keepalive is used only when the save fits the 64 KB keepalive limit in bytes (Cyrillic is 2 bytes a character)', async () => {
+  const env = makeEnv();
+  const real = client(createSyncHandler({ verify }), env);
+  const ru = 'Проверка памяти агента. '.repeat(40); // ~1 KB chars, ~1.8 KB bytes
+  // ~40K characters but ~70K bytes: under 60K by string length, over the browser's limit in bytes.
+  const state = { agents: [], teams: [], vault: Array.from({ length: 40 }, (_, i) => ({ id: `v${i}`, title: `Заметка ${i}`, text: ru, createdAt: i })), runs: [] };
+  const sent = [];
+  const s = createSync({
+    getState: () => state, update: (fn) => fn(state), subscribe: () => () => {},
+    token: () => tokenFor('cid_ru'),
+    // Browsers reject a keepalive request body over 64 KB with a TypeError.
+    fetch: async (url, init = {}) => {
+      const bytes = init.body ? new TextEncoder().encode(init.body).length : 0;
+      sent.push({ keepalive: Boolean(init.keepalive), bytes });
+      if (init.keepalive && bytes > 65536) throw new TypeError('Failed to fetch');
+      return real(url, init);
+    },
+    storage: { getItem: () => null, setItem: () => {} },
+    setTimer: () => 0, clearTimer: () => {},
+  });
+  assert.equal(await s.pull(), 'synced');
+  const post = sent.find((r) => r.bytes > 0);
+  assert.ok(post.bytes > 60_000, `test doc is big enough in bytes (${post.bytes})`);
+  assert.equal(post.keepalive, false);
+});
+
+test('an oversized sync body is refused without being read whole', async () => {
+  const env = makeEnv();
+  const handle = createSyncHandler({ verify });
+  let pulled = 0;
+  const chunk = new TextEncoder().encode('x'.repeat(64 * 1024));
+  const body = new ReadableStream({ pull(c) { pulled++; if (pulled > 400) c.close(); else c.enqueue(chunk); } });
+  const res = await handle(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { authorization: `Bearer ${tokenFor('cid_a')}` }, body, duplex: 'half' }), env);
+  assert.equal(res.status, 413);
+  assert.ok(pulled < 40, `pulled ${pulled} chunks`);
+});
+
+test('sanitizeDoc drops items whose id is missing or not a string', () => {
+  const out = sanitizeDoc({
+    agents: [agent(undefined, 'No id'), agent(123, 'Number id'), agent('a1', 'A')],
+    teams: [{ name: 'T', agentIds: ['a1'] }],
+    vault: [{ text: 'note' }, { id: 7, text: 'n' }],
+  });
+  assert.deepEqual(out.agents.map((a) => a.id), ['a1']);
+  assert.deepEqual(out.teams, []);
+  assert.deepEqual(out.vault, []);
+});
+
+test('a forecast whose ReportAgent chat outgrows the limit stays synced with its newest messages', () => {
+  const long = (i) => ({ role: i % 2 ? 'assistant' : 'user', content: `${i} ${'x'.repeat(7000)}` });
+  const f = { id: 'f1', createdAt: 1, mode: 'live', job: { status: 'completed', report: 'r'.repeat(20000) }, chat: [0, 1, 2, 3, 4, 5].map(long) };
+  const [synced] = sanitizeDoc({ forecasts: [f] }).forecasts;
+  assert.ok(synced, 'the forecast is still part of the synced copy');
+  assert.ok(synced.chat.length >= 1 && synced.chat.length < 6);
+  assert.equal(synced.chat.at(-1).content, f.chat.at(-1).content);
+  // So the next save from the device that chatted does not delete it elsewhere.
+  const before = sanitizeDoc({ forecasts: [{ ...f, chat: [] }] });
+  assert.equal(mergeDocs(before, sanitizeDoc({ forecasts: [f] }), before).forecasts.length, 1);
 });

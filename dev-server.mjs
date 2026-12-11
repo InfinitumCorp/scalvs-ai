@@ -40,13 +40,15 @@ const TYPES = {
 };
 
 createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url;
+  // A malformed Host header must not take the server down.
+  try { url = new URL(req.url, `http://${req.headers.host}`); } catch { res.writeHead(400).end(); return; }
   try {
     const isConnectors = url.pathname.startsWith('/api/connectors') || url.pathname === '/api/oauth/callback';
     const isAutomations = url.pathname.startsWith('/api/automations');
     const api = isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : APIS[url.pathname];
     if (api) {
-      const handler = api[req.method];
+      const handler = Object.hasOwn(api, req.method) && typeof api[req.method] === 'function' ? api[req.method] : null;
       if (!handler) { res.writeHead(405).end(); return; }
       const chunks = [];
       for await (const c of req) chunks.push(c);
@@ -81,11 +83,22 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': TYPES['.js'] }).end(browserConfig());
       return;
     }
+    // The dev server serves the checkout itself (on every interface): never its dotfiles (.env,
+    // .dev.vars, .git, .wrangler state), local data or dependencies.
+    const parts = path.split(/[/\\]+/).filter(Boolean);
+    if (parts.some((p) => p.startsWith('.')) || ['data', 'node_modules'].includes(parts[0])) throw new Error('not found');
     const file = join(ROOT, path);
     if (!file.startsWith(ROOT) || !(await stat(file)).isFile()) throw new Error('not found');
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
     res.end(await readFile(file));
-  } catch {
+  } catch (err) {
+    if (res.headersSent) { res.end(); return; }
+    // An API that throws is a server error (as on the Worker), not a missing file.
+    if (url.pathname.startsWith('/api/')) {
+      console.error('api error', url.pathname, String(err?.message || err).slice(0, 300));
+      res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Something went wrong. Please try again.' }));
+      return;
+    }
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
   }
 }).listen(PORT, () => {

@@ -14,6 +14,8 @@ let base;
 let server;
 const challenges = new Map();
 const calls = [];
+const refreshes = [];
+const usedRefresh = new Set();
 const TOOLS = [
   { name: 'search_notes', description: 'Search notes', inputSchema: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] }, annotations: { readOnlyHint: true } },
   { name: 'create_note', description: 'Create a note', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, annotations: { readOnlyHint: false } },
@@ -28,6 +30,11 @@ function rpc(req, res, body, { sse = false } = {}) {
   else if (msg.method === 'tools/list') result = { tools: TOOLS };
   else if (msg.method === 'tools/call') { calls.push(msg.params); result = { content: [{ type: 'text', text: `found: ${msg.params.arguments.q}` }] }; }
   const reply = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result });
+  if (msg.method === 'tools/call' && msg.params.arguments?.q === 'slow' && !rpc.slowDone) {
+    rpc.slowDone = true; // answer once, a little later (a slow remote tool)
+    setTimeout(() => rpc(req, res, body, { sse }), 150);
+    return;
+  }
   if (sse && msg.method === 'tools/call') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-1' });
     res.end(`event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}\n\nevent: message\ndata: ${reply}\n\n`);
@@ -74,6 +81,14 @@ before(async () => {
           return res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'invalid_grant' }));
         }
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: 'good-token', refresh_token: 'r1', expires_in: 3600, token_type: 'Bearer' }));
+      }
+      if (p.get('grant_type') === 'refresh_token' && p.get('refresh_token').startsWith('rot-')) {
+        // Rotating refresh tokens: each one works once.
+        refreshes.push(p.get('refresh_token'));
+        if (usedRefresh.has(p.get('refresh_token'))) return res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'invalid_grant' }));
+        usedRefresh.add(p.get('refresh_token'));
+        await new Promise((r) => setTimeout(r, 30));
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: `fresh-${refreshes.length}`, refresh_token: `rot-${refreshes.length}`, expires_in: 3600 }));
       }
     }
     res.writeHead(404).end();
@@ -274,4 +289,94 @@ test('connector calls from a scheduled automation are audited as "automation"', 
   const audit = await (await handle(new Request(`${APP}/api/connectors/audit`, { headers: { authorization: 'Bearer tok-w' } }), {})).json();
   assert.equal(audit.audit[0].via, 'automation');
   useCidVerifier(null);
+});
+
+test('a write tool named after an Object.prototype key is not switched on by default', async () => {
+  const { allowed } = await import('../api/connectors.js');
+  for (const name of ['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    assert.equal(allowed({ perms: {} }, { name, annotations: { readOnlyHint: false } }), false, name);
+  }
+  assert.equal(allowed({ perms: { create_note: true } }, { name: 'create_note', annotations: { readOnlyHint: false } }), true);
+});
+
+test('a malformed percent-encoded path is a 400, not a crash', async () => {
+  const r = await call('/api/connectors/%E0%A4%A/connect', { method: 'POST', body: {} });
+  assert.equal(r.status, 400);
+});
+
+test('a disconnect made while a tool call is in flight stays disconnected', async () => {
+  const { connections } = await (await call('/api/connectors')).json();
+  const id = Object.keys(connections).find((k) => connections[k].tools?.some((t) => t.name === 'search_notes'));
+  assert.ok(id);
+  rpc.slowDone = false;
+  const pending = call(`/api/connectors/${id}/call`, { method: 'POST', body: { tool: 'search_notes', args: { q: 'slow' } } });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal((await call(`/api/connectors/${id}/disconnect`, { method: 'POST', body: {} })).status, 200);
+  assert.equal((await pending).status, 200);
+  const after = await (await call('/api/connectors')).json();
+  assert.equal(after.connections[id], undefined, 'the slow call did not bring the connection back');
+});
+
+test('OAuth fetches check every redirect hop, and POSTs never follow redirects', async () => {
+  const { safeFetch } = await import('../api/_oauth.js');
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push([String(url), init.redirect]);
+    if (String(url).endsWith('/hop')) return new Response(null, { status: 302, headers: { location: 'http://10.0.0.5/meta' } });
+    if (String(url).endsWith('/token')) return new Response(null, { status: 307, headers: { location: 'https://example.org/steal' } });
+    if (String(url).endsWith('/ok-hop')) return new Response(null, { status: 301, headers: { location: '/final' } });
+    return new Response('{}', { status: 200 });
+  };
+  try {
+    await assert.rejects(safeFetch('https://example.com/hop', {}, {}), /public|https/);
+    await assert.rejects(safeFetch('https://example.com/token', { method: 'POST', body: 'client_secret=s' }, {}), /redirect/);
+    assert.equal((await safeFetch('https://example.com/ok-hop', {}, {})).status, 200);
+    assert.ok(seen.every(([, r]) => r === 'manual'));
+    assert.ok(!seen.some(([u]) => u.includes('10.0.0.5') || u.includes('steal')), JSON.stringify(seen));
+    assert.equal(seen.at(-1)[0], 'https://example.com/final');
+  } finally { globalThis.fetch = real; }
+});
+
+test('parallel tool calls share one token refresh (rotating refresh tokens stay valid)', async () => {
+  const { withToken } = await import('../api/connectors.js');
+  const conn = { id: 'rot', auth: 'oauth', client: { client_id: 'cid-123', auth_method: 'none' }, oauth: { token_endpoint: `${base}/token` },
+    tokens: { access_token: 'old', refresh_token: 'rot-0', expires_at: Date.now() - 1 } };
+  const seen = await Promise.all([1, 2, 3].map(() => withToken({}, {}, conn, async (c) => c.tokens.access_token)));
+  assert.deepEqual(refreshes, ['rot-0']);
+  assert.deepEqual(seen, ['fresh-1', 'fresh-1', 'fresh-1']);
+  assert.equal(conn.error, undefined);
+  // Two calls whose token is rejected at once: one refresh, both retry with the new token.
+  let n = 0;
+  const rejectOld = async (c) => {
+    if (c.tokens.access_token === 'fresh-1') { n++; await new Promise((r) => setTimeout(r, 5)); const e = new Error('401'); e.auth = true; throw e; }
+    return c.tokens.access_token;
+  };
+  const again = await Promise.all([withToken({}, {}, conn, rejectOld), withToken({}, {}, conn, rejectOld)]);
+  assert.equal(n, 2);
+  assert.deepEqual(refreshes, ['rot-0', 'rot-1']);
+  assert.deepEqual(again, ['fresh-2', 'fresh-2']);
+  assert.equal(conn.error, undefined);
+});
+
+test('two runs holding the same rotating refresh token: the one that loses does not mark the connector expired', async () => {
+  const { loadRecord, saveRecord } = await import('../api/_vault.js');
+  const sid = 'r'.repeat(43);
+  const entry = { id: 'custom_race', name: 'Race', url: `${base}/mcp`, kind: 'mcp' };
+  const conn = { id: entry.id, name: entry.name, auth: 'oauth', connectedAt: 1, client: { client_id: 'cid-123', auth_method: 'none' }, oauth: { token_endpoint: `${base}/token` },
+    tokens: { access_token: 'stale', refresh_token: 'rot-race' }, tools: [TOOLS[0]] };
+  await saveRecord({}, sid, { custom: [entry], connections: { [entry.id]: conn } });
+  const request = () => new Request(`${APP}/api/run`, { headers: { cookie: `scalvs_sid=${sid}` } });
+  const first = await agentTools(request(), {});
+  const second = await agentTools(request(), {});
+  await first.tools[0].run({ q: 'a' }).catch(() => {});
+  // Stored at once, not only when the whole run ends: the old refresh token is already used up.
+  const rotated = (await loadRecord({}, sid)).connections[entry.id].tokens.refresh_token;
+  assert.notEqual(rotated, 'rot-race');
+  await second.tools[0].run({ q: 'b' }).catch(() => {});
+  await second.save();
+  await first.save();
+  const stored = (await loadRecord({}, sid)).connections[entry.id];
+  assert.equal(stored.tokens.refresh_token, rotated);
+  assert.ok(!stored.error, stored.error);
 });

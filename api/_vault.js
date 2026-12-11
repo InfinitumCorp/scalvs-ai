@@ -108,6 +108,14 @@ const memoryKv = {
   async get(k) { const v = memory.get(k); if (!v) return null; if (v.exp && v.exp < Date.now()) { memory.delete(k); return null; } return v.value; },
   async put(k, value, opts = {}) { memory.set(k, { value, exp: opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : 0 }); },
   async delete(k) { memory.delete(k); },
+  // Same shape as Workers KV list(): keys sorted, one page (cursor support kept minimal for dev/tests).
+  async list({ prefix = '', limit = 1000, cursor } = {}) {
+    const names = [...memory.keys()].filter((k) => k.startsWith(prefix)).sort();
+    const from = cursor ? Number(cursor) : 0;
+    const page = names.slice(from, from + limit);
+    const done = from + limit >= names.length;
+    return { keys: page.map((name) => ({ name })), list_complete: done, ...(done ? {} : { cursor: String(from + limit) }) };
+  },
 };
 export const kv = (env) => env?.CONNECT || memoryKv;
 
@@ -195,11 +203,13 @@ export async function takePending(env, state) {
 // Custom connectors and OAuth metadata point the Worker at URLs from the internet:
 // only public https endpoints are allowed. SCALVS_ALLOW_LOCAL=1 (tests, local dev)
 // also allows http://localhost.
-const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
+const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^192\.0\.0\./, /^192\.0\.2\./, /^198\.1[89]\./, /^198\.51\.100\./, /^203\.0\.113\./, /^(22[4-9]|2[3-5]\d)\./];
 export function checkUrl(value, env) {
   let u;
   try { u = new URL(value); } catch { throw new Error('Enter a full URL, starting with https://'); }
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  // "localhost." (trailing dot) is the same host as "localhost".
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   if (local && cfg(env, 'SCALVS_ALLOW_LOCAL') === '1') return u;
   if (u.protocol !== 'https:') throw new Error('Connector URLs must use https://');
@@ -209,4 +219,23 @@ export function checkUrl(value, env) {
     throw new Error('That address is not a public server');
   }
   return u;
+}
+
+/** The body as UTF-8 text, reading at most `max` bytes (the rest is never downloaded). */
+export async function readUpTo(res, max) {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let text = '';
+  let left = max;
+  try {
+    while (left > 0) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const part = value.length > left ? value.subarray(0, left) : value;
+      left -= part.length;
+      text += decoder.decode(part, { stream: true });
+    }
+  } finally { reader.cancel().catch(() => {}); }
+  return text + decoder.decode();
 }

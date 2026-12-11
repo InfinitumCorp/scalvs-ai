@@ -131,3 +131,86 @@ test('worker: agents are asked to pay on /api/*; the site, people and x402-off a
   assert.equal(page.status, 200);
   assert.equal(await page.text(), '<html>site</html>');
 });
+
+test('one signed payment runs one call: parallel replays are refused, a failed call frees it', async () => {
+  const m = new Map();
+  const env = { ...ON, CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } } };
+  const sig = encode({ x402Version: 2, payload: { signature: '0xreplay', nonce: String(Math.random()) } });
+  let runs = 0;
+  let open;
+  const gate = new Promise((r) => { open = r; });
+  const run = async () => { runs++; await gate; return ok(); };
+  const fac = facilitator({ isValid: true }, { success: true, transaction: '0x1' });
+  const all = Array.from({ length: 4 }, () => withX402(agent({ 'PAYMENT-SIGNATURE': sig }), env, run, { fetch: fac }));
+  await new Promise((r) => setTimeout(r, 20));
+  open();
+  const res = await Promise.all(all);
+  assert.equal(runs, 1);
+  assert.deepEqual(res.map((r) => r.status).sort(), [200, 402, 402, 402]);
+  assert.equal(decode(res.find((r) => r.status === 402).headers.get('PAYMENT-REQUIRED')).error, 'payment_already_used');
+  // Another isolate later: the KV marker still refuses it.
+  assert.equal((await withX402(agent({ 'PAYMENT-SIGNATURE': sig }), env, ok, { fetch: fac })).status, 402);
+
+  const sig2 = encode({ x402Version: 2, payload: { signature: '0xretry', nonce: String(Math.random()) } });
+  assert.equal((await withX402(agent({ 'PAYMENT-SIGNATURE': sig2 }), env, () => new Response('x', { status: 500 }), { fetch: fac })).status, 500);
+  assert.equal((await withX402(agent({ 'PAYMENT-SIGNATURE': sig2 }), env, ok, { fetch: fac })).status, 200, 'a failed call does not use up the payment');
+});
+
+test('facilitator calls carry a timeout', async () => {
+  let signal;
+  await withX402(agent({ 'PAYMENT-SIGNATURE': encode({ n: Math.random() }) }), ON, ok, { fetch: async (url, init) => { signal = init.signal; return new Response(JSON.stringify({ isValid: false }), { status: 200 }); } });
+  assert.ok(signal instanceof AbortSignal);
+});
+
+test('an unexpected handler error is a JSON 500 with security headers, and its detail stays in the log', async () => {
+  const broken = { get: async () => { throw new Error('kv exploded: secret-detail'); }, put: async () => {}, delete: async () => {} };
+  const env = { CONNECT: broken, ASSETS: { fetch: () => new Response('') } };
+  const logged = [];
+  const realError = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const res = await worker.fetch(new Request('https://scalvs.app/api/automations', { headers: { cookie: `scalvs_sid=${'a'.repeat(43)}` } }), env, { waitUntil() {} });
+    assert.equal(res.status, 500);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    const body = await res.json();
+    assert.ok(!JSON.stringify(body).includes('secret-detail'));
+    assert.ok(logged.some((l) => l.includes('kv exploded')));
+  } finally { console.error = realError; }
+});
+
+test('the same signed authorization re-encoded is still one payment', async () => {
+  const authorization = { from: '0xAbC0000000000000000000000000000000000001', nonce: '0xFEED' };
+  const a = { x402Version: 2, payload: { signature: '0xsig', authorization } };
+  const b = { payload: { authorization: { nonce: '0xfeed', from: authorization.from.toLowerCase() }, signature: '0xsig' }, x402Version: 2, extra: ' ' };
+  let release;
+  const running = new Promise((r) => { release = r; });
+  let runs = 0;
+  const send = (payload) => withX402(agent({ 'PAYMENT-SIGNATURE': encode(payload) }), ON, async () => { runs++; await running; return ok(); }, { fetch: facilitator({ isValid: true }, { success: true }) });
+  const first = send(a);
+  await new Promise((r) => setTimeout(r, 20));
+  const second = await send(b);
+  release();
+  assert.equal((await first).status, 200);
+  assert.equal(second.status, 402);
+  assert.equal(runs, 1);
+});
+
+test('a streamed answer is settled only when it finishes without an error', async () => {
+  const sse = (...events) => () => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  const pay = async (nonce, run) => {
+    const calls = [];
+    const header = encode({ payload: { authorization: { from: '0x1', nonce } } });
+    const res = await withX402(agent({ 'PAYMENT-SIGNATURE': header }), ON, run, { fetch: facilitator({ isValid: true }, { success: true }, calls) });
+    return { res, settled: calls.some((c) => c.url.endsWith('/settle')), text: await res.text() };
+  };
+  const good = await pay('s1', sse({ type: 'text', text: 'hi' }, { type: 'done' }));
+  assert.equal(good.settled, true);
+  assert.match(good.text, /"hi"/);
+  assert.ok(good.res.headers.get('PAYMENT-RESPONSE'));
+  const failed = await pay('s2', sse({ type: 'text', text: 'h' }, { type: 'error', error: 'model failed' }));
+  assert.equal(failed.settled, false);
+  assert.match(failed.text, /model failed/);
+  assert.equal((await pay('s3', sse({ type: 'text', text: 'cut off' }))).settled, false);
+  // A failed run didn't use the payment up.
+  assert.equal((await pay('s2', sse({ type: 'done' }))).settled, true);
+});

@@ -16,7 +16,7 @@
 //
 // Only settings people make are synced. Runs, the simulated wallet, plan and billing are not:
 // the plan comes from the Cumulus ID entitlement, and the prototype wallet stays per browser.
-import { seal, open, sha256, randomId } from './_vault.js';
+import { seal, open, sha256, randomId, readUpTo } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
 import { sanitizeDoc, MAX_BYTES } from '../src/sync-doc.js';
 import { syncStore } from './_sync-store.js';
@@ -55,10 +55,11 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
 
     let body = null;
     if (request.method === 'POST') {
-      const text = await request.text();
+      // Read at most 4x the limit in bytes (>= 1.3x it in characters): a huge body is never held whole.
+      const text = await readUpTo(request, 4 * MAX_BYTES);
       if (text.length > MAX_BYTES) return json({ error: 'Too much to sync. Remove some agents or memories.' }, 413);
       try { body = JSON.parse(text); } catch { return json({ error: 'Send JSON.' }, 400); }
-      if (!body || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
+      if (!body || typeof body !== 'object' || Array.isArray(body) || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
     }
 
     const store = syncStore(env);

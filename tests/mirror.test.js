@@ -74,3 +74,49 @@ test('the Worker trusts x-scalvs-client-ip only with the right MIRROR_KEY', () =
   assert.equal(rateLimitKey(req({ 'x-scalvs-mirror-key': '', 'x-scalvs-client-ip': '203.0.113.7' }), {}), '34.0.0.1');
   assert.equal(rateLimitKey(req({}), env), '34.0.0.1');
 });
+
+test('request targets that are not plain paths are refused (no open proxy)', async () => {
+  const net = await import('node:net');
+  const seen = [];
+  const fetchImpl = async (u) => { seen.push(String(u)); return new Response('ok'); };
+  const { server, url } = await serve(createHandler({ origin: 'https://origin.test', fetchImpl, log: () => {} }));
+  const port = new URL(url).port;
+  const raw = (target) => new Promise((resolve, reject) => {
+    const s = net.connect(port, '127.0.0.1', () => s.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`));
+    let out = ''; s.on('data', (d) => { out += d; }); s.on('end', () => resolve(out)); s.on('error', reject);
+  });
+  try {
+    for (const target of ['@evil.example/x', '//evil.example/x']) {
+      assert.match(await raw(target), /^HTTP\/1\.1 400/, target);
+    }
+    assert.match(await raw('/ok?x=1'), /^HTTP\/1\.1 200/);
+    assert.deepEqual(seen, ['https://origin.test/ok?x=1']);
+  } finally { server.close(); }
+});
+
+test('a slow visitor holds back the upstream read instead of buffering the whole reply', async () => {
+  let pulled = 0;
+  const body = new ReadableStream({
+    pull(c) { pulled += 1; if (pulled > 20) c.close(); else c.enqueue(new Uint8Array(1024)); },
+  }, { highWaterMark: 0 });
+  const { EventEmitter } = await import('node:events');
+  const res = Object.assign(new EventEmitter(), { writeHead() {}, write: () => false, end() { this.ended = true; } });
+  const handler = createHandler({ origin: 'https://origin.test', fetchImpl: async () => new Response(body) });
+  const done = handler({ method: 'GET', url: '/big', headers: {}, socket: {} }, res);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(pulled, 1, 'nothing more is read until the visitor takes the first piece');
+  while (!res.ended) { res.emit('drain'); await new Promise((r) => setTimeout(r, 1)); }
+  await done;
+  assert.equal(pulled, 21);
+  assert.equal(res.listenerCount('drain'), 0);
+});
+
+test('an upstream that drops part-way breaks the download instead of ending it as complete', async () => {
+  const fetchImpl = async () => new Response(new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode('PARTIAL')); setTimeout(() => c.error(new Error('reset')), 20); },
+  }));
+  const { server, url } = await serve(createHandler({ origin: 'https://origin.test', fetchImpl, log: () => {} }));
+  try {
+    await assert.rejects(async () => (await fetch(`${url}/app.js`)).text());
+  } finally { server.closeAllConnections?.(); server.close(); }
+});

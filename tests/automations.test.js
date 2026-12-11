@@ -56,6 +56,7 @@ test('run now records a result, then cools down; pause and delete work', async (
   const again = await call(env, `/api/automations/${id}/run`, { method: 'POST', cookie: sid('A') });
   assert.equal(again.res.status, 429);
   assert.ok(Number(again.res.headers.get('retry-after')) > 0);
+  assert.equal((await call(env, `/api/automations/${id}/bogus`, { method: 'POST', cookie: sid('A'), body: { enabled: false } })).res.status, 405, 'an unknown action must not toggle');
   const paused = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('A'), body: { enabled: false } });
   assert.equal(paused.data.automation.enabled, false);
   assert.equal((await call(env, `/api/automations/${id}`, { method: 'DELETE', cookie: sid('A') })).data.ok, true);
@@ -302,4 +303,110 @@ test('responses never include server-side bookkeeping (cid, fromBrowser)', async
   const list = await auto.handle(new Request(ORIGIN + '/api/automations', { headers: { authorization: 'Bearer w' } }), env).then((x) => x.json());
   assert.ok(list.automations.length === 1 && !('cid' in list.automations[0]));
   auto.useCidVerifier(null);
+});
+
+test('two people adding their first automation at once both stay on the cron (per-owner index keys)', async () => {
+  const env = makeEnv();
+  // Workers KV has list(); a lagging INDEX read (both requests see the old list) is the race.
+  env.CONNECT.list = async ({ prefix = '' } = {}) => ({ keys: [...env._m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })), list_complete: true });
+  const get = env.CONNECT.get;
+  let gate;
+  const both = new Promise((r) => { gate = r; });
+  let waiting = 0;
+  env.CONNECT.get = async (k) => {
+    const v = await get(k);
+    if (k === 'auto:index' && ++waiting <= 2) { if (waiting === 2) gate(); await both; }
+    return v;
+  };
+  const [a, b] = await Promise.all([
+    call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'First', every: 'hour' } }),
+    call(env, '/api/automations', { method: 'POST', cookie: sid('S'), body: { task: 'Second', every: 'hour' } }),
+  ]);
+  assert.equal(a.res.status, 201); assert.equal(b.res.status, 201);
+  env.CONNECT.get = get;
+  assert.equal(JSON.parse(env._m.get('auto:index')).length, 1, 'the shared INDEX lost one owner (last write wins)');
+  for (const k of [...env._m.keys()].filter((x) => /^auto:[^ic]/.test(x))) {
+    const list = JSON.parse(env._m.get(k));
+    for (const x of list) x.next = 0;
+    env._m.set(k, JSON.stringify(list));
+  }
+  assert.equal(await auto.runDue(env), 2, 'both owners ran');
+});
+
+test('a JSON null body on the on/off switch is ignored (no TypeError / 500)', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'Check news', every: 'day' } });
+  const res = await auto.handle(new Request(`${ORIGIN}/api/automations/${data.automation.id}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: `scalvs_sid=${sid('A')}` }, body: 'null',
+  }), env);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).automation.enabled, true);
+});
+
+test('a cadence or Studio schedule naming an inherited property ("constructor", "toString") is not a real cadence', async () => {
+  const env = makeEnv();
+  const a = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Odd cadence', every: 'constructor' } });
+  assert.equal(a.res.status, 201);
+  assert.equal(a.data.automation.every, 'day');
+  const b = await call(env, '/api/automations', { method: 'POST', cookie: sid('P'), body: { task: 'Array cadence', every: ['hour'] } });
+  assert.equal(b.data.automation.every, 'day');
+  // "constructor" is not hourly/daily/weekly: it removes (or never creates) the agent's automation.
+  const s = await call(env, '/api/automations/agent/agt_p', { method: 'POST', cookie: sid('P'), body: { schedule: 'toString', agent: { name: 'P' } } });
+  assert.equal(s.res.status, 200);
+  assert.equal(s.data.automation, null);
+  const list = (await call(env, '/api/automations', { cookie: sid('P') })).data.automations;
+  assert.ok(!list.some((x) => x.agentId === 'agt_p'));
+});
+
+test('a stored list that is not an array, or holds null entries, does not break requests or the cron', async () => {
+  const { sha256 } = await import('../api/_vault.js');
+  const env = makeEnv();
+  const owner = await sha256(`auto:${sid('N')}`);
+  env._m.set(`auto:${owner}`, JSON.stringify([null, 7, { id: 'ok', task: 't', agent: {}, every: 'day', enabled: true, next: 0, runs: [] }]));
+  env._m.set('auto:index', JSON.stringify([owner]));
+  const got = await call(env, '/api/automations', { cookie: sid('N') });
+  assert.equal(got.res.status, 200);
+  assert.deepEqual(got.data.automations.map((a) => a.id), ['ok']);
+  assert.equal((await call(env, '/api/automations/agent/ag1', { method: 'POST', cookie: sid('N'), body: { schedule: 'daily', agent: { name: 'A' } } })).res.status, 200);
+  assert.equal((await call(env, '/api/automations/missing', { method: 'DELETE', cookie: sid('N') })).res.status, 404);
+  assert.equal(await auto.runDue(env), 1);
+  env._m.set(`auto:${owner}`, JSON.stringify({ id: 'not-a-list' }));
+  const obj = await call(env, '/api/automations', { cookie: sid('N') });
+  assert.equal(obj.res.status, 200);
+  assert.deepEqual(obj.data.automations, []);
+  assert.equal((await call(env, '/api/automations', { method: 'POST', cookie: sid('N'), body: { task: 'Fresh' } })).res.status, 201);
+});
+
+test('syncAgentSchedule: a failed reply whose error is not text (or a JSON null body) gives a readable message', async () => {
+  const { syncAgentSchedule } = await import('../src/agent-schedule.js');
+  const atlas = { id: 'agt_e', name: 'Atlas', schedule: 'none' };
+  const reply = (body) => ({ fetch: async () => new Response(body, { status: 500, headers: { 'content-type': 'application/json' } }), token: () => null, hour: 7 });
+  await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply(JSON.stringify({ error: { code: 1 } }))), { message: 'Could not update the schedule (500)' });
+  await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply('null')), { message: 'Could not update the schedule (500)' });
+  await assert.rejects(syncAgentSchedule(atlas, { ...atlas, schedule: 'daily' }, reply(JSON.stringify({ error: 'Too many automations' }))), { message: 'Too many automations' });
+});
+
+test('an automation paused while an earlier one is running does not run', async () => {
+  const env = makeEnv();
+  const base = { task: 't', agent: {}, every: 'day', hour: 9, enabled: true, next: 0, runs: [] };
+  env._m.set('auto:index', JSON.stringify(['q']));
+  env._m.set('auto:q', JSON.stringify([{ ...base, id: 'first' }, { ...base, id: 'second' }]));
+  const { put } = env.CONNECT;
+  let paused = false;
+  env.CONNECT.put = async (k, v) => {
+    // The first write marks "first" as running; the person pauses "second" right then.
+    if (k === 'auto:q' && !paused) {
+      paused = true;
+      const list = JSON.parse(v);
+      assert.ok(list[0].running, 'the run is marked before the model is called');
+      list[1].enabled = false;
+      return put(k, JSON.stringify(list));
+    }
+    return put(k, v);
+  };
+  assert.equal(await auto.runDue(env), 1);
+  const [first, second] = JSON.parse(env._m.get('auto:q'));
+  assert.equal(first.runs.length, 1);
+  assert.equal(first.running, undefined);
+  assert.equal(second.runs.length, 0);
 });

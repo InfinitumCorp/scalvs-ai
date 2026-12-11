@@ -20,20 +20,9 @@ const main = document.getElementById('main');
 let current = null;
 let root = null;
 
-// Runs interrupted by a page reload can't resume.
-update((st) => {
-  st.runs.forEach((r) => {
-    if (r.status === 'running') {
-      r.status = 'failed';
-      r.error = 'Interrupted by a page reload.';
-      r.steps.forEach((s) => { if (s.status === 'running' || s.status === 'queued') s.status = 'failed'; });
-    }
-  });
-});
-
 function routeName() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  return ROUTES[name] ? name : 'command';
+  return Object.hasOwn(ROUTES, name) ? name : 'command'; // own views only: "#/constructor" is not a view
 }
 
 function renderView() {
@@ -67,9 +56,9 @@ function renderNav() {
   // ChatGPT-style history: one line per task, newest first.
   const list = document.getElementById('recent-list');
   list.innerHTML = s.runs.slice(0, 30).map((r) => {
-    const flag = STATUS_DOT[r.status];
+    const flag = Object.hasOwn(STATUS_DOT, r.status) ? STATUS_DOT[r.status] : '';
     const on = r.id === runId && current === 'command';
-    return `<li><a href="#/command?run=${r.id}" class="${on ? 'active' : ''}" ${on ? 'aria-current="page"' : ''} title="${esc(r.task)}">
+    return `<li><a href="#/command?run=${esc(r.id)}" class="${on ? 'active' : ''}" ${on ? 'aria-current="page"' : ''} title="${esc(r.task)}">
       <span class="recent-title" translate="no">${esc(r.task)}</span>${flag ? `<span class="dot-badge ${r.status}" role="img" aria-label="${flag}"></span>` : ''}</a></li>`;
   }).join('') || '<li class="muted tiny recent-empty">Your tasks will appear here.</li>';
 
@@ -136,12 +125,30 @@ async function refreshPlan(attempts = 1) {
 const planAttempts = billingReturn === 'success' ? 5 : 1;
 // cumulus-id.js announces sign-in and sign-out; it may run before or after this module.
 // Agents, teams and the Context Vault follow the Cumulus ID across devices (api/sync.js).
-const sync = createSync({ getState, update, subscribe, token: cidToken, isSeed: isSeedItem, starter: starterDoc });
+const sync = createSync({ getState, update, subscribe, token: cidToken, isSeed: isSeedItem, starter: starterDoc, onSwitch: search.forgetSearches });
+// Automations and Connectors load the account's records when opened. After a reload that is before
+// cumulus-bar.js has said who is signed in, so they load again once it has (and after signing out).
+let wasSignedIn = Boolean(cidToken());
+function reloadAccountView() {
+  const signedIn = Boolean(cidToken());
+  if (signedIn === wasSignedIn) return;
+  wasSignedIn = signedIn;
+  if (current !== 'automations' && current !== 'connect') return;
+  root = null;
+  navigate();
+}
 window.addEventListener('cumulus-id', (e) => {
+  reloadAccountView();
   if (e.detail) { refreshPlan(planAttempts); sync.pull(); }
   else { refreshedFor = null; renderView(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.maybePull(); else sync.flush(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { sync.flush(); return; }
+  sync.maybePull();
+  // Work another tab was doing when it was closed.
+  recoverInterrupted();
+  resumeForecasts();
+});
 window.addEventListener('pagehide', () => { sync.flush(); });
 
 navigate();

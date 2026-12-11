@@ -6,7 +6,8 @@ const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const path = require('node:path');
 
 const HOME = 'https://scalvs.app/#/command';
-const { isAllowed, opensInApp } = require('./hosts.js');
+const { isAllowed, opensInApp, isLocalPage } = require('./hosts.js');
+const OFFLINE = path.join(__dirname, 'offline.html');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -29,7 +30,7 @@ function createWindow() {
   win.loadURL(HOME);
   // Offline or the site unreachable: show a retry page instead of a blank window.
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
-    if (isMain && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { url: url || HOME } });
+    if (isMain && code !== -3) win.loadFile(OFFLINE, { query: { url: url || HOME } });
   });
   guard(win.webContents);
 }
@@ -45,7 +46,7 @@ function guard(contents) {
     return { action: 'deny' };
   });
   const keepInApp = (e, url) => {
-    if (opensInApp(url) || url.startsWith('file:')) return;
+    if (opensInApp(url) || isLocalPage(url, OFFLINE)) return;
     e.preventDefault();
     if (/^https?:/.test(url)) shell.openExternal(url);
   };
@@ -57,9 +58,9 @@ function guard(contents) {
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(() => {
-  // Microphone for voice input is the only permission the app may request, and only from scalvs.app.
+  // Only scalvs.app, and only the microphone (voice input) and writing the clipboard (Copy, share links).
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
-    callback(permission === 'media' && isAllowed(wc.getURL()));
+    callback((permission === 'media' || permission === 'clipboard-sanitized-write') && isAllowed(wc.getURL()));
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),

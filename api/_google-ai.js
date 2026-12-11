@@ -14,6 +14,7 @@ export const STATIC_FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-flash-lite
 const LIST_TTL_MS = 6 * 3600 * 1000;
 const GEO_COOLDOWN_MS = 3600 * 1000;
 const ZERO_QUOTA_MS = 24 * 3600 * 1000;
+export const STREAM_BODY_MS = 180 * 1000; // a streamed answer may take this long once it has started
 const MAX_ATTEMPTS = 6;
 
 export const googleKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
@@ -108,21 +109,38 @@ async function cleanGemma(res, stream) {
   const enc = new TextEncoder(); const dec = new TextDecoder();
   const strip = makeThoughtStripper(); let tail = '';
   const sse = (o) => enc.encode('data: ' + JSON.stringify(o) + '\n\n');
+  // Text the stripper still holds goes out before [DONE]: readers stop at [DONE].
+  let flushed = false;
+  const release = (ctl) => {
+    if (flushed) return;
+    flushed = true;
+    const v = strip.flush();
+    if (v) ctl.enqueue(sse({ choices: [{ delta: { content: v } }] }));
+  };
+  const handle = (raw, ctl) => {
+    const line = raw.replace(/\r$/, '');
+    const m = line.match(/^data:\s*(.*)$/);
+    if (m && m[1].trim() === '[DONE]') release(ctl);
+    let c = null;
+    if (m && m[1].trim() !== '[DONE]') { try { c = JSON.parse(m[1]); } catch { c = null; } }
+    const t = c?.choices?.[0]?.delta?.content;
+    if (typeof t !== 'string') { if (line) ctl.enqueue(enc.encode(line + '\n\n')); return; }
+    const v = strip.push(t);
+    if (v) { c.choices[0].delta.content = v; ctl.enqueue(sse(c)); }
+  };
   const out = res.body.pipeThrough(new TransformStream({
     transform(chunk, ctl) {
       tail += dec.decode(chunk, { stream: true });
       const lines = tail.split('\n'); tail = lines.pop();
-      for (const line of lines) {
-        const m = line.match(/^data:\s*(.*)$/);
-        let c = null;
-        if (m && m[1] !== '[DONE]') { try { c = JSON.parse(m[1]); } catch { c = null; } }
-        const t = c?.choices?.[0]?.delta?.content;
-        if (typeof t !== 'string') { if (line) ctl.enqueue(enc.encode(line + '\n\n')); continue; }
-        const v = strip.push(t);
-        if (v) { c.choices[0].delta.content = v; ctl.enqueue(sse(c)); }
-      }
+      for (const line of lines) handle(line, ctl);
     },
-    flush(ctl) { const v = strip.flush(); if (v) ctl.enqueue(sse({ choices: [{ delta: { content: v } }] })); },
+    flush(ctl) {
+      // A last line without a newline (often `data: [DONE]`) is still handled.
+      tail += dec.decode();
+      if (tail.trim()) handle(tail, ctl);
+      tail = '';
+      release(ctl);
+    },
   }));
   return new Response(out, { status: 200, headers });
 }
@@ -185,19 +203,32 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
   if (!list.length) throw new GoogleUnavailable('no model available');
   for (const model of list) {
     if (signal?.aborted) throw new GoogleUnavailable('aborted');
-    const guard = AbortSignal.timeout(timeoutMs);
+    // timeoutMs bounds the wait for the answer to start. A streamed answer then gets
+    // STREAM_BODY_MS to finish: with one fixed timer, a slow model streaming past
+    // timeoutMs was cut off mid-answer.
+    const guard = new AbortController();
+    const arm = (ms) => {
+      const t = setTimeout(() => guard.abort(new DOMException('The model took too long', 'TimeoutError')), ms);
+      t?.unref?.(); // never keeps a Node process (tests) alive
+      return t;
+    };
+    let timer = arm(timeoutMs);
     let res;
     try {
       res = await globalThis.fetch(GOOGLE_CHAT_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-        signal: signal ? AbortSignal.any([signal, guard]) : guard,
+        signal: signal ? AbortSignal.any([signal, guard.signal]) : guard.signal,
         body: JSON.stringify({ ...body, model }),
       });
     } catch {
+      clearTimeout(timer);
+      // Stop or a closed tab says nothing about the model: don't bench it for everyone else.
+      if (signal?.aborted) throw new GoogleUnavailable('aborted');
       cool(model, 30000);
       continue;
     }
+    if (res.ok && body.stream) { clearTimeout(timer); timer = arm(Math.max(timeoutMs, STREAM_BODY_MS)); }
     if (res.ok) return { res: /^gemma/.test(model) ? await cleanGemma(res, Boolean(body.stream)) : res, model };
     const status = res.status;
     let text = '';

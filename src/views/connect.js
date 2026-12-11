@@ -23,14 +23,23 @@ async function api(path, method = 'GET', body) {
     headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...authHeader() },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { data });
+  const data = (await res.json().catch(() => null)) || {}; // a JSON null body is no answer either
+  if (!res.ok) throw Object.assign(new Error((typeof data.error === 'string' && data.error) || `Request failed (${res.status})`), { data });
   return data;
 }
 
+let asked = 0; // only the newest request's answer counts: one sent before sign-in was known may arrive last
 async function load() {
-  try { remote = await api(''); loadError = null; }
-  catch (e) { loadError = e.message; }
+  const n = ++asked;
+  try {
+    const next = await api('');
+    if (n !== asked) return;
+    remote = next;
+    loadError = null;
+  } catch (e) {
+    if (n !== asked) return;
+    loadError = e.message;
+  }
   rerender();
 }
 
@@ -59,11 +68,11 @@ function manage(entry, c) {
   <div class="conn-manage">
     <p class="tiny muted">Read-only tools are on for agents by default. Tools that change things (send, post, create) start off; switch them on only if agents should do that without asking.</p>
     <ul class="list tools-list">
-      ${c.tools.map((tool) => `
+      ${(c.tools || []).map((tool) => `
       <li class="list-row">
         <div class="list-main"><div>
           <strong class="mono small">${esc(tool.name)}</strong> <span class="tag">${tool.readOnly ? 'reads' : 'writes'}</span>
-          <p class="muted tiny">${esc(tool.description.slice(0, 220))}</p>
+          <p class="muted tiny">${esc(String(tool.description || '').slice(0, 220))}</p>
         </div></div>
         <label class="switch" title="Agents can use this tool">
           <input type="checkbox" data-action="tool-perm" data-id="${esc(entry.id)}" data-tool="${esc(tool.name)}" ${tool.enabled ? 'checked' : ''} aria-label="Agents can use ${esc(tool.name)}"><span></span>
@@ -89,6 +98,10 @@ function manage(entry, c) {
     </div>
   </div>`;
 }
+
+// Text typed but not yet sent. Any state update re-renders the page, which would blank the fields.
+const typed = { memory: '', customName: '', customUrl: '', token: '', tokenFor: null };
+const TYPED_FIELDS = { text: 'memory', 'custom-name': 'customName', 'custom-url': 'customUrl', token: 'token' };
 
 function row(entry) {
   const c = conns()[entry.id];
@@ -116,7 +129,7 @@ function row(entry) {
   ${ui.tokenFor === entry.id ? `
   <li class="token-row">
     <form class="row gap inline-form token-form" data-id="${esc(entry.id)}">
-      <input name="token" type="password" required autocomplete="off" placeholder="Access token or API key" aria-label="Access token for ${esc(entry.name)}">
+      <input name="token" type="password" required autocomplete="off" placeholder="Access token or API key" aria-label="Access token for ${esc(entry.name)}" value="${typed.tokenFor === entry.id ? esc(typed.token) : ''}">
       <button class="btn primary" type="submit">Connect</button>
       <button class="btn ghost" type="button" data-action="cancel-token">Cancel</button>
     </form>
@@ -167,8 +180,8 @@ export function render() {
     <ul class="list">${custom.filter((e) => !conns()[e.id]).map(row).join('')}</ul>
     <form id="custom-form" class="form custom-form">
       <div class="grid2">
-        <label>Name<input name="custom-name" required maxlength="40" placeholder="My server"></label>
-        <label>Remote MCP server URL<input name="custom-url" type="url" required placeholder="https://example.com/mcp"></label>
+        <label>Name<input name="custom-name" required maxlength="40" placeholder="My server" value="${esc(typed.customName)}"></label>
+        <label>Remote MCP server URL<input name="custom-url" type="url" required placeholder="https://example.com/mcp" value="${esc(typed.customUrl)}"></label>
       </div>
       <p class="tiny muted">Streamable HTTP endpoint. If the server supports OAuth you sign in with it; otherwise you are asked for a token. Only connect servers you trust: their tools see what agents send them.</p>
       <div class="row gap"><button class="btn primary" type="submit">Add connector</button></div>
@@ -190,7 +203,7 @@ export function render() {
           </div>
           <div class="row-actions">
             ${c.url ? `<a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(c.name)} (opens in a new tab)">Open ↗</a>` : ''}
-            <button class="btn sm ${on ? '' : 'primary'}" data-action="toggle-builtin" data-id="${c.id}" aria-pressed="${on}">${on ? 'Disconnect' : 'Connect'}</button>
+            <button class="btn sm ${on ? '' : 'primary'}" data-action="toggle-builtin" data-id="${esc(c.id)}" aria-pressed="${on}">${on ? 'Disconnect' : 'Connect'}</button>
           </div>
         </li>`;
       }).join('')}
@@ -208,13 +221,13 @@ export function render() {
       <li class="list-row vault-row">
         <div class="list-main"><div>
           <p>${esc(m.text)}</p>
-          <div class="chips">${PRODUCTS.map((p) => `<button class="chip ${m.products.includes(p) ? 'sel' : ''}" data-action="vault-perm" data-id="${m.id}" data-product="${esc(p)}" aria-pressed="${m.products.includes(p)}">${esc(p)}</button>`).join('')}</div>
+          <div class="chips">${PRODUCTS.map((p) => `<button class="chip ${m.products.includes(p) ? 'sel' : ''}" data-action="vault-perm" data-id="${esc(m.id)}" data-product="${esc(p)}" aria-pressed="${m.products.includes(p)}">${esc(p)}</button>`).join('')}</div>
         </div></div>
-        <button class="btn ghost sm" data-action="vault-del" data-id="${m.id}">Remove</button>
+        <button class="btn ghost sm" data-action="vault-del" data-id="${esc(m.id)}">Remove</button>
       </li>`).join('') || '<li class="muted small">Nothing in the vault yet.</li>'}
     </ul>
     <form id="vault-form" class="row gap inline-form">
-      <input name="text" required maxlength="400" placeholder="Add something agents should remember…" aria-label="New memory">
+      <input name="text" required maxlength="400" placeholder="Add something agents should remember…" aria-label="New memory" value="${esc(typed.memory)}">
       <button class="btn primary" type="submit">Add</button>
     </form>
   </section>
@@ -282,7 +295,7 @@ export function bind(root, rerenderView) {
     const { action, id, product } = el.dataset;
     try {
       if (action === 'connect') await connect(id);
-      else if (action === 'cancel-token') { ui.tokenFor = null; rerender(); }
+      else if (action === 'cancel-token') { ui.tokenFor = null; typed.token = ''; rerender(); }
       else if (action === 'reload') load();
       else if (action === 'manage') { ui.open = ui.open === id ? null : id; rerender(); }
       else if (action === 'disconnect') {
@@ -338,6 +351,8 @@ export function bind(root, rerenderView) {
   root.addEventListener('input', (e) => {
     if (e.target.name === 'conn-search') { ui.q = e.target.value; rerender(); }
     if (e.target.name === 'test-args') ui.test.args = e.target.value;
+    if (Object.hasOwn(TYPED_FIELDS, e.target.name)) typed[TYPED_FIELDS[e.target.name]] = e.target.value;
+    if (e.target.name === 'token') typed.tokenFor = e.target.closest('form')?.dataset.id ?? null;
   });
 
   root.addEventListener('submit', async (e) => {
@@ -346,16 +361,20 @@ export function bind(root, rerenderView) {
     const data = new FormData(form);
     if (form.id === 'vault-form') {
       const text = String(data.get('text') || '').trim();
+      typed.memory = '';
       if (text) update((st) => { st.vault.push({ id: uid('mem'), text, products: ['SCALVS.ai'] }); });
     } else if (form.id === 'custom-form') {
       try {
         const { custom } = await api('/custom', 'POST', { name: data.get('custom-name'), url: data.get('custom-url') });
         remote.custom.push(custom);
+        typed.customName = '';
+        typed.customUrl = '';
         form.reset();
         await connect(custom.id);
       } catch (err) { toast(err.message); }
     } else if (form.classList.contains('token-form')) {
       await connect(form.dataset.id, String(data.get('token') || '').trim());
+      if (ui.tokenFor !== form.dataset.id) typed.token = ''; // accepted: the field is gone
     } else if (form.classList.contains('test-form')) {
       let args;
       try { args = JSON.parse(ui.test.args || '{}'); } catch { toast('Arguments must be valid JSON'); return; }

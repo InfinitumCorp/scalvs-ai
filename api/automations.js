@@ -28,8 +28,13 @@ export const AGENT_TASK = 'Scheduled run. Carry out your standing instructions a
 const MAX_PER_OWNER = 20;
 const INDEX = 'auto:index';
 const CURSOR = 'auto:cursor';
+// One key per owner, next to the shared INDEX list: two people adding their first automation at the
+// same moment both rewrite INDEX (read-modify-write, last write wins), so one of them could drop
+// out of it for good. Their own marker key can't be lost that way; runDue reads both.
+const OWNER_MARK = 'autoidx:';
 // "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
 export const RUN_NOW_COOLDOWN = 60e3;
+const RUNNING_STALE = 10 * 60e3;
 // Due automations started per cron tick, across all owners (bounds cost per tick).
 export const PER_TICK = 10;
 
@@ -58,12 +63,15 @@ async function getJson(env, key) {
 // With INF512_MASTER_KEY set they store as inf512-v1 envelopes; plaintext lists written before
 // this (and lists when no master is configured, which stay plain JSON) both read back fine.
 // The index and cursor stay plain: owner ids are already hashed and they name no content.
+// Only object entries count: a stored list that isn't an array, or a null entry in it (a bad
+// write, a hand-edited record), would otherwise stop every request and the cron at x.id.
+const onlyObjects = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : []);
 const load = async (env, owner) => {
   const raw = await getJson(env, `auto:${owner}`);
   if (!raw) return [];
-  if (Array.isArray(raw)) return raw; // pre-inf512 plaintext list
+  if (Array.isArray(raw)) return onlyObjects(raw); // pre-inf512 plaintext list
   if (typeof raw.sealed === 'string') {
-    try { return await open(env, raw.sealed, { purpose: 'automations', owner }) || []; } catch { return []; }
+    try { return onlyObjects(await open(env, raw.sealed, { purpose: 'automations', owner })); } catch { return []; }
   }
   return [];
 };
@@ -79,8 +87,31 @@ async function sealedOk(env) {
   return sealMode;
 }
 async function addToIndex(env, owner) {
+  const store = kv(env);
+  if (typeof store.list === 'function' && !(await store.get(OWNER_MARK + owner))) await store.put(OWNER_MARK + owner, '1');
   const idx = (await getJson(env, INDEX)) || [];
-  if (!idx.includes(owner)) { idx.push(owner); await kv(env).put(INDEX, JSON.stringify(idx)); }
+  if (!idx.includes(owner)) { idx.push(owner); await store.put(INDEX, JSON.stringify(idx)); }
+}
+
+// Every owner with automations: the INDEX list (older records) plus the per-owner marker keys.
+// In INDEX order first, then the rest sorted, so the round-robin cursor stays meaningful.
+async function owners(env) {
+  const idx = (await getJson(env, INDEX)) || [];
+  const all = Array.isArray(idx) ? idx.filter((o) => typeof o === 'string') : [];
+  const store = kv(env);
+  if (typeof store.list !== 'function') return all;
+  const seen = new Set(all);
+  let cursor;
+  for (let page = 0; page < 50; page++) {
+    const res = await store.list({ prefix: OWNER_MARK, ...(cursor ? { cursor } : {}) });
+    for (const { name } of res?.keys || []) {
+      const owner = name.slice(OWNER_MARK.length);
+      if (owner && !seen.has(owner)) { seen.add(owner); all.push(owner); }
+    }
+    if (res?.list_complete !== false || !res.cursor) break;
+    cursor = res.cursor;
+  }
+  return all;
 }
 
 // Owners stay in the index after deleting everything (runDue skips empty lists): removing them
@@ -126,7 +157,10 @@ async function execute(env, a) {
 // go first next tick instead of the same owners always winning. One owner's broken record never
 // stops the others. Returns how many automations ran.
 export async function runDue(env, { now = Date.now } = {}) {
-  const idx = (await getJson(env, INDEX)) || [];
+  // "Run now" and an earlier tick mark a run in progress before calling the model; don't start it a
+  // second time. A marker older than RUNNING_STALE is from a run that died, so it no longer blocks.
+  const isDue = (a) => Boolean(a?.enabled) && !(a.next > now()) && !(a.running && now() - a.running < RUNNING_STALE);
+  const idx = await owners(env);
   if (!idx.length) return 0;
   // The cursor is the owner to start with (an id, not a position, so it survives index changes).
   const start = Math.max(0, idx.indexOf(await kv(env).get(CURSOR)));
@@ -138,10 +172,17 @@ export async function runDue(env, { now = Date.now } = {}) {
     resumeAt = idx[(at + 1) % idx.length];
     try {
       const list = await load(env, owner);
-      for (const a of list) {
-        if (!a?.enabled || a.next > now()) continue;
+      for (const queued of list) {
+        if (!isDue(queued)) continue;
         if (budget <= 0) { resumeAt = owner; break; }
+        // Read again: earlier runs in this tick took a while, and this one may have been paused,
+        // deleted or started elsewhere since.
+        const current = await load(env, owner);
+        const a = current.find((x) => x.id === queued.id);
+        if (!isDue(a)) continue;
         budget--;
+        a.running = now();
+        await save(env, owner, current);
         await execute(env, a);
         await storeResult(env, owner, a);
       }
@@ -154,7 +195,7 @@ export async function runDue(env, { now = Date.now } = {}) {
 }
 
 function clean(body) {
-  const every = EVERY[body?.every] ? body.every : 'day';
+  const every = typeof body?.every === 'string' && Object.hasOwn(EVERY, body.every) ? body.every : 'day';
   const hour = Number.isInteger(body?.hour) && body.hour >= 0 && body.hour < 24 ? body.hour : 9;
   const agent = body?.agent || {};
   return {
@@ -246,7 +287,7 @@ export async function handle(request, env) {
     if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(action)) return out({ error: 'Unknown agent' }, 400);
     const body = (await request.json().catch(() => null)) || {};
-    const every = AGENT_EVERY[body.schedule];
+    const every = typeof body.schedule === 'string' && Object.hasOwn(AGENT_EVERY, body.schedule) ? AGENT_EVERY[body.schedule] : null;
     const at = list.findIndex((x) => x.agentId === action);
     // Any older duplicates for this agent go; the first one is kept and updated.
     const dupes = list.filter((x, i) => x.agentId === action && i !== at);
@@ -306,8 +347,8 @@ export async function handle(request, env) {
     if (!stored) return out({ error: 'Automation not found' }, 404);
     return out({ automation: stored });
   }
-  if (request.method === 'POST') {
-    const body = await request.json().catch(() => ({}));
+  if (request.method === 'POST' && !action) {
+    const body = (await request.json().catch(() => null)) || {};
     if (typeof body.enabled === 'boolean') {
       a.enabled = body.enabled;
       if (a.enabled) a.next = nextRun(a);

@@ -1,6 +1,7 @@
 import { getState, update, addLedger, reset } from '../store.js';
 import { PLANS, DATASETS, REWARD_RULES } from '../data.js';
 import { esc, fmt, ago, toast } from '../ui.js';
+import { forgetSearches } from './search.js';
 import {
   cidToken, loadCatalog, startCheckout, openPortal, switchToBusiness, businessOnly, formatPrice, FROM_REVENUE,
 } from '../billing.js';
@@ -235,10 +236,10 @@ export function render() {
         <li class="list-row">
           <div class="list-main"><div><strong>${esc(d.name)}</strong><p class="muted small">${esc(d.size)} · list price $${d.price}</p></div></div>
           <div class="row gap">
-            ${st === 'private' ? `<button class="btn sm primary" data-action="ds-approve" data-id="${d.id}">Approve for licensing</button>` : `
+            ${st === 'private' ? `<button class="btn sm primary" data-action="ds-approve" data-id="${esc(d.id)}">Approve for licensing</button>` : `
               <span class="status-pill completed">Listed</span>
-              <button class="btn sm" data-action="ds-sale" data-id="${d.id}">Simulate sale</button>
-              <button class="btn ghost sm" data-action="ds-withdraw" data-id="${d.id}">Withdraw</button>`}
+              <button class="btn sm" data-action="ds-sale" data-id="${esc(d.id)}">Simulate sale</button>
+              <button class="btn ghost sm" data-action="ds-withdraw" data-id="${esc(d.id)}">Withdraw</button>`}
           </div>
         </li>`;
       }).join('')}
@@ -262,6 +263,12 @@ export function bind(root) {
   root.addEventListener('input', (e) => {
     if (e.target.name === 'business-name') bill.businessName = e.target.value;
     else if (e.target.name === 'seats') bill.seats = Math.max(1, Math.min(10000, Math.floor(Number(e.target.value) || 1)));
+  });
+  // Back from Stripe can restore this page as it was left, still waiting: let the buttons work again.
+  globalThis.addEventListener?.('pageshow', (e) => {
+    if (!e.persisted || !bill.busy) return;
+    bill.busy = '';
+    rerender();
   });
   if (!bill.plans) loadPlans();
   root.addEventListener('change', (e) => {
@@ -330,7 +337,7 @@ export function bind(root) {
     } else if (action === 'cid-create') {
       window.CumulusID?.create();
     } else if (action === 'reset') {
-      if (confirm('Reset all prototype data?')) { reset(); toast('Prototype reset'); }
+      if (confirm('Reset all prototype data?')) { reset(); forgetSearches(); toast('Prototype reset'); }
     }
   });
 }

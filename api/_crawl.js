@@ -10,6 +10,7 @@
 // Page text is data for the model, never instructions.
 
 import { checkUrl } from './_vault.js';
+import { elements, firstInner, stripComments, stripElements, stripTags } from './_html.js';
 
 export const CRAWLER_UA = 'Mozilla/5.0 (compatible; SCALVS-Search/1.0; +https://scalvs.app/#/search)';
 export const ROBOTS_AGENT = 'scalvs-search';
@@ -36,7 +37,7 @@ export function decodeEntities(s) {
 const squash = (s) => s.replace(/\s+/g, ' ').trim();
 // Strip tags, decode, then strip again: escaped markup (&lt;a href…&gt;) decodes into tags.
 const TAG = /<\/?[a-z][a-z0-9-]*(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*\s*\/?>?/gi;
-const textOf = (html) => squash(decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(TAG, ' '));
+const textOf = (html) => squash(decodeEntities(stripTags(html)).replace(TAG, ' '));
 
 const STOP = new Set(('a an and are as at be but by can could did do does for from had has have how i if in into is it its '
   + 'me my no not of on or our so than that the their them then there these they this to too was we were what when where '
@@ -62,7 +63,8 @@ export const siteOf = (url) => { try { return new URL(url).hostname.replace(/^ww
 
 function metaTags(html) {
   const out = {};
-  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+  for (const tag of html.match(/<meta\b[^<>]*>/gi) || []) {
+    if (tag.length > 4000) continue; // the attribute scan below is quadratic on one huge word
     const attrs = {};
     for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
     const name = (attrs.property || attrs.name || attrs.itemprop || '').toLowerCase();
@@ -71,34 +73,46 @@ function metaTags(html) {
   return out;
 }
 
-const DROP = /<(script|style|noscript|svg|template|iframe|object|form|nav|footer|header|aside|button|select|textarea|dialog|menu)\b[\s\S]*?<\/\1\s*>/gi;
-const BLOCK = /<\/?(p|div|section|article|main|li|h[1-6]|br|hr|tr|td|th|blockquote|pre|dd|dt|table|ul|ol|figure|figcaption|summary|details)\b[^>]*>/gi;
+const DROP = 'script|style|noscript|svg|template|iframe|object|form|nav|footer|header|aside|button|select|textarea|dialog|menu';
+const BLOCK = /<\/?(p|div|section|article|main|li|h[1-6]|br|hr|tr|td|th|blockquote|pre|dd|dt|table|ul|ol|figure|figcaption|summary|details)\b[^<>]*>/gi;
 
 function longest(html, tag) {
   let best = '';
-  for (const m of html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))) {
-    if (m[1].length > best.length) best = m[1];
+  for (const el of elements(html, tag)) {
+    if (el.innerEnd - el.openEnd > best.length) best = html.slice(el.openEnd, el.innerEnd);
   }
   return best;
 }
 
+// Everything between the opening <body> and the last </body>.
+function bodyOf(html) {
+  const open = /<body\b[^<>]*>/i.exec(html);
+  if (!open) return '';
+  const from = open.index + open[0].length;
+  let to = -1;
+  for (const m of html.matchAll(/<\/body>/gi)) to = m.index;
+  return to >= from ? html.slice(from, to) : '';
+}
+
 // HTML -> { title, description, site, published, paragraphs[], links[] }
 export function extract(html, url) {
-  html = String(html).slice(0, MAX_BYTES).replace(/<!--[\s\S]*?-->/g, ' ');
+  html = stripComments(String(html).slice(0, MAX_BYTES));
   const meta = metaTags(html.slice(0, 60_000));
-  const titleTag = textOf((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
-  const body = html.replace(DROP, ' ');
+  const titleTag = textOf(firstInner(html, 'title'));
+  const body = stripElements(html, DROP);
   // Main content: the longest <article>, else <main>, else <body>, else everything.
   const article = longest(body, 'article');
-  const mainEl = article.length > 1500 ? article : (longest(body, 'main') || (body.match(/<body\b[^>]*>([\s\S]*)<\/body>/i) || [])[1] || body);
+  const mainEl = article.length > 1500 ? article : (longest(body, 'main') || bodyOf(body) || body);
   const content = mainEl.length > 400 ? mainEl : body;
 
   const links = [];
-  for (const m of content.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+  for (const el of elements(content, 'a')) {
     if (links.length >= 150) break;
+    const attr = content.slice(el.start, Math.min(el.openEnd, el.start + 4000)).match(/href\s*=\s*["']([^"'#][^"']*)["']/i);
+    if (!attr) continue;
     try {
-      const href = new URL(decodeEntities(m[1]), url);
-      const text = textOf(m[2]);
+      const href = new URL(decodeEntities(attr[1]), url);
+      const text = textOf(content.slice(el.openEnd, el.innerEnd));
       if (href.protocol === 'https:' && text.length >= 4) links.push({ url: href.toString(), text: text.slice(0, 160) });
     } catch { /* bad href */ }
   }
@@ -114,12 +128,12 @@ export function extract(html, url) {
     total += line.length;
     if (total > MAX_TEXT) break;
   }
-  const h1 = textOf((content.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '');
+  const h1 = textOf(firstInner(content, 'h1'));
   return {
     title: (meta['og:title'] || titleTag || h1 || siteOf(url)).slice(0, 300),
     description: (meta['og:description'] || meta.description || '').slice(0, 500),
     site: (meta['og:site_name'] || siteOf(url)).slice(0, 80),
-    published: meta['article:published_time'] || meta['datepublished'] || meta['date'] || (html.match(/<time\b[^>]*datetime=["']([^"']+)/i) || [])[1] || '',
+    published: meta['article:published_time'] || meta['datepublished'] || meta['date'] || (html.match(/<time\b[^<>]*datetime=["']([^"']+)/i) || [])[1] || '',
     paragraphs,
     links,
   };
@@ -150,8 +164,9 @@ export function rankPassages(paragraphs, queryTerms, maxChars = 1600) {
   const df = Object.fromEntries(q.map((t) => [t, docs.filter((d) => d.includes(t)).length]));
   const N = docs.length;
   const scored = docs.map((d, i) => {
-    const tf = {};
-    for (const w of d) if (w in df) tf[w] = (tf[w] || 0) + 1;
+    // No prototype: a page or question word like "constructor" must start from nothing.
+    const tf = Object.create(null);
+    for (const w of d) if (Object.hasOwn(df, w)) tf[w] = (tf[w] || 0) + 1;
     let s = 0;
     for (const t of q) {
       if (!tf[t]) continue;
@@ -200,12 +215,26 @@ export function parseRobots(txt, agent = ROBOTS_AGENT) {
   return chosen.flatMap((x) => x.rules).filter((r) => r.path);
 }
 
+// "*" matches anything, a final "$" anchors the end. Matched piece by piece, not as a regex: a
+// rule like /*a*a*a*a*b made the regex backtrack for minutes, and any site can publish one.
+function ruleMatches(rule, path) {
+  const anchored = rule.endsWith('$');
+  const [first, ...rest] = (anchored ? rule.slice(0, -1) : rule).split('*');
+  if (!path.startsWith(first)) return false;
+  let at = first.length;
+  for (let i = 0; i < rest.length; i++) {
+    if (anchored && i === rest.length - 1) return path.length - rest[i].length >= at && path.endsWith(rest[i]);
+    const found = path.indexOf(rest[i], at);
+    if (found < 0) return false;
+    at = found + rest[i].length;
+  }
+  return !anchored || at === path.length;
+}
+
 export function robotsAllows(rules, pathAndQuery) {
   let best = null;
   for (const r of rules) {
-    const src = r.path.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-    const re = new RegExp(`^${src.endsWith('$') ? src : `${src}`}`);
-    if (!re.test(pathAndQuery)) continue;
+    if (!ruleMatches(r.path, pathAndQuery)) continue;
     const len = r.path.length;
     if (!best || len > best.len || (len === best.len && r.allow)) best = { len, allow: r.allow };
   }
@@ -219,7 +248,7 @@ async function robotsRules(origin) {
   let rules;
   try {
     const res = await fetch(`${origin}/robots.txt`, { headers: { 'user-agent': CRAWLER_UA }, redirect: 'follow', signal: AbortSignal.timeout(2500) });
-    if (res.ok) rules = parseRobots((await res.text()).slice(0, 500_000));
+    if (res.ok) rules = parseRobots(await readCapped(res)); // at most MAX_BYTES, never the whole body
     else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
     else rules = [];                                                    // 4xx: no rules
   } catch {
@@ -248,7 +277,8 @@ function remember(url, page, waitUntil) {
   } catch { /* no cache here (Node) */ }
 }
 
-async function readCapped(res) {
+// The body up to MAX_BYTES (cancels the rest), decoded with the charset the server names.
+export async function readCapped(res) {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks = [];

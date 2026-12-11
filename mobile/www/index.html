@@ -2,12 +2,19 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SCALVS.ai</title>
 <style>
-  body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#111820;background:#fff}
-  main{text-align:center;max-width:360px;padding:16px}
-  .mark{font-size:28px;letter-spacing:-.5px}.mark sup{font-size:12px}
-  p{color:#5b6570}
-  button{font:inherit;border:1px solid #111820;background:#fff;color:#111820;padding:12px 20px;cursor:pointer}
+  body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#111820;background:#fff;-webkit-font-smoothing:antialiased}
+  main{text-align:center;max-width:360px;padding:24px}
+  .mark{font-size:28px;font-weight:400;letter-spacing:-.04em;line-height:1}
+  .mark sup{font-size:.42em;font-weight:400;letter-spacing:0;line-height:0;margin-left:.06em;vertical-align:super;opacity:.55}
+  p{color:#52606b;font-size:15px;line-height:22px}
+  button{font:inherit;font-weight:500;border:0;background:#111820;color:#fff;padding:12px 22px;min-height:44px;border-radius:12px;cursor:pointer}
+  #offline p{margin:0 0 20px}
   [hidden]{display:none}
+  @media (prefers-color-scheme:dark){
+    body{color:#e7edf2;background:#0c0e11}
+    p{color:#9aa6b2}
+    button{background:#e7edf2;color:#111820}
+  }
 </style></head>
 <body><main>
   <div class="mark">SCALVS.ai<sup>™</sup></div>
@@ -22,10 +29,10 @@
 <script>
 // Some networks (for example in Russia) throttle Cloudflare, where scalvs.app
 // lives. The mirror (Google Cloud Run, see mirror/README.md) serves the same
-// site. Try both and open whichever fully loads a 28 KB file first: throttled
+// site. Try both and open whichever fully loads a 32 KB file first (public/connect-probe.png, noise so it cannot compress): throttled
 // connections stall after about 16 KB, so a small probe would pass by mistake.
 var HOSTS = ['https://scalvs.app', 'https://scalvs-mirror-325535919239.europe-north1.run.app'];
-var PROBE = '/public/icons/icon-1024.png';
+var PROBE = '/public/connect-probe.png';
 var TIMEOUT = 15000;
 
 function probe(base) {

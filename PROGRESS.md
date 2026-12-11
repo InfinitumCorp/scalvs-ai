@@ -2,6 +2,121 @@
 
 Branch `feat/scalvs-8h-claude-build` (from `main` at 9041a2c). Times are Europe/Moscow.
 
+## 9–10 December 2026 build session (branch `qwen6h/scalvs-ai-20261209`, Claude Code)
+
+State at start: `npm run check` and `npm run build` OK; `npm test` failed on a machine with a real
+`GEMINI_API_KEY` (tests called the live API).
+
+| Change | Where | Tests |
+|---|---|---|
+| `npm test` preloads `tests/_isolate-env.mjs`, which removes host AI provider keys (`SCALVS_TEST_LIVE=1` keeps them), so tests never call live models | `package.json`, `tests/_isolate-env.mjs` | 267/267 in 7 s |
+| Phone shell probe was 12 KB (icon shrank in 374af38), below the ~16 KB where throttled links stall; now `public/connect-probe.png` (32 KB noise, never shown) | `mobile/www/index.html`, `public/connect-probe.png`, `mirror/README.md` | `tests/mobile-shell.test.js` |
+| Android: ads config script built by a pure, unit-tested `adsConfigScript()`; banner id escaping covers CR/LF and U+2028/9 | `MainActivity.java` | `AdsConfigScriptTest` (3) |
+| `/api/sync` and `/api/run`: non-object JSON and `agent: null` get 400/run instead of 500; Vault context (100) and agent tool names (30) capped | `api/sync.js`, `api/run.js` | `tests/hardening.test.js` |
+| Connector URL guard rejects trailing-dot hosts (`localhost.`); MCP client follows only same-origin redirects | `api/_vault.js`, `api/_mcp.js` | `tests/hardening.test.js` |
+| Cron skips an automation that Run now is still running (no double run / double spend) | `api/automations.js` | `tests/hardening.test.js` |
+| Google: `timeoutMs` bounds time to first byte; a streamed answer gets 180 s (was cut at 30 s) | `api/_google-ai.js` | `tests/hardening.test.js` |
+| Stop / closed tab aborts Google and open-weight calls (was Claude only); `@search` releases the model stream | `api/run.js`, `api/search.js` | `tests/hardening.test.js` |
+| Sync retry test waits for the result instead of a fixed 10–20 ms sleep (flaked under load) | `tests/sync.test.js` | — |
+
+Found, not changed here:
+- **Production is behind main.** On 9 Dec 2026 (23:30 MSK) https://scalvs.app returned 404 for `/public/icons/*` and
+  `/manifest.webmanifest`, and the mirror proxies it, so the phone apps stop at "Can't reach SCALVS.ai". Deploying main
+  (with `public/connect-probe.png`) fixes this; this session did not deploy.
+- The shared `mobile/node_modules` lacks `@capacitor-community/admob`, and the root one lacks `playwright-core`
+  (`npm run smoke`); `npm ci` is needed in those checkouts.
+- `MAX_BYTES` on `/api/sync` counts UTF-16 units (more lenient than the client's UTF-8 budget); Workers AI calls get
+  no abort signal (no documented option; the stream relay already cancels on disconnect).
+
+### Second part (10 Dec, 00:20–01:20 MSK): two independent reviews (server connectors/payments/mirror; client `src/`)
+
+| Change | Where | Tests |
+|---|---|---|
+| Automations cron: per-owner `autoidx:<owner>` keys next to `auto:index` (two first saves at once could drop an owner for good) | `api/automations.js`, `api/_vault.js` | `automations.test.js` |
+| `hasAiProviders()` answers from the loaded list once `AI_PROVIDERS_FILE` was tried (Workers has no `fs`) | `api/_ai-providers.js` | `ai-providers.test.js` |
+| Mirror refuses request targets that are not plain paths (`@evil.example/x` made it an open proxy that forwarded cookies) | `mirror/cloudrun/server.mjs` | `mirror.test.js` |
+| Connectors: tools named `toString`/`constructor` no longer on by default; bad %-encoding is 400; a slow refresh/call no longer undoes a disconnect made meanwhile; parallel calls share one token refresh | `api/connectors.js` | `connectors.test.js` |
+| OAuth: every redirect hop checked; token/registration POSTs never follow redirects (would resend the client secret) | `api/_oauth.js` | `connectors.test.js` |
+| Browser tool: address checked after every navigation and before each step; `press` refused on password/payment fields; a timed-out step closes the browser | `api/_browser.js` | `browser-tool.test.js` (new) |
+| x402: one signed payment runs one call (claimed before the call, released on failure); facilitator 10 s timeout | `api/_x402.js` | `x402.test.js` |
+| Worker: unexpected API errors are JSON 500 with the security headers; dev server answers them 500, not 404 | `worker.js`, `dev-server.mjs` | `x402.test.js` |
+| Web reader plugin reads at most 450 KB; desktop window loads only its own offline page from `file://` | `api/plugins.js`, `desktop/` | `desktop.test.js` |
+| Sync: keepalive chosen by UTF-8 bytes (a 30–60K-character Cyrillic save failed every retry) | `src/sync.js` | `sync.test.js` |
+| Runs: stream reader carries the unfinished tail and flushes at the end (complete answers failed as "ended early"); non-JSON replies give the normal error | `src/runner.js`, `src/grok.js` | `runner-stream.test.js` (new) |
+| Only a 503 with `mode: "demo"` switches runs/forecasts to demo (any 503 did, for the whole session) | `src/runner.js`, `src/forecaster.js` | `runner.test.js`, `forecast.test.js` |
+| Forecast start: network failure no longer locks the form; credit re-checked at charge time | `src/forecaster.js`, `src/views/forecast.js` | `forecast.test.js` |
+| Saved state with broken fields loads with defaults (was a blank app); billing follows only an https checkout/portal link; service worker cache writes kept alive, no-store skipped | `src/store.js`, `src/billing.js`, `sw.js` | `store.test.js`, `billing.test.js`, `sw.test.js` (new) |
+
+Result: `npm run check` OK, `npm test` 308/308, `npm run build` OK; Android `assembleDebug testDebugUnitTest` OK,
+installs and starts on the test phone.
+
+Found, not changed: two tabs each write the whole state to `localStorage` (the later tab can overwrite the other's
+runs and credit use; needs a `storage`-event merge); on reload `src/app.js` marks interrupted runs failed before
+`recoverInterrupted()` sees them (changing it would change what people see).
+
+### Third part (10 Dec, 01:30–02:00 MSK): server modules not yet reviewed
+
+| Change | Where | Tests |
+|---|---|---|
+| AI budget: an inline image in a vision call is charged a fixed 2,500 tokens, not one per base64 character (one 1280 px photo reserved ~12.7k neurons, over the 9.5k daily cap, so Vision was always refused). Send this change back to conjure-llm's copy | `api/_ai-budget.js` | `ai-budget.test.js` |
+| Model-server pool: Stop during the circuit breaker's half-open probe no longer locks that server out for the isolate's life; retried error responses are closed (held connections). Same change is due in Conjure's `src/resilience.js` | `api/_resilience.js` | `resilience.test.js` |
+| Gmail draft: To/Subject can't carry CR/LF (a prompt-injected `to` could add a hidden Bcc); model-supplied counts clamped to 1..max | `api/_native.js` | `native-tools.test.js` (new) |
+
+Reviewed, no change: `_vault`, `_owner`, `_internal`, `_sync-store`, `scalvs-agent` (token checks), `grok.js` share
+(output escaped, images not rendered), `_ai-anthropic`, conjure local/API jobs (re-validated each step), desktop and
+phone shell. `api/openclaw/` and `_conjure-client.js` are synced copies and were not edited.
+Cross-tab state: a plain `storage`-event merge would be worse: a second tab's `recoverInterrupted()` marks the first
+tab's live runs stopped, and the first tab would adopt that and abort them. It needs run ownership per tab (Web Locks
+or BroadcastChannel).
+
+Result (01:52): `npm run check` OK, `npm test` 316/316, `npm run build` OK. No Android changes.
+
+### Fourth part (10 Dec, 01:53–02:20 MSK): stream readers and unbounded reads
+
+| Change | Where | Tests |
+|---|---|---|
+| Share: only raster images (png/jpeg/webp/gif) are stored, at most ~4 MB per snapshot; a body over 13 MB (more than the client ever sends, chunked or not) is 413; a damaged stored snapshot reads as 404. The shared view treats a non-JSON reply as a normal error | `api/grok.js`, `src/views/shared.js` | `share.test.js` (new) |
+| Stream readers: a CRLF blank line split across network chunks, or a last event without the closing blank line, was lost (MCP connector answers, Workers AI relay, search's model stream; the Anthropic relay had the split-CRLF case) | `api/_mcp.js`, `api/_workers-ai.js`, `api/search.js`, `api/run.js` | `mcp-sse.test.js`, `workers-ai-relay.test.js`, `search-events.test.js` (new) |
+| Gemma streams: text the thought-stripper still held was sent after `[DONE]`, where readers have stopped; a last line without a newline was dropped | `api/_google-ai.js` | `google-ai.test.js` |
+| Unbounded reads capped: Drive / OneDrive / Cumulus Drive file content (256 KB), robots.txt, OAuth discovery/registration/token answers (64 KB), MCP plain-JSON answers (4 MB). `readUpTo` helper in `_vault.js` | `api/_drive.js`, `api/_native.js`, `api/_crawl.js`, `api/_oauth.js`, `api/_mcp.js`, `api/_vault.js` | `drive.test.js`, `native-tools.test.js`, `oauth-limits.test.js` (new) |
+
+Not changed: Conjure local jobs round-trip unsigned through the browser (replaying a step re-spends AI, bounded by the
+shared daily budget and per-IP limit); sealing them needs a protocol change on both sides.
+
+Also: the dev server (`dev-server.mjs`) served the whole checkout on every interface, including `.env`, `.dev.vars`,
+`.git`, `data/` and `node_modules/`; those now answer 404 (production serves only `dist/`).
+
+Result (02:25): `npm run check` OK, `npm test` 334/334, `npm run build` OK. No Android changes (the phone shell loads
+the site remotely). An independent review of this part's diff found no bugs.
+
+### Fifth part (10 Dec, 02:26–03:00 MSK): request bodies, client modules not yet reviewed
+
+| Change | Where | Tests |
+|---|---|---|
+| A declared API body over 16 MB is refused (413) before any handler parses it; `/api/sync` reads at most 4× its limit instead of the whole body | `worker.js`, `api/sync.js` | `hardening.test.js`, `sync.test.js` |
+| Weather plug-in: one geocoder request per word of the place name (up to ~50 subrequests); now at most 6. A forecast reply without data is a plain answer | `api/plugins.js` | `plugins.test.js` |
+| Sync: `RegExp.test(undefined)` is true, so items with no id (or a numeric one) were synced and merged into one; ids must be strings | `src/sync-doc.js` | `sync.test.js` |
+| Saved state: a forecast without `job`, a run without `steps`, or a broken `wallet.exchange` part stopped the app (or Earnings) at start; a stale `asking` flag survived reloads | `src/store.js`, `src/exchange.js` | `store.test.js`, `forecast.test.js`, `exchange.test.js` |
+| Forecasts: one failed engine probe (offline, a 502 page) made every later forecast a silent demo until reload; it is asked again at start. A ReportAgent error removes only its own question | `src/forecaster.js` | `forecast.test.js` |
+| A JSON `null` reply reads as `{}` in the client's error paths (schedule, billing, Imagine, runs, forecasts) | `src/*.js` | `forecast.test.js` |
+| Search view: a source's number was not escaped and its link had no scheme check (`javascript:`); a `[1]` inside a link's address got a citation link put into it; saved threads of the wrong shape broke the view | `src/views/search.js` | `search-view.test.js` (new) |
+| A connector tool without a description, or an automations reply without a list, broke the whole view; a generated image is shown only as `data:image`/https | `api/connectors.js`, `src/views/connect.js`, `src/views/automations.js`, `src/views/command.js` | — |
+| Composer: a 0×0 image (an SVG without a size) is refused instead of attached as `data:,`; a microphone start that throws no longer leaves voice input stuck on | `src/grok.js` | — (browser APIs) |
+
+Not changed: Studio, Automations and Connect forms lose typed but unsaved text when the view re-renders (a run
+streaming or a sync pull); fixing it means writing drafts back on input.
+
+Also: the shared-chat view ignores a slower answer for a link opened earlier; the Automations form can't create
+twice on a double submit and a failed on/off switch flips back; billing catalog/entitlement fields are typed before
+the Earnings page shows them (`shared-view.test.js` new, `billing.test.js`).
+
+Result (02:52): `npm run check` OK, `npm test` 348/348, `npm run build` OK. No Android changes.
+
+Later (03:00): ids written into `data-id` attributes and the agent picker are HTML-escaped (defence in depth; normal
+ids render the same), and a JSON `null` POST body to `/api/automations/:id` (was a 500 TypeError) or
+`/api/connectors` is treated as empty (`automations.test.js` +1). `npm run check` OK, `npm test` 349/349,
+`npm run build` OK.
+
 ## 2 December 2026 build session (Claude Code)
 
 State at start: `npm test` 102/114 passing (missing `npm ci`, plus a Windows-only path bug in the

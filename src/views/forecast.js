@@ -32,8 +32,8 @@ function card(f, index) {
   const open = (index === 0) !== toggled.has(f.id) || j.status === 'running';
   return `
   <article class="run ${esc(j.status)}">
-    <button class="run-head" data-action="toggle" data-id="${f.id}" aria-expanded="${open}">
-      <span class="status-pill ${esc(j.status)}">${STATUS[j.status] || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
+    <button class="run-head" data-action="toggle" data-id="${esc(f.id)}" aria-expanded="${open}">
+      <span class="status-pill ${esc(j.status)}">${(Object.hasOwn(STATUS, j.status) && STATUS[j.status]) || esc(j.status)}${f.mode === 'demo' ? ' · demo' : ''}</span>
       <span class="tag">${esc(j.product)}</span>
       <span class="run-title">${esc(j.title)}</span>
       <span class="muted small">${ago(f.createdAt)}</span>
@@ -45,10 +45,10 @@ function card(f, index) {
       ${stages(j)}
       <p class="small muted" ${j.status === 'running' ? 'role="status"' : ''}>${esc(j.message || '')}${j.stats?.actions != null ? ` · ${fmt(j.stats.actions)} agent actions simulated` : ''}</p>
       ${j.error ? `<p class="error small">${esc(j.error)}</p>` : ''}
-      ${j.status === 'running' ? `<div class="row"><button class="btn sm" data-action="stop" data-id="${f.id}">Stop</button></div>` : ''}
+      ${j.status === 'running' ? `<div class="row"><button class="btn sm" data-action="stop" data-id="${esc(f.id)}">Stop</button></div>` : ''}
       ${j.report ? `
       <div class="fc-report">
-        <div class="row between"><h3>Forecast report</h3><button class="btn ghost sm" data-action="copy" data-id="${f.id}">Copy report</button></div>
+        <div class="row between"><h3>Forecast report</h3><button class="btn ghost sm" data-action="copy" data-id="${esc(f.id)}">Copy report</button></div>
         <div class="prose" translate="no">${md(j.report)}</div>
       </div>` : ''}
       ${j.status === 'completed' ? `
@@ -56,8 +56,8 @@ function card(f, index) {
         <h3>Ask the ReportAgent</h3>
         ${f.chat.map((m) => `<div class="fc-msg ${m.role}" translate="no">${m.role === 'user' ? esc(m.content) : `<div class="prose">${md(m.content)}</div>`}</div>`).join('')}
         ${f.asking ? '<div class="typing" aria-label="ReportAgent is answering"><span></span><span></span><span></span></div>' : ''}
-        <form class="row gap inline-form" data-form="chat" data-id="${f.id}">
-          <input name="chat-${f.id}" maxlength="2000" value="${esc(chatDrafts[f.id] || '')}" placeholder="Why did sentiment turn? Which group drove it?" aria-label="Question for the ReportAgent" ${f.asking ? 'disabled' : ''}>
+        <form class="row gap inline-form" data-form="chat" data-id="${esc(f.id)}">
+          <input name="chat-${esc(f.id)}" maxlength="2000" value="${esc(chatDrafts[f.id] || '')}" placeholder="Why did sentiment turn? Which group drove it?" aria-label="Question for the ReportAgent" ${f.asking ? 'disabled' : ''}>
           <button class="btn primary" type="submit" ${f.asking ? 'disabled' : ''}>Ask</button>
         </form>
       </div>` : ''}
@@ -166,10 +166,16 @@ export function bind(root, rerender) {
       const seed = vault ? `${form.seed.trim()}\n\n## Organization context (Nexus Context Vault)\n${vault}` : form.seed;
       busy = true;
       rerender();
-      const result = await startForecast({
-        question: form.question, seed, rounds: Number(form.rounds), platform: form.platform, product: form.product,
-      });
-      busy = false;
+      let result;
+      try {
+        result = await startForecast({
+          question: form.question, seed, rounds: Number(form.rounds), platform: form.platform, product: form.product,
+        });
+      } catch (err) {
+        result = { error: err?.message || 'Could not start the forecast. Please retry.' };
+      } finally {
+        busy = false; // never leave the form stuck after a failure
+      }
       if (result.error) { rerender(); toast(result.error); return; }
       form.question = '';
       form.seed = '';

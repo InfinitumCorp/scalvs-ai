@@ -171,13 +171,13 @@ test('stop cannot change a finished run', async () => {
   assert.equal(run.status, 'completed');
 });
 
-test('runs orphaned by a page reload are stopped and release reservations', () => {
+test('runs orphaned by a page reload are failed and release reservations', async () => {
   const id = store.getState().agents[0].id;
   store.update(s => s.runs.push({ id: 'orphan', status: 'running', current: 0, steps: [{ agentId: id, status: 'running', output: '' }, { agentId: id, status: 'queued', output: '' }] }));
   assert.ok(runner.creditUsage().reserved > 0);
-  runner.recoverInterrupted();
+  await runner.recoverInterrupted();
   const orphan = store.getState().runs.find(r => r.id === 'orphan');
-  assert.equal(orphan.status, 'stopped');
+  assert.equal(orphan.status, 'failed');
   assert.match(orphan.error, /reload/);
   assert.equal(runner.creditUsage().reserved, 0);
 });

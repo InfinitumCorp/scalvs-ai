@@ -23,3 +23,14 @@ test('the sign-in host gets no permissions (only scalvs.app does)', () => {
   assert.equal(isAllowed('https://scalvs.app/'), true);
   assert.equal(isAllowed('https://id.cumuluscloud.app/'), false);
 });
+
+test('the only local page the window may show is the bundled offline page', () => {
+  const { isLocalPage } = require('../desktop/hosts.js');
+  const { pathToFileURL } = require('node:url');
+  const path = require('node:path');
+  const offline = path.resolve('desktop/offline.html');
+  assert.ok(isLocalPage(pathToFileURL(offline).href + '?url=https%3A%2F%2Fscalvs.app%2F', offline));
+  for (const url of ['file:///etc/passwd', pathToFileURL(path.resolve('desktop/main.js')).href, 'https://scalvs.app/', 'not a url']) {
+    assert.equal(isLocalPage(url, offline), false, url);
+  }
+});

@@ -24,6 +24,15 @@ export function clientIp(req, hops = Number(process.env.MIRROR_XFF_HOPS) || 1) {
   return list[list.length - Math.max(1, hops)] || req.socket?.remoteAddress || '';
 }
 
+/** Resolves when the response can take more, or the visitor has gone. */
+function drained(res) {
+  return new Promise((resolve) => {
+    const done = () => { res.off('drain', done); res.off('close', done); resolve(); };
+    res.on('drain', done);
+    res.on('close', done);
+  });
+}
+
 /**
  * The request handler. With MIRROR_KEY set (the same value as the Worker's MIRROR_KEY secret) the
  * mirror tells scalvs.app who the visitor is, so its per-IP rate limit counts each visitor instead
@@ -35,6 +44,12 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableFinished) abort.abort(); });
     try {
+      // Only origin-form paths ("/..."): "@evil.example/x" or "//evil.example" would make
+      // origin + req.url point at another host, turning the mirror into an open proxy.
+      if (typeof req.url !== 'string' || !/^\/(?!\/)/.test(req.url) || new URL(req.url, origin).origin !== new URL(origin).origin) {
+        res.writeHead(400, { 'content-type': 'text/plain' });
+        return res.end('Bad request');
+      }
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) {
@@ -68,14 +83,17 @@ export function createHandler({ origin = ORIGIN, mirrorKey = process.env.MIRROR_
       // Stream (SSE replies arrive piece by piece).
       for await (const chunk of upstream.body) {
         if (abort.signal.aborted) break;
-        res.write(chunk);
+        // A slow visitor: wait before reading more, so the file doesn't pile up in memory.
+        if (!res.write(chunk) && !res.destroyed) await drained(res);
       }
       res.end();
     } catch (error) {
       if (abort.signal.aborted) return; // the visitor left; nothing to answer
-      if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-      res.end('Mirror could not reach SCALVS.ai.');
       log(error);
+      // Cut off part-way: drop the connection, so half a file is never taken (or cached) as whole.
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502, { 'content-type': 'text/plain' });
+      res.end('Mirror could not reach SCALVS.ai.');
     }
   };
 }
