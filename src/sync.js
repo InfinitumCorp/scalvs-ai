@@ -42,6 +42,7 @@ export function createSync({
   token = () => null,
   fetch: fetchFn = (...a) => globalThis.fetch(...a),
   storage = typeof localStorage !== 'undefined' ? localStorage : null,
+  onSwitch = () => {},
   isSeed = () => false,
   // What a browser shows for an account that has no saved copy yet, after another account used it.
   starter = () => ({ agents: [], teams: [], vault: [] }),
@@ -139,6 +140,7 @@ export function createSync({
       if (meta.switched) {
         // Another account was signed in here before: show this account's own copy, never a mix.
         apply(data.doc || starter(), { replace: true });
+        onSwitch(); // history kept outside the synced state (searches) is the other account's too
         meta = save({ cid: who.cid, version: data.doc ? data.version : null, epoch: data.doc ? data.epoch : null, base: data.doc ? sanitizeDoc(data.doc) : null });
       } else if (data.doc && data.version !== meta.version) {
         apply(mergeDocs(pick(getState()), data.doc, baseFor(meta, data), { isSeed }));

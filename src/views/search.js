@@ -54,6 +54,24 @@ function save() {
     localStorage.setItem(KEY, JSON.stringify(slim));
   } catch { /* storage full or blocked: keep in memory */ }
 }
+// Another tab saved its searches: take them up, so this tab's next save doesn't drop them.
+// A search this tab is still running stays as it is here.
+globalThis.addEventListener?.('storage', (e) => {
+  if (e.key !== KEY) return;
+  const mine = threads.filter((t) => t.turns.some((x) => x.running));
+  threads = [...mine, ...load().filter((t) => !mine.some((m) => m.id === t.id))]
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  paint();
+});
+
+/** Reset, or another account signing in on this browser: the saved searches go too. */
+export function forgetSearches() {
+  controller?.abort();
+  threads = [];
+  save();
+  paint();
+}
+
 const uid = () => Math.random().toString(36).slice(2, 10);
 const threadId = () => new URLSearchParams(location.hash.split('?')[1] || '').get('t');
 const current = () => threads.find((t) => t.id === threadId()) || null;
