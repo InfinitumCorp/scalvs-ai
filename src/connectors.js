@@ -59,12 +59,25 @@ export const CATALOG = [
 export const findConnector = (id) => CATALOG.find((c) => c.id === id);
 
 // Read-only tools are on for agents by default; anything that writes starts off.
-const READ_VERBS = /^(get|list|search|read|fetch|find|query|retrieve|describe|lookup|view|show|count|resolve|ask|browse|check)/i;
+const READ_VERBS = new Set(['get', 'list', 'search', 'read', 'fetch', 'find', 'query', 'retrieve', 'describe', 'lookup', 'view', 'show', 'count', 'resolve', 'ask', 'browse', 'check']);
+// A first word that is itself an action is never a namespace: "delete_list" or "update-view" write.
+const WRITE_VERBS = new Set(['create', 'delete', 'update', 'remove', 'add', 'set', 'send', 'post', 'put', 'patch', 'write', 'edit',
+  'insert', 'upsert', 'move', 'merge', 'archive', 'unarchive', 'cancel', 'close', 'reopen', 'reply', 'invite', 'assign', 'unassign', 'upload',
+  'publish', 'run', 'execute', 'exec', 'start', 'stop', 'trigger', 'apply', 'rename', 'duplicate', 'copy', 'import', 'clear', 'reset',
+  'save', 'submit', 'approve', 'reject', 'enable', 'disable', 'toggle', 'pin', 'unpin', 'share', 'transfer', 'refund', 'pay', 'charge',
+  'mark', 'drop', 'purge', 'restore', 'revoke', 'grant', 'schedule', 'book', 'comment', 'deploy', 'install', 'uninstall', 'modify', 'change',
+  'make', 'generate', 'replace', 'sync', 'link', 'unlink', 'attach', 'detach', 'tag', 'untag', 'label', 'subscribe', 'unsubscribe', 'kill', 'checkout']);
+const nameWords = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 export function isReadOnlyTool(tool) {
   const a = tool?.annotations || {};
   if (typeof a.readOnlyHint === 'boolean') return a.readOnlyHint;
   if (typeof tool?.readOnly === 'boolean') return tool.readOnly;
   const name = String(tool?.name || '');
-  // also matches prefixed names such as "notion-search" or "gmail_read"
-  return READ_VERBS.test(name) || READ_VERBS.test(name.replace(/^[a-z0-9]+[_-]/i, ''));
+  const words = nameWords(name);
+  if (!words.length) return false;
+  // One run-together word ("searchrepositories") is judged by how it starts.
+  if (words.length === 1) return [...READ_VERBS].some((v) => words[0].startsWith(v)) && !WRITE_VERBS.has(words[0]);
+  if (READ_VERBS.has(words[0])) return true;
+  // A prefixed name such as "notion-search" or "gmail_read": the namespace, then the verb.
+  return !WRITE_VERBS.has(words[0]) && READ_VERBS.has(words[1]);
 }
