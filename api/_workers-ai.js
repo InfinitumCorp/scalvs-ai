@@ -59,6 +59,7 @@ export function relayWorkersAiStream(stream, model) {
         if (payload === '[DONE]') return true;
         let data;
         try { data = JSON.parse(payload); } catch { return false; }
+        if (!data || typeof data !== 'object') return false; // data: null is not an event (it ended the stream as interrupted)
         if (data.usage) usage = data.usage;
         const text = deltaText(data);
         if (text) {

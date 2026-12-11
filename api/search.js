@@ -166,7 +166,7 @@ export async function POST(request, env, ctx) {
       const close = () => { try { controller.close(); } catch { /* already cancelled */ } };
       try {
         let queries = [q];
-        if (depth === 'pro' || history.length) {
+        if ((depth === 'pro' || history.length) && !gone.signal.aborted) {
           send({ type: 'status', stage: 'planning' });
           try {
             const planned = await planQueries(env, q, history, depth === 'pro');
@@ -179,6 +179,7 @@ export async function POST(request, env, ctx) {
           env, question: q, queries, depth, search: searchWeb,
           onStatus: (s) => send({ type: 'status', ...s }),
           waitUntil: ctx?.waitUntil?.bind(ctx),
+          signal: gone.signal,
         });
         send({ type: 'sources', sources: sources.map(({ excerpt, ...s }, i) => ({ n: i + 1, ...s })) });
         if (!sources.length) {

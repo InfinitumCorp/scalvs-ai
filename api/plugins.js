@@ -101,8 +101,11 @@ export const PLUGINS = [
         const f = String(from).toUpperCase().slice(0, 3);
         const t = String(to).toUpperCase().slice(0, 3);
         if (!/^[A-Z]{3}$/.test(f) || !/^[A-Z]{3}$/.test(t)) return 'Use 3-letter currency codes.';
-        if (f === t) return `${amount} ${f} = ${amount} ${t}`;
-        const d = await getJson(`https://api.frankfurter.dev/v1/latest?amount=${Number(amount) || 1}&from=${f}&to=${t}`);
+        // "1,000" is 1000; an amount that isn't a positive number is refused (it was converted as 1).
+        const n = Number(String(amount ?? '').replace(/[,\s_]/g, ''));
+        if (!Number.isFinite(n) || n <= 0) return 'Give the amount as a positive number, like 1000 or 12.5.';
+        if (f === t) return `${n} ${f} = ${n} ${t}`;
+        const d = await getJson(`https://api.frankfurter.dev/v1/latest?amount=${n}&from=${f}&to=${t}`);
         const rate = d?.rates?.[t];
         if (!Number.isFinite(rate)) return `No ECB reference rate for ${f} to ${t}.`;
         return `${d.amount} ${d.base} = ${rate} ${t} (ECB reference rate, ${d.date}). Source: frankfurter.dev`;

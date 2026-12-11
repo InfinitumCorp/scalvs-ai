@@ -161,11 +161,15 @@ export async function listTools(url, headers, opts) {
     cursor = r?.nextCursor;
     if (!cursor) break;
   }
-  return tools.map((t) => ({
-    name: String(t.name),
+  // The list is stored in the sealed connection record and sent with every run: at most 128 tools,
+  // and a schema over 32 KB is replaced by an open one (10 pages of 3 MB schemas made a 30 MB record).
+  const EMPTY = { type: 'object', properties: {} };
+  const small = (v, max) => { try { return JSON.stringify(v).length <= max; } catch { return false; } };
+  return tools.filter((t) => t && typeof t === 'object' && typeof t.name === 'string' && t.name).slice(0, 128).map((t) => ({
+    name: t.name.slice(0, 128),
     description: String(t.description || '').slice(0, 1000),
-    inputSchema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : { type: 'object', properties: {} },
-    annotations: t.annotations || {},
+    inputSchema: t.inputSchema && typeof t.inputSchema === 'object' && !Array.isArray(t.inputSchema) && small(t.inputSchema, 32_000) ? t.inputSchema : EMPTY,
+    annotations: t.annotations && typeof t.annotations === 'object' && small(t.annotations, 2000) ? t.annotations : {},
   }));
 }
 

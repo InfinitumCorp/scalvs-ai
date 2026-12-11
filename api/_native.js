@@ -79,12 +79,14 @@ async function api(token, url, init = {}) {
 }
 const getJson = async (token, url, init) => (await api(token, url, init)).json();
 
-const b64urlUtf8 = (text) => {
-  const bytes = new TextEncoder().encode(text);
+// Standard, padded base64 of UTF-8 text (an RFC 2047 encoded-word needs the padding).
+const b64Utf8 = (text) => {
+  const bytes = new TextEncoder().encode(String(text));
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(bin);
 };
+const b64urlUtf8 = (text) => b64Utf8(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
 
 // ---------- Google ----------
@@ -116,7 +118,7 @@ const google = {
     { name: 'gmail_create_draft', readOnly: false, description: 'Create a Gmail draft (not sent). The user reviews and sends it.',
       inputSchema: obj({ to: str('Recipient email'), subject: str('Subject'), body: str('Plain-text body') }, ['to', 'subject', 'body']),
       async run(t, a) {
-        const raw = b64urlUtf8(`To: ${oneLine(a.to)}\r\nSubject: =?UTF-8?B?${b64urlUtf8(oneLine(a.subject)).replace(/-/g, '+').replace(/_/g, '/')}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${a.body}`);
+        const raw = b64urlUtf8(`To: ${oneLine(a.to)}\r\nSubject: =?UTF-8?B?${b64Utf8(oneLine(a.subject))}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${a.body}`);
         const d = await getJson(t, `${GMAIL}/drafts`, { method: 'POST', body: JSON.stringify({ message: { raw } }) });
         return `Draft created (id ${d.id}). Open Gmail → Drafts to review and send.`;
       } },
@@ -134,9 +136,19 @@ const google = {
     { name: 'calendar_create_event', readOnly: false, description: 'Create an event on the primary calendar. Attendees are not emailed.',
       inputSchema: obj({ summary: str('Title'), start: str('ISO start'), end: str('ISO end'), description: str('Notes'), attendees: { type: 'array', items: { type: 'string' }, description: 'Attendee emails' } }, ['summary', 'start', 'end']),
       async run(t, a) {
+        // The model may send attendees as one "a@b.co, c@d.co" string or as {email} objects, and a
+        // date Date can't read: each answered as a TypeError / RangeError the model couldn't act on.
+        const when = (v, field) => {
+          const d = new Date(typeof v === 'string' || typeof v === 'number' ? v : NaN);
+          if (Number.isNaN(d.getTime())) throw new Error(`${field} must be an ISO date and time, like 2026-12-11T15:00:00Z`);
+          return d.toISOString();
+        };
+        const list = Array.isArray(a.attendees) ? a.attendees : typeof a.attendees === 'string' ? a.attendees.split(/[,;\s]+/) : [];
+        const attendees = list.map((x) => (typeof x === 'string' ? x : typeof x?.email === 'string' ? x.email : '').trim()).filter((x) => x.includes('@'));
         const e = await getJson(t, 'https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none', { method: 'POST', body: JSON.stringify({
-          summary: a.summary, description: a.description, start: { dateTime: new Date(a.start).toISOString() }, end: { dateTime: new Date(a.end).toISOString() },
-          attendees: (a.attendees || []).map((email) => ({ email })) }) });
+          summary: oneLine(a.summary) || '(no title)', ...(typeof a.description === 'string' ? { description: a.description } : {}),
+          start: { dateTime: when(a.start, 'start') }, end: { dateTime: when(a.end, 'end') },
+          attendees: attendees.map((email) => ({ email })) }) });
         return `Event created: ${e.htmlLink}`;
       } },
   ],

@@ -52,8 +52,10 @@ async function snapshot(page) {
   });
 }
 
-// Fields the agent must never fill: passwords and payment card details.
-const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /^cc-|cc-(number|csc|exp)/i.test(autocomplete || '');
+// Fields the agent must never fill: passwords, one-time codes and payment card details. autocomplete
+// "current-password" / "new-password" count too (show-password toggles turn the type to text). The \b below
+// was a literal backspace character, so a sectioned token like "section-pay cc-number" wasn't caught.
+export const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /password|one-time-code|^cc-|\bcc-(number|csc|exp)/i.test(autocomplete || '');
 
 async function step(page, s) {
   if (!s || typeof s !== 'object') throw new Error('Each step is an object with an action');

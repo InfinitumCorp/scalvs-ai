@@ -168,6 +168,7 @@ export function relayOpenWeightsStream(upstream, model) {
         if (!payload) return;
         if (payload === '[DONE]') { terminal = true; return; }
         const data = JSON.parse(payload);
+        if (!data || typeof data !== 'object') return; // data: null is not an event (it ended the stream as interrupted)
         if (data.error) throw new Error('Upstream model error');
         if (data.usage) usage = data.usage;
         const choice = data.choices?.[0];

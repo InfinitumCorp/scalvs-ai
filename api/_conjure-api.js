@@ -159,6 +159,10 @@ export async function advanceApiJob(job, client) {
         failed(next, `CONJURE could not finish this forecast: ${clip(p.error || 'unknown error', 300)}`);
       } else if (p.status === 'cancelled') {
         failed(next, 'The forecast was cancelled on CONJURE.');
+      } else if (p.status !== 'queued' && p.status !== 'running') {
+        // A 200 that isn't a prediction (an HTML error page from a proxy) is a failed poll, not progress:
+        // it reset the failure count each time, so the browser polled forever.
+        throw new ConjureApiError('CONJURE answered without a forecast status.', 502);
       } else {
         const s = progressOf(p);
         Object.assign(next, { step: s.step, message: s.message, progress: Math.max(Number(job.progress) || 0, Math.min(99, s.progress)) });

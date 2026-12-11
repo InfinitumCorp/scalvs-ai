@@ -104,7 +104,9 @@ async function localPost(body, env) {
       try {
         const reply = await chatLocal(job, message, history, complete);
         return reply ? json({ mode: 'live', reply: reply.slice(0, 20000) }) : json({ error: 'No answer. Please retry.' }, 502);
-      } catch {
+      } catch (err) {
+        // A malformed simulation from the browser can never be answered: 400 like advance, not "retry".
+        if (err?.message === 'Invalid forecast state') return json({ error: 'Invalid forecast job' }, 400);
         return json({ error: 'The report analyst could not answer. Please retry.' }, 502);
       }
     }

@@ -216,10 +216,11 @@ export function rankPassages(paragraphs, queryTerms, maxChars = 1600) {
   const q = [...new Set(queryTerms)];
   const docs = passages.map((p) => terms(p));
   const avg = docs.reduce((n, d) => n + d.length, 0) / docs.length || 1;
-  const df = Object.fromEntries(q.map((t) => [t, docs.filter((d) => d.includes(t)).length]));
+  // Prototype-free maps: a query word like "constructor" read Object.prototype.constructor (score NaN).
+  const df = Object.assign(Object.create(null), Object.fromEntries(q.map((t) => [t, docs.filter((d) => d.includes(t)).length])));
   const N = docs.length;
   const scored = docs.map((d, i) => {
-    const tf = {};
+    const tf = Object.create(null);
     for (const w of d) if (w in df) tf[w] = (tf[w] || 0) + 1;
     let s = 0;
     for (const t of q) {
@@ -372,7 +373,7 @@ async function wikipediaPage(u, timeoutMs) {
 const isWikipediaArticle = (u) => /^[a-z-]+\.wikipedia\.org$/.test(u.hostname) && u.pathname.startsWith('/wiki/') && !/^\/wiki\/\w+:/.test(u.pathname);
 
 // One page -> extracted content, or { error } / { blocked: 'robots' }.
-export async function fetchPage(url, env, { timeoutMs = 6000, waitUntil } = {}) {
+export async function fetchPage(url, env, { timeoutMs = 6000, waitUntil, signal } = {}) {
   let u;
   try { u = checkUrl(url, env); } catch (err) { return { url, error: err.message }; }
   const hit = await cached(u.toString());
@@ -390,7 +391,7 @@ export async function fetchPage(url, env, { timeoutMs = 6000, waitUntil } = {}) 
     const res = await fetch(u.toString(), {
       headers: { 'user-agent': CRAWLER_UA, accept: 'text/html,application/xhtml+xml,text/plain;q=0.8', 'accept-language': 'en;q=0.9,*;q=0.5' },
       redirect: 'follow',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     });
     const finalUrl = res.url || u.toString();
     checkUrl(finalUrl, env); // a redirect must not leave the public web either
@@ -425,7 +426,10 @@ export const DEPTHS = {
 
 // search(query, limit, env) -> [{ title, url, snippet }]  (see grok.js searchWeb)
 // Returns sources best-first: { title, url, site, snippet, excerpt, published, read, via }.
-export async function crawl({ env, question, queries, depth = 'quick', search, onStatus = () => {}, waitUntil }) {
+// `signal`: the reader went away (Stop, a closed tab). Nothing more is searched or fetched after it fires.
+export async function crawl({ env, question, queries, depth = 'quick', search, onStatus = () => {}, waitUntil, signal }) {
+  if (signal?.aborted) return [];
+  const read = (h) => (signal?.aborted ? Promise.resolve({ url: h.url, error: 'stopped' }) : fetchPage(h.url, env, { timeoutMs: left(), waitUntil, signal }));
   const cfg = DEPTHS[depth] || DEPTHS.quick;
   const qs = [...new Set((queries?.length ? queries : [question]).map((q) => String(q).trim()).filter(Boolean))].slice(0, 4);
   const deadline = Date.now() + cfg.budgetMs;
@@ -446,15 +450,15 @@ export async function crawl({ env, question, queries, depth = 'quick', search, o
       hits.push({ ...h, rank: hits.length, via: 'search' });
     }
   }
-  if (!hits.length) return [];
+  if (!hits.length || signal?.aborted) return [];
 
   const toRead = hits.slice(0, cfg.pages);
   onStatus({ stage: 'reading', count: toRead.length, sites: toRead.map((h) => siteOf(h.url)) });
-  const pages = await mapLimit(toRead, 6, (h) => fetchPage(h.url, env, { timeoutMs: left(), waitUntil }));
+  const pages = await mapLimit(toRead, 6, read);
   const results = toRead.map((h, i) => ({ hit: h, page: pages[i] }));
 
   // Pro: follow the links whose anchor text and path best match the question, one hop.
-  if (cfg.follow && Date.now() < deadline - 3000) {
+  if (cfg.follow && Date.now() < deadline - 3000 && !signal?.aborted) {
     const candidates = [];
     for (const { page } of results) {
       for (const link of page?.links || []) {
@@ -474,7 +478,7 @@ export async function crawl({ env, question, queries, depth = 'quick', search, o
     }
     if (follow.length) {
       onStatus({ stage: 'following', count: follow.length, sites: follow.map((h) => siteOf(h.url)) });
-      const more = await mapLimit(follow, 3, (h) => fetchPage(h.url, env, { timeoutMs: left(), waitUntil }));
+      const more = await mapLimit(follow, 3, read);
       follow.forEach((h, i) => results.push({ hit: h, page: more[i] }));
     }
   }

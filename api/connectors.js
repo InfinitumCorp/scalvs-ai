@@ -78,7 +78,11 @@ export async function withToken(env, entry, conn, fn) {
   };
   let used;
   try {
-    if (conn.auth === 'oauth' && expiresSoon(conn.tokens)) await refresh();
+    // A refresh that fails ahead of expiry marks the connection like one after a 401 (it was rethrown
+    // unmarked, so a dead connection kept being offered to the model and never showed Reconnect).
+    if (conn.auth === 'oauth' && expiresSoon(conn.tokens)) {
+      try { await refresh(); } catch (r) { conn.error = 'Sign-in expired. Reconnect.'; throw r; }
+    }
     used = conn.tokens?.access_token;
     return await fn(conn);
   } catch (e) {

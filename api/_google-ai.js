@@ -116,8 +116,8 @@ export function makeThoughtStripper() {
 async function cleanGemma(res, stream) {
   const headers = new Headers(res.headers); headers.delete('content-length');
   if (!stream) {
-    const data = await res.json();
-    for (const c of data?.choices || []) if (typeof c.message?.content === 'string') c.message.content = stripThought(c.message.content);
+    const data = await res.json(); // a non-JSON 200 throws here; googleChat moves on to the next model
+    for (const c of Array.isArray(data?.choices) ? data.choices : []) if (typeof c.message?.content === 'string') c.message.content = stripThought(c.message.content);
     return new Response(JSON.stringify(data), { status: 200, headers });
   }
   const enc = new TextEncoder(); const dec = new TextDecoder();
@@ -241,7 +241,16 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
       continue;
     }
     if (res.ok && body.stream) { clearTimeout(timer); timer = arm(Math.max(timeoutMs, STREAM_BODY_MS)); }
-    if (res.ok) return { res: /^gemma/.test(model) ? await cleanGemma(res, Boolean(body.stream)) : res, model };
+    if (res.ok && /^gemma/.test(model)) {
+      // A 200 that isn't JSON (an HTML page) moves on to the next model, like a 5xx; it threw a
+      // SyntaxError out of googleChat, so the next model was never tried.
+      try { return { res: await cleanGemma(res, Boolean(body.stream)), model }; } catch {
+        clearTimeout(timer);
+        cool(model, 60000);
+        continue;
+      }
+    }
+    if (res.ok) return { res, model };
     const status = res.status;
     let text = '';
     try { text = (await res.text()).slice(0, 500); } catch { /* ignore */ }
