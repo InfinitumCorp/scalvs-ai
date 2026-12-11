@@ -605,8 +605,14 @@ export async function runToolLoop({ env, key, system, user, tools, signal }) {
   // and would send the message or create the event a second time.
   if (hasGoogleAi()) {
     const tried = [];
-    try { return await runOpenWeightsToolLoop({ system, user, tools, signal, google: true, used: tried }); }
-    catch (e) { if (!(e instanceof GoogleUnavailable) || tried.acted) throw e; }
+    try {
+      const result = await runOpenWeightsToolLoop({ system, user, tools, signal, google: true, used: tried });
+      // An empty answer (safety block, thinking only) is no answer: like generate(), try the next provider.
+      if (result.output || tried.acted) return result;
+    } catch (e) {
+      // A 200 whose body is not JSON cannot be served either.
+      if (!(e instanceof GoogleUnavailable || e instanceof SyntaxError) || tried.acted) throw e;
+    }
   }
   signal?.throwIfAborted();
   if (hasOpenClaw()) return runOpenWeightsToolLoop({ system, user, tools, signal });

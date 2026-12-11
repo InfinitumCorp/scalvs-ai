@@ -96,3 +96,22 @@ test('a hung model server trips its breaker, so the next server gets a turn', as
     clearTimeout(keepAlive);
   }
 });
+
+test('an empty or non-JSON Gemini answer in the tool loop falls through to the next provider', async () => {
+  for (const gemini of [
+    () => ok({ choices: [{ message: { content: null } }] }),
+    () => ok({}),
+    () => new Response('<html>oops</html>', { status: 200 }),
+  ]) {
+    resetGoogleAiState();
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_SMART_MODEL = 'gemini-2.5-flash';
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/models?')) return new Response('', { status: 500 });
+      if (String(url).includes('anthropic')) return ok({ model: 'claude', stop_reason: 'end_turn', content: [{ type: 'text', text: 'from claude' }] });
+      return gemini();
+    };
+    const result = await runToolLoop({ env: {}, key: 'k', system: 's', user: 'u', tools: [tool({}, { count: 0 })] });
+    assert.equal(result.output, 'from claude');
+  }
+});
