@@ -152,10 +152,16 @@ export function splitThinking(text = '') {
   return m ? { thinking: m[1].trim(), answer: m[2].trim() } : { thinking: '', answer: text.trim() };
 }
 
-// Accepts only small inline image data URLs.
+// Accepts only small inline image data URLs. Base64 wrapped over several lines (some encoders do)
+// is joined; anything else that is not base64 is refused, so every model gets a well-formed URL
+// (the Claude path splits it into media type and data, and failed the whole run on a mismatch).
+const IMAGE_URL = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
 export function cleanImages(list) {
   if (!Array.isArray(list)) return [];
-  return list.filter((d) => typeof d === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(d) && d.length < 2_800_000).slice(0, 4);
+  return list.filter((d) => typeof d === 'string' && d.length < 2_800_000 && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(d))
+    .map((d) => d.replace(/\s+/g, ''))
+    .filter((d) => IMAGE_URL.test(d))
+    .slice(0, 4);
 }
 
 export async function imagine(request, env) {
