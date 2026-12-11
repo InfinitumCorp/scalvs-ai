@@ -72,7 +72,7 @@ export async function withToken(env, entry, conn, fn, onRefresh) {
       const app = conn.app ? APPS[conn.app] : null;
       const client = conn.app ? appClient(env, conn.app) : conn.client;
       if (!client) throw new Error('This connector is no longer configured on the server.');
-      conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource }, env);
+      conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource, read: app?.readToken }, env);
       // A failed write here is not a failed sign-in: the end-of-call save writes them again.
       await onRefresh?.().catch(() => {});
     })().finally(() => refreshing.delete(conn));

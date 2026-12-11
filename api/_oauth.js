@@ -25,6 +25,11 @@ const getJson = async (url, env) => {
   try { return JSON.parse(await readUpTo(r, OAUTH_MAX)); } catch { return null; }
 };
 
+const scopeList = (v) => {
+  const names = Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x && !/\s/.test(x)) : [];
+  return names.length ? names : null;
+};
+
 const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
 
 // Where to sign in for an MCP server. `wwwAuthenticate` comes from its 401, when we have one.
@@ -54,7 +59,9 @@ export async function discover(mcpUrl, wwwAuthenticate, env) {
     authorization_endpoint: as.authorization_endpoint,
     token_endpoint: as.token_endpoint,
     registration_endpoint: as.registration_endpoint || null,
-    scopes: prm?.scopes_supported || as.scopes_supported || [],
+    // Both lists come from the connector: keep only a real list of names (a string or object here
+    // would break the scope the sign-in asks for).
+    scopes: scopeList(prm?.scopes_supported) || scopeList(as.scopes_supported) || [],
     auth_methods: as.token_endpoint_auth_methods_supported || ['client_secret_basic'],
   };
 }
@@ -116,7 +123,7 @@ async function tokenRequest(endpoint, client, params, env) {
 export const tokenSet = (data, previous = {}) => ({
   access_token: data.access_token,
   refresh_token: data.refresh_token || previous.refresh_token || null,
-  expires_at: data.expires_in ? Date.now() + Number(data.expires_in) * 1000 : null,
+  expires_at: Number(data.expires_in) > 0 ? Date.now() + Number(data.expires_in) * 1000 : null,
   scope: data.scope || previous.scope || null,
 });
 
@@ -126,11 +133,16 @@ export async function exchangeCode({ endpoint, client, code, verifier, redirectU
   return tokenRequest(endpoint, client, params, env);
 }
 
-export async function refreshTokens({ endpoint, client, tokens, resource }, env) {
+// `read` reshapes a provider's answer (Slack nests the user token), as on the first sign-in.
+export async function refreshTokens({ endpoint, client, tokens, resource, read }, env) {
   if (!tokens?.refresh_token) throw new Error('Session expired. Reconnect this connector.');
   const params = { grant_type: 'refresh_token', refresh_token: tokens.refresh_token };
   if (resource) params.resource = resource;
-  return tokenSet(await tokenRequest(endpoint, client, params, env), tokens);
+  let data = await tokenRequest(endpoint, client, params, env);
+  if (read) data = read(data);
+  // A 200 without a token must not replace the working refresh token's connection with an empty one.
+  if (!data?.access_token || typeof data.access_token !== 'string') throw new Error('Sign-in failed: no access token was returned');
+  return tokenSet(data, tokens);
 }
 
 export const expiresSoon = (tokens) => Boolean(tokens?.expires_at && tokens.expires_at - Date.now() < 60000);
