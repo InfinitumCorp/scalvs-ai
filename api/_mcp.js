@@ -136,7 +136,8 @@ export async function listTools(url, headers, opts) {
   let cursor;
   for (let page = 0; page < 10; page++) {
     const r = await s.request('tools/list', cursor ? { cursor } : {});
-    tools.push(...(r?.tools || []));
+    // A malformed entry (null, no name) is skipped rather than failing the whole list.
+    if (Array.isArray(r?.tools)) tools.push(...r.tools.filter((t) => t && typeof t === 'object' && typeof t.name === 'string' && t.name));
     cursor = r?.nextCursor;
     if (!cursor) break;
   }
@@ -144,7 +145,7 @@ export async function listTools(url, headers, opts) {
     name: String(t.name),
     description: String(t.description || '').slice(0, 1000),
     inputSchema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : { type: 'object', properties: {} },
-    annotations: t.annotations || {},
+    annotations: t.annotations && typeof t.annotations === 'object' ? t.annotations : {},
   }));
 }
 

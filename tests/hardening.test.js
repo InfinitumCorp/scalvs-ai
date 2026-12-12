@@ -215,3 +215,22 @@ test('a task that cannot be turned into text is a 400, not a 500', async () => {
   const res = await runPOST(new Request('https://scalvs.test/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"task":{"toString":1}}' }), { AI: { run: async () => ({ response: 'x' }) } });
   assert.equal(res.status, 400);
 });
+
+test('listTools skips malformed tool entries instead of failing the whole list', async () => {
+  const reply = (id, result) => new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { headers: { 'content-type': 'application/json' } });
+  const fetchImpl = async (_url, init) => {
+    const msg = JSON.parse(init.body);
+    if (msg.method === 'initialize') return reply(msg.id, { protocolVersion: '2025-06-18' });
+    if (!('id' in msg)) return new Response(null, { status: 202 });
+    return reply(msg.id, { tools: [null, 'x', { description: 'no name' }, { name: '' }, { name: 'ok', annotations: 'odd' }] });
+  };
+  const tools = await listTools('https://mcp.example.com/mcp', {}, { fetchImpl });
+  assert.deepEqual(tools.map((t) => t.name), ['ok']);
+  assert.deepEqual(tools[0].annotations, {});
+  const notArray = async (_url, init) => {
+    const msg = JSON.parse(init.body);
+    if (!('id' in msg)) return new Response(null, { status: 202 });
+    return reply(msg.id, msg.method === 'initialize' ? {} : { tools: { a: 1 } });
+  };
+  assert.deepEqual(await listTools('https://mcp.example.com/mcp', {}, { fetchImpl: notArray }), []);
+});
