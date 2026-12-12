@@ -18,6 +18,8 @@ const saved = () => JSON.parse(disk.get(KEY));
 const otherTab = (change) => { const s = saved(); change(s); disk.set(KEY, JSON.stringify(s)); };
 const runningRun = (id, extra = {}) => ({ id, task: 't', status: 'running', createdAt: 1, current: 0, steps: [{ agentId: 'a', status: 'running', output: '' }], ...extra });
 const byId = (list, id) => list.find((x) => x.id === id);
+// Web Locks (navigator.locks) exist in browsers and in Node 24+, not in Node 22: the lock tests need them.
+const noLocks = globalThis.navigator?.locks ? false : 'needs Web Locks (navigator.locks): Node 24+';
 const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok()); };
 // Holds a lock the way a second tab would.
 async function holdElsewhere(name) {
@@ -45,7 +47,7 @@ test('private chats are never written to storage and survive another tab saving'
   assert.ok(byId(store.getState().runs, 'theirs_done'));
 });
 
-test('a run another tab is working on is left alone; once that tab is gone it is failed', async () => {
+test('a run another tab is working on is left alone; once that tab is gone it is failed', { skip: noLocks }, async () => {
   const release = await holdElsewhere(runLock('busy'));
   store.update((st) => { st.runs.unshift(runningRun('busy')); });
   await runner.recoverInterrupted();
@@ -56,7 +58,7 @@ test('a run another tab is working on is left alone; once that tab is gone it is
   assert.equal(byId(store.getState().runs, 'busy').status, 'failed');
 });
 
-test('a running run holds its lock until it ends, and Stop in another tab ends the request here', async () => {
+test('a running run holds its lock until it ends, and Stop in another tab ends the request here', { skip: noLocks }, async () => {
   let signal;
   globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
     signal = init.signal;
@@ -74,7 +76,7 @@ test('a running run holds its lock until it ends, and Stop in another tab ends t
   assert.equal(byId(saved().runs, run.id).status, 'stopped');
 });
 
-test('a demo forecast another tab is running is not stopped by this one', async () => {
+test('a demo forecast another tab is running is not stopped by this one', { skip: noLocks }, async () => {
   const job = { status: 'running', step: 'run_wait', question: 'q', seed: 's' };
   const release = await holdElsewhere(forecastLock('fc_other'));
   store.update((st) => { st.forecasts.unshift({ id: 'fc_other', mode: 'demo', createdAt: 1, job, chat: [] }); });
