@@ -174,6 +174,7 @@ No install is required for demo mode. Node 20+. `npm install` is needed for Wran
 ```bash
 cd scalvs
 npm run dev                                  # demo mode, http://localhost:3000
+# The dev server binds 127.0.0.1; set HOST=0.0.0.0 to reach it from another device on the LAN.
 ANTHROPIC_API_KEY=sk-ant-... npm run dev     # live mode
 CONJURE_URL=http://localhost:5001 npm run dev  # live forecasts (CONJURE engine)
 ```
