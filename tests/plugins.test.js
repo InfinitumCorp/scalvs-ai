@@ -101,3 +101,19 @@ test('wikipedia answers plainly when the summary has no extract', async () => {
     assert.equal(await tool.run({ topic: 'oslo' }), 'No Wikipedia summary for "Oslo".');
   } finally { globalThis.fetch = real; }
 });
+
+test('calculator reads a number with a trailing dot; currency answers 0 and refuses a non-number', async () => {
+  assert.equal(calculate('5.'), 5);
+  assert.equal(calculate('5.*2'), 10);
+  assert.equal(calculate('.5+1'), 1.5);
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response(JSON.stringify({ amount: 1000, base: 'USD', date: '2026-12-10', rates: { EUR: 920 } }), { headers: { 'content-type': 'application/json' } }); };
+  try {
+    const [tool] = pluginTools(['currency']);
+    assert.equal(await tool.run({ amount: 0, from: 'USD', to: 'EUR' }), '0 USD = 0 EUR');
+    assert.match(await tool.run({ amount: 'lots', from: 'USD', to: 'EUR' }), /amount as a number/);
+    assert.match(await tool.run({ amount: '1,000', from: 'USD', to: 'EUR' }), /1000 USD = 920 EUR/);
+    assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('amount')), ['1000']);
+  } finally { globalThis.fetch = real; }
+});

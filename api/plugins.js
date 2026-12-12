@@ -28,7 +28,7 @@ export function calculate(expr) {
     if (eat('(')) { const v = add(); if (!eat(')')) throw new Error('Missing )'); return v; }
     if (eat('-')) return -power();
     if (eat('+')) return power();
-    const num = src.slice(i).match(/^\d*\.?\d+(e[+-]?\d+)?/);
+    const num = src.slice(i).match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/); // 5, 5., 5.25, .5
     if (num) { i += num[0].length; return Number(num[0]); }
     const name = src.slice(i).match(/^[a-z]+/);
     if (name) {
@@ -102,8 +102,11 @@ export const PLUGINS = [
         const f = String(from).toUpperCase().slice(0, 3);
         const t = String(to).toUpperCase().slice(0, 3);
         if (!/^[A-Z]{3}$/.test(f) || !/^[A-Z]{3}$/.test(t)) return 'Use 3-letter currency codes.';
-        if (f === t) return `${amount} ${f} = ${amount} ${t}`;
-        const d = await getJson(`https://api.frankfurter.dev/v1/latest?amount=${Number(amount) || 1}&from=${f}&to=${t}`);
+        // 0 is an amount (it was turned into 1, so "0 USD" was answered with the rate for 1 USD).
+        const n = Number(String(amount ?? '').replace(/[,\s]/g, ''));
+        if (String(amount ?? '').trim() === '' || !Number.isFinite(n) || n < 0) return 'Give the amount as a number, for example 100.';
+        if (f === t || n === 0) return `${n} ${f} = ${n} ${t}`;
+        const d = await getJson(`https://api.frankfurter.dev/v1/latest?amount=${n}&from=${f}&to=${t}`);
         const rate = d?.rates?.[t];
         if (!Number.isFinite(rate)) return `No ECB reference rate for ${f} to ${t}.`;
         return `${d.amount} ${d.base} = ${rate} ${t} (ECB reference rate, ${d.date}). Source: frankfurter.dev`;
