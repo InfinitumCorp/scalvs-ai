@@ -264,6 +264,9 @@ test('annotation is absent unless geo routing is opted in', async () => {
     assert.deepEqual(note.categories, ['google']);
     assert.equal(note.precision, 'coarse');
     assert.equal(JSON.stringify(note).includes('1.2.3.4'), false);
+    // Behind a proxy that adds the port to x-forwarded-for, the address still resolves.
+    const viaProxy = new Request('http://localhost/api/run', { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4:5678, 10.0.0.1' } });
+    assert.equal((await annotateRequest(viaProxy, { task: 'Summarize www.google.com', geoRouting: true }, process.env)).country, 'US');
 
     process.env.ANTHROPIC_API_KEY = 'test-only';
     globalThis.fetch = async () => Response.json({
@@ -317,4 +320,14 @@ test('the options switch defaults off and is persisted in the browser store', as
   assert.equal(runner.agentPayload(agent, 'Task', undefined, true).geoRouting, true);
   const saved = JSON.parse(memory.get('scalvs.state.v1'));
   assert.equal(saved.geoRouting, true);
+});
+
+test('IPv6 addresses ending in a dotted IPv4 after "::" parse', () => {
+  const hex = (ip) => Buffer.from(parseIp(ip)).toString('hex');
+  assert.equal(hex('64:ff9b::1.2.3.4'), '0064ff9b000000000000000001020304');
+  assert.equal(hex('::1.2.3.4'), '00000000000000000000000001020304');
+  assert.equal(hex('::ffff:1.2.3.4'), '00000000000000000000ffff01020304');
+  assert.equal(hex('1:2:3:4:5:6:1.2.3.4'), '00010002000300040005000601020304');
+  assert.equal(parseIp('1:2:3:4:5:6:7:1.2.3.4'), null);
+  assert.equal(parseIp(':1.2.3.4'), null);
 });

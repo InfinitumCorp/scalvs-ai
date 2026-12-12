@@ -23,7 +23,8 @@ function clientIp(request) {
   if (direct) return direct.trim();
   const forwarded = headers.get('x-forwarded-for');
   if (!forwarded) return '';
-  return forwarded.split(',')[0].trim();
+  // Some proxies add the port: "1.2.3.4:5678" or "[2001:db8::1]:443".
+  return forwarded.split(',')[0].trim().replace(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/, '$1').replace(/^\[([^\]]+)\](?::\d+)?$/, '$1');
 }
 
 async function installedData(env) {

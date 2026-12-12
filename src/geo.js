@@ -185,7 +185,9 @@ function parseIpv6(value) {
     if (split < 0) return null;
     tail = parseIpv4(body.slice(split + 1));
     if (!tail) return null;
-    body = body.slice(0, split);
+    // "64:ff9b::1.2.3.4" / "::1.2.3.4": the "::" right before the IPv4 tail is kept whole (cutting at
+    // the last colon left "64:ff9b:", which no longer parsed).
+    body = body[split - 1] === ':' ? body.slice(0, split + 1) : body.slice(0, split);
   }
   const halves = body.split('::');
   if (halves.length > 2) return null;
