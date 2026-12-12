@@ -403,7 +403,8 @@ export function parseSse(buffer) {
     const data = buffer.slice(0, cut).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
     buffer = buffer.slice(cut + 2);
     if (!data) continue;
-    try { events.push(JSON.parse(data)); } catch { /* skip a malformed event */ }
+    // Only event objects: a "data: null" line stopped the @search reader at evt.type.
+    try { const evt = JSON.parse(data); if (evt && typeof evt === 'object' && !Array.isArray(evt)) events.push(evt); } catch { /* skip a malformed event */ }
   }
   return { events, rest: buffer };
 }
@@ -523,10 +524,11 @@ export function startScalvsAgentRun({ task, opts = {}, token }) {
       const data = (await res.json().catch(() => null)) || {};
       if (res.status === 401) throw new Error('Sign in with Cumulus ID to use @scalvs.');
       if (!res.ok || !data.mention) throw new Error((typeof data.error === 'string' && data.error) || 'Write a task after @scalvs.');
-      mutateRun(run.id, (r) => { r.steps[0].status = 'done'; r.steps[0].output = String(data.text || ''); r.status = 'completed'; r.verified = false; r.finishedAt = Date.now(); });
+      // A run stopped meanwhile stays stopped (its answer arrived after the person pressed Stop).
+      mutateRun(run.id, (r) => { if (r.status !== 'running') return; r.steps[0].status = 'done'; r.steps[0].output = String(data.text || ''); r.status = 'completed'; r.verified = false; r.finishedAt = Date.now(); });
     } catch (err) {
       const stopped = ctrl.signal.aborted;
-      mutateRun(run.id, (r) => { r.steps[0].status = stopped ? 'stopped' : 'failed'; r.status = stopped ? 'stopped' : 'failed'; r.finishedAt = Date.now(); if (!stopped) r.error = err.message; });
+      mutateRun(run.id, (r) => { if (r.status !== 'running') return; r.steps[0].status = stopped ? 'stopped' : 'failed'; r.status = stopped ? 'stopped' : 'failed'; r.finishedAt = Date.now(); if (!stopped) r.error = err.message; });
     } finally {
       controllers.delete(run.id);
     }

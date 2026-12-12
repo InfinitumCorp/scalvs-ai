@@ -113,3 +113,8 @@ test('CRLF framing, multi-line data and a final event without a blank line still
   assert.equal(r.status, 'completed');
   assert.equal(r.steps[0].output, 'Hello');
 });
+
+test('parseSse drops events that are not objects ("data: null" stopped the @search reader)', () => {
+  const { events } = runner.parseSse('data: null\n\ndata: 5\n\ndata: [1]\n\ndata: {"type":"done"}\n\n');
+  assert.deepEqual(events, [{ type: 'done' }]);
+});
