@@ -99,6 +99,11 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
       if (text.length > MAX_ANSWER) throw new Error('The connector sent an oversized answer');
       try { msg = JSON.parse(text); } catch { throw new Error('The connector answered with something that is not JSON'); }
       if (!msg || typeof msg !== 'object') throw new Error('The connector answered with something that is not JSON');
+      // The answer to this request: a batch array holds it among others, and a reply to another
+      // request (another id) is not it. An error with no id (a parse error) still counts.
+      const ours = (m) => m && typeof m === 'object' && (m.id === id || (m.error && m.id == null));
+      msg = Array.isArray(msg) ? msg.find(ours) : ours(msg) || !('id' in msg) ? msg : null;
+      if (!msg) throw new Error('The connector answered a different request');
     }
     if (msg.error) throw new Error(`Connector error: ${msg.error.message || JSON.stringify(msg.error).slice(0, 160)}`);
     return msg.result;
@@ -153,9 +158,12 @@ export async function callTool(url, headers, name, args, opts) {
 // Text of a tools/call result: text blocks, structured content, resource text; images noted.
 export function toolText(result) {
   const parts = [];
-  for (const block of result?.content || []) {
-    if (block.type === 'text') parts.push(block.text);
-    else if (block.type === 'resource' && block.resource?.text) parts.push(block.resource.text);
+  // A malformed block (null, a string, text that isn't a string) is skipped, not allowed to throw
+  // away the whole result.
+  for (const block of Array.isArray(result?.content) ? result.content : []) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'text') { if (typeof block.text === 'string') parts.push(block.text); }
+    else if (block.type === 'resource' && typeof block.resource?.text === 'string') parts.push(block.resource.text);
     else if (block.type === 'resource_link') parts.push(`[${block.name || 'resource'}] ${block.uri}`);
     else if (block.type === 'image') parts.push('[image]');
   }
