@@ -48,23 +48,28 @@ export function fromAnthropicStream(res, model) {
   const enc = new TextEncoder(); const dec = new TextDecoder();
   let tail = ''; let toolIndex = -1;
   const sse = (delta, finish = null) => enc.encode(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta, finish_reason: finish }] })}${NL}${NL}`);
+  // One SSE line. A "data: null" (or other non-object) event is skipped: it ended the stream with a TypeError.
+  const handle = (line, ctl) => {
+    if (!line.startsWith('data:')) return;
+    let ev; try { ev = JSON.parse(line.slice(5)); } catch { return; }
+    if (!ev || typeof ev !== 'object') return;
+    if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
+      toolIndex += 1;
+      ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, id: ev.content_block.id, type: 'function', function: { name: ev.content_block.name, arguments: '' } }] }));
+    } else if (ev.type === 'content_block_delta') {
+      if (ev.delta?.type === 'text_delta') ctl.enqueue(sse({ content: ev.delta.text }));
+      else if (ev.delta?.type === 'input_json_delta') ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, function: { arguments: ev.delta.partial_json } }] }));
+    } else if (ev.type === 'message_delta') ctl.enqueue(sse({}, stopOf(ev.delta?.stop_reason)));
+    else if (ev.type === 'message_stop') ctl.enqueue(enc.encode(`data: [DONE]${NL}${NL}`));
+  };
   const body = res.body.pipeThrough(new TransformStream({
     transform(chunk, ctl) {
       tail += dec.decode(chunk, { stream: true });
       const lines = tail.split(NL); tail = lines.pop();
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue;
-        let ev; try { ev = JSON.parse(line.slice(5)); } catch { continue; }
-        if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
-          toolIndex += 1;
-          ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, id: ev.content_block.id, type: 'function', function: { name: ev.content_block.name, arguments: '' } }] }));
-        } else if (ev.type === 'content_block_delta') {
-          if (ev.delta?.type === 'text_delta') ctl.enqueue(sse({ content: ev.delta.text }));
-          else if (ev.delta?.type === 'input_json_delta') ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, function: { arguments: ev.delta.partial_json } }] }));
-        } else if (ev.type === 'message_delta') ctl.enqueue(sse({}, stopOf(ev.delta?.stop_reason)));
-        else if (ev.type === 'message_stop') ctl.enqueue(enc.encode(`data: [DONE]${NL}${NL}`));
-      }
+      for (const line of lines) handle(line, ctl);
     },
+    // A last event without a trailing newline (often message_stop) is still handled.
+    flush(ctl) { tail += dec.decode(); if (tail) handle(tail, ctl); tail = ''; },
   }));
   return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
 }

@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProviders, validateEntry, resetRegistryWarnings } from '../api/_ai-registry.js';
 import { providerChat, orderedProviders, hasAiProviders, resetProviderState, AiUnavailable } from '../api/_ai-providers.js';
-import { toAnthropicBody, fromAnthropicMessage } from '../api/_ai-anthropic.js';
+import { toAnthropicBody, fromAnthropicMessage, fromAnthropicStream } from '../api/_ai-anthropic.js';
 import { resetGoogleAiState } from '../api/_google-ai.js';
 
 const realFetch = globalThis.fetch; const env0 = { ...process.env }; const realWarn = console.warn;
@@ -131,4 +131,11 @@ test('an anthropic 200 that is not JSON moves on to the next model; null content
   assert.deepEqual(models, ['c1', 'c2']);
   assert.equal(model, 'c2');
   assert.equal((await res.json()).choices[0].message.content, 'second');
+});
+
+test('anthropic stream: a null event is skipped and a last event without a newline still ends the stream', async () => {
+  const src = ['data: null', 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}', 'data: {"type":"message_stop"}'].join(NL);
+  const out = await fromAnthropicStream(new Response(src), 'c1').text();
+  assert.match(out, /"content":"hi"/);
+  assert.ok(out.trimEnd().endsWith('data: [DONE]'), out);
 });
