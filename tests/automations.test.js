@@ -449,3 +449,30 @@ test('syncAgentSchedule: a schedule that failed to send goes out on the next sav
   assert.equal(await syncAgentSchedule(agent, agent, opts), null, 'once sent, unchanged saves send nothing again');
   assert.equal(calls, 2);
 });
+
+test('retryRemovals: a deleted agent whose removal failed offline is removed later, for the same sign-in, unless it came back', async () => {
+  const { syncAgentSchedule, retryRemovals } = await import('../src/agent-schedule.js');
+  const gone = { id: 'agt_gone', name: 'Atlas', role: 'R', instructions: 'i', tools: [], schedule: 'daily' };
+  const back = { ...gone, id: 'agt_back' };
+  const sent = [];
+  let mode = 'offline';
+  const fetch = async (url, init) => {
+    if (mode === 'offline') throw new Error('offline');
+    sent.push([url, JSON.parse(init.body).schedule, init.headers.authorization || null]);
+    return mode === '503' ? new Response('{}', { status: 503 }) : Response.json({ ok: true, automation: null });
+  };
+  const signedIn = { fetch, token: () => 'tok' };
+  await assert.rejects(syncAgentSchedule(gone, null, { ...signedIn, hour: 7 }), /offline/);
+  await assert.rejects(syncAgentSchedule(back, null, { ...signedIn, hour: 7 }), /offline/);
+  assert.equal(await retryRemovals([], signedIn), 0, 'still offline: nothing settles');
+  mode = 'ok';
+  assert.equal(await retryRemovals([], { fetch, token: () => null }), 0, 'signed out: the account automation is not this browser\'s to remove');
+  assert.equal(sent.length, 0);
+  mode = '503';
+  assert.equal(await retryRemovals(['agt_back'], signedIn), 0);
+  assert.deepEqual(sent, [['api/automations/agent/agt_gone', 'none', 'Bearer tok']], 'the agent that came back is left scheduled');
+  mode = 'ok';
+  assert.equal(await retryRemovals([], signedIn), 1, 'a 5xx is tried again');
+  assert.equal(await retryRemovals([], signedIn), 0, 'once removed, nothing is sent again');
+  assert.equal(sent.length, 2);
+});

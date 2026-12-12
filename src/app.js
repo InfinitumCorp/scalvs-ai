@@ -13,6 +13,7 @@ import * as automations from './views/automations.js';
 import * as shared from './views/shared.js';
 import * as search from './views/search.js';
 import { checkForecastLive, resumeForecasts } from './forecaster.js';
+import { retryRemovals } from './agent-schedule.js';
 import './firm/firm-suite.js'; // FIRM Suite embed (<firm-suite>), canonical copy from infinitum-nexus
 
 const ROUTES = { command, search, studio, connect, forecast, earnings, automations, shared };
@@ -139,11 +140,16 @@ function reloadAccountView() {
   root = null;
   navigate();
 }
+// Deleted agents whose schedule removal failed (offline): their server automations must stop.
+// After a pull, so an agent the account still has (its delete never synced) is not unscheduled.
+const retryScheduleRemovals = () => { retryRemovals(getState().agents.map((a) => a.id)).catch(() => {}); };
+const retryAfter = (p) => { Promise.resolve(p).then(retryScheduleRemovals, retryScheduleRemovals); };
 window.addEventListener('cumulus-id', (e) => {
   reloadAccountView();
-  if (e.detail) { refreshPlan(planAttempts); sync.pull(); }
-  else { refreshedFor = null; renderView(); }
+  if (e.detail) { refreshPlan(planAttempts); retryAfter(sync.pull()); }
+  else { refreshedFor = null; renderView(); retryScheduleRemovals(); }
 });
+window.addEventListener('online', retryScheduleRemovals);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') { sync.flush(); return; }
   sync.maybePull();
@@ -155,7 +161,7 @@ window.addEventListener('pagehide', () => { sync.flush(); });
 
 navigate();
 refreshPlan(planAttempts);
-if (cidToken()) sync.pull();
+retryAfter(cidToken() ? sync.pull() : null);
 recoverInterrupted();
 checkLive().then(() => renderView());
 checkForecastLive().then(() => { resumeForecasts(); renderView(); });

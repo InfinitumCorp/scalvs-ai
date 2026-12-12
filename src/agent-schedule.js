@@ -22,9 +22,12 @@ export async function syncAgentSchedule(before, after, { fetch: fetchFn = (...a)
   let res;
   try {
     res = await send(fetchFn, agent, t, isScheduled ? after.schedule : 'none', hour);
-  } catch (err) { remember(agent.id, true); throw err; }
+  } catch (err) { remember(agent.id, true); pendingRemoval(agent.id, !after, t); throw err; }
   const data = (await res.json().catch(() => null)) || {};
   remember(agent.id, !res.ok);
+  // A deleted agent whose removal failed keeps its server automation running; retryRemovals()
+  // sends it again later. Other 4xx answers would only repeat, so they are not kept.
+  pendingRemoval(agent.id, !after && retryable(res.status), t);
   if (!res.ok) throw new Error((typeof data.error === 'string' && data.error) || `Could not update the schedule (${res.status})`);
   return data;
 }
@@ -50,4 +53,55 @@ function send(fetchFn, agent, t, schedule, hour) {
       agent: { name: agent.name, role: agent.role, instructions: agent.instructions, tools: agent.tools },
     }),
   });
+}
+
+// Deleted agents whose schedule removal never reached the server (offline). The agent is gone,
+// so no later save can resend it: retryRemovals() does, for the same sign-in state
+// (signed in: the account's automation; signed out: this browser's).
+const REMOVALS_KEY = 'scalvs.schedule.removals';
+const removals = new Map((() => {
+  try {
+    const v = JSON.parse(globalThis.localStorage?.getItem(REMOVALS_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.id === 'string').map((x) => [x.id, Boolean(x.signedIn)]) : [];
+  } catch { return []; }
+})());
+function saveRemovals() {
+  try { globalThis.localStorage?.setItem(REMOVALS_KEY, JSON.stringify([...removals].slice(-200).map(([id, signedIn]) => ({ id, signedIn })))); } catch { /* storage blocked */ }
+}
+function pendingRemoval(id, pending, t) {
+  if (pending) removals.set(id, Boolean(t));
+  else if (!removals.delete(id)) return;
+  saveRemovals();
+}
+
+// 5xx: the server could not save it; 401: the sign-in lapsed and comes back refreshed.
+const retryable = (status) => status >= 500 || status === 401;
+
+let retrying = null;
+/**
+ * Send the removals that failed earlier (call at load, after sign-in, and when back online).
+ * `agentIds`: the agents that exist now; one of them coming back (sync, undo) is not removed.
+ * Returns how many removals reached the server.
+ */
+export function retryRemovals(agentIds, { fetch: fetchFn = (...a) => globalThis.fetch(...a), token = () => (typeof window !== 'undefined' && window.CumulusID?.token?.()) || null } = {}) {
+  if (!removals.size) return Promise.resolve(0);
+  if (retrying) return retrying;
+  retrying = (async () => {
+    const t = token();
+    const alive = new Set(agentIds || []);
+    let done = 0;
+    for (const [id, signedIn] of [...removals]) {
+      if (alive.has(id)) { pendingRemoval(id, false); continue; }
+      if (signedIn !== Boolean(t)) continue;
+      try {
+        const res = await send(fetchFn, { id }, t, 'none', 0);
+        if (retryable(res.status)) continue;
+        pendingRemoval(id, false);
+        remember(id, false);
+        if (res.ok) done++;
+      } catch { break; /* still offline */ }
+    }
+    return done;
+  })().finally(() => { retrying = null; });
+  return retrying;
 }
