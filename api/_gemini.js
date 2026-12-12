@@ -70,9 +70,11 @@ export function relayGeminiStream(upstream, model) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const send = (controller, obj) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+  // Cancel through the reader: the locked upstream body refuses cancel().
+  let reader = null;
   const body = new ReadableStream({
     async start(controller) {
-      const reader = upstream.body.getReader();
+      reader = upstream.body.getReader();
       let buffer = '';
       let sawText = false;
       let failed = null;
@@ -111,7 +113,7 @@ export function relayGeminiStream(upstream, model) {
         controller.close();
       } catch { /* client already disconnected */ }
     },
-    cancel() { upstream.body?.cancel?.().catch?.(() => {}); },
+    cancel() { (reader ? reader.cancel() : Promise.resolve(upstream.body?.cancel?.())).catch(() => {}); },
   });
   return new Response(body, {
     headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
