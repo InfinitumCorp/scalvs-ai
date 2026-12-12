@@ -13,7 +13,11 @@ const saved = {
   ],
   wallet: { creditsUsed: 'lots' },
   vault: [{ id: 'm1', text: 'remember', products: ['SCALVS.ai'] }, { id: 'm2' }],
-  forecasts: [{ job: null }, null],
+  forecasts: [
+    { job: null }, null,
+    { id: 'f1', createdAt: 'x', job: { status: 'weird<b>', progress: 'lots', stats: null, title: '<img src=x onerror=alert(1)>', report: 'ok <img src=x onerror=1>' }, chat: 'nope' },
+    { id: 'f2', createdAt: Date.now(), mode: 'demo', job: { status: 'completed', step: 'gone', question: 'Q', report: '**R**' }, chat: [{ role: 'user', content: '<b>Agent</b>' }, null, { role: 'assistant' }] },
+  ],
 };
 let store = JSON.stringify(saved);
 globalThis.localStorage = { getItem: () => store, setItem: (_k, v) => { store = v; } };
@@ -25,6 +29,8 @@ const views = {
   command: await import('../src/views/command.js'),
   studio: await import('../src/views/studio.js'),
   earnings: await import('../src/views/earnings.js'),
+  forecast: await import('../src/views/forecast.js'),
+  automations: await import('../src/views/automations.js'),
 };
 
 for (const [name, view] of Object.entries(views)) {
