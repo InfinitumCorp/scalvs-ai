@@ -181,3 +181,12 @@ test('runs orphaned by a page reload are failed and release reservations', async
   assert.match(orphan.error, /reload/);
   assert.equal(runner.creditUsage().reserved, 0);
 });
+
+test('relayStream: client disconnect cancels the upstream model stream', async () => {
+  let cancelled = false;
+  const upstream = new ReadableStream({ pull() { return new Promise(() => {}); }, cancel() { cancelled = true; } });
+  const res = relayStream(new Response(upstream));
+  await res.body.cancel();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(cancelled, true);
+});

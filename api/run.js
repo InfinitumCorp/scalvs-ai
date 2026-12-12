@@ -354,9 +354,13 @@ export function relayStream(upstream) {
   const decoder = new TextDecoder();
   const send = (controller, obj) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
 
+  // The reader holds the upstream lock, so a client disconnect must cancel
+  // through it: upstream.body.cancel() on a locked stream just rejects and
+  // leaves the model request streaming (and billing) to the end.
+  let reader = null;
   const body = new ReadableStream({
     async start(controller) {
-      const reader = upstream.body.getReader();
+      reader = upstream.body.getReader();
       let buffer = '';
       let model = null;
       let sawText = false;
@@ -409,7 +413,7 @@ export function relayStream(upstream) {
         controller.close();
       } catch { /* client already disconnected */ }
     },
-    cancel() { upstream.body.cancel().catch(() => {}); },
+    cancel() { (reader ? reader.cancel() : upstream.body.cancel()).catch(() => {}); },
   });
 
   return new Response(body, {
