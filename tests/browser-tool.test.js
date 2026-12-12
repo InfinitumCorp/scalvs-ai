@@ -13,9 +13,9 @@ function fakeBrowser({ redirectTo, focused = { type: 'text', autocomplete: '' },
     setViewport: async () => {},
     goto: async (u) => { did.push(`goto ${u}`); url = u === 'about:blank' ? u : redirectTo || u; },
     click: async (sel) => { did.push(`click ${sel}`); if (hang) await new Promise(() => {}); },
-    type: async (sel, text) => { did.push(`type ${sel} ${text}`); },
+    focus: async (sel) => { did.push(`focus ${sel}`); },
     $eval: async (sel, fn) => fn({ type: sel.includes('pass') ? 'password' : 'text', getAttribute: (k) => (k === 'autocomplete' && sel.includes('card') ? 'cc-number' : null) }),
-    keyboard: { press: async (k) => { did.push(`press ${k}`); } },
+    keyboard: { press: async (k) => { did.push(`press ${k}`); }, type: async (text) => { did.push(`type ${text}`); } },
     waitForNetworkIdle: async () => {},
     // The press guard reads the focused element; snapshot() reads the page.
     evaluate: async (fn) => (String(fn).includes('activeElement') ? [focused.type, focused.autocomplete] : { title: 'T', url, text: '', links: [], fields: [] }),
@@ -42,6 +42,22 @@ test('no typing or key presses into password or payment fields', async () => {
   const out3 = await tool.run({ steps: [{ action: 'type', selector: '#card', text: '4111' }] });
   assert.match(out3, /Refused/);
   assert.ok(!f.did.some((d) => d.startsWith('type') || d.startsWith('press')), f.did.join(','));
+});
+
+test('typing at a label or other element after clicking a password field is refused (keys go to the focused field)', async () => {
+  const f = fakeBrowser({ focused: { type: 'password', autocomplete: '' } });
+  const { tool } = browserTool({ BROWSER: {} }, { launch: f.launch });
+  const out = await tool.run({ url: 'https://example.com/', steps: [{ action: 'click', selector: '#pw' }, { action: 'type', selector: 'label[for=pw]', text: 'hunter2' }] });
+  assert.match(out, /failed: type label\[for=pw\]: Refused/);
+  assert.ok(!f.did.some((d) => d.startsWith('type')), f.did.join(','));
+});
+
+test('typing into an ordinary field focuses it and types the text', async () => {
+  const f = fakeBrowser();
+  const { tool } = browserTool({ BROWSER: {} }, { launch: f.launch });
+  const out = await tool.run({ url: 'https://example.com/', steps: [{ action: 'type', selector: '#q', text: 'weather' }] });
+  assert.match(out, /ok: type #q/);
+  assert.deepEqual(f.did.slice(-2), ['focus #q', 'type weather']);
 });
 
 test('a null step is reported, not a crash', async () => {

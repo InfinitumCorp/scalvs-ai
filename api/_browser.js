@@ -57,6 +57,12 @@ async function snapshot(page) {
 // was a literal backspace character, so a sectioned token like "section-pay cc-number" wasn't caught.
 export const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /password|one-time-code|^cc-|\bcc-(number|csc|exp)/i.test(autocomplete || '');
 
+// The focused element's input type and autocomplete hint.
+const focusedField = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  return [el?.type || '', el?.getAttribute?.('autocomplete') || ''];
+});
+
 async function step(page, s) {
   if (!s || typeof s !== 'object') throw new Error('Each step is an object with an action');
   const sel = String(s.selector || '');
@@ -77,14 +83,17 @@ async function step(page, s) {
   } else if (s.action === 'type') {
     const [type, auto] = await page.$eval(sel, (el) => [el.type || '', el.getAttribute('autocomplete') || '']).catch(() => { throw new Error(`No field ${sel}`); });
     if (SECRET_FIELD(type, auto)) throw new Error('Refused: the agent never types into password fields. Ask the user to do it.');
-    await page.type(sel, String(s.text || ''), { delay: 10 });
+    // Keys go to whatever is focused after focusing `sel`: a label or other element that can't take focus
+    // leaves an earlier-clicked password field focused (and a label focuses its own input), so the
+    // focused element is checked too before any key is sent.
+    await page.focus(sel);
+    const [ftype, fauto] = await focusedField(page);
+    if (SECRET_FIELD(ftype, fauto)) throw new Error('Refused: the agent never types into password fields. Ask the user to do it.');
+    await page.keyboard.type(String(s.text || ''), { delay: 10 });
   } else if (s.action === 'press') {
     // Keys go to the focused element: a click on a password field followed by single-key presses
     // must not fill it in one character at a time.
-    const [type, auto] = await page.evaluate(() => {
-      const el = document.activeElement;
-      return [el?.type || '', el?.getAttribute?.('autocomplete') || ''];
-    });
+    const [type, auto] = await focusedField(page);
     if (SECRET_FIELD(type, auto)) throw new Error('Refused: the agent never types into password or payment fields. Ask the user to do it.');
     await page.keyboard.press(String(s.text || 'Enter'));
     await page.waitForNetworkIdle({ idleTime: 400, timeout: 5000 }).catch(() => {});
