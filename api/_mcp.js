@@ -131,7 +131,8 @@ export async function listTools(url, headers, opts) {
   let cursor;
   for (let page = 0; page < 10; page++) {
     const r = await s.request('tools/list', cursor ? { cursor } : {});
-    tools.push(...(r?.tools || []));
+    // A misbehaving connector may send a non-array or nameless entries; keep only usable tools.
+    if (Array.isArray(r?.tools)) tools.push(...r.tools.filter((t) => t && typeof t.name === 'string' && t.name));
     cursor = r?.nextCursor;
     if (!cursor) break;
   }
@@ -153,8 +154,9 @@ export async function callTool(url, headers, name, args, opts) {
 // Text of a tools/call result: text blocks, structured content, resource text; images noted.
 export function toolText(result) {
   const parts = [];
-  for (const block of result?.content || []) {
-    if (block.type === 'text') parts.push(block.text);
+  for (const block of Array.isArray(result?.content) ? result.content : []) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
     else if (block.type === 'resource' && block.resource?.text) parts.push(block.resource.text);
     else if (block.type === 'resource_link') parts.push(`[${block.name || 'resource'}] ${block.uri}`);
     else if (block.type === 'image') parts.push('[image]');
