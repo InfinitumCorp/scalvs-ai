@@ -513,3 +513,18 @@ test('switching on an automation that is already on keeps its next run time', as
   assert.equal(back.data.automation.enabled, true);
   assert.ok(back.data.automation.next > Date.now());
 });
+
+test('syncAgentSchedule: switching to on demand while offline sends "none" on the next save', async () => {
+  const { syncAgentSchedule } = await import('../src/agent-schedule.js');
+  const daily = { id: 'agt_off', name: 'Atlas', role: 'R', instructions: 'i', tools: [], schedule: 'daily' };
+  const none = { ...daily, schedule: 'none' };
+  const sent = [];
+  let online = false;
+  const opts = { token: () => null, hour: 7, fetch: async (_url, init) => { if (!online) throw new Error('offline'); sent.push(JSON.parse(init.body).schedule); return Response.json({ removed: true }); } };
+  await assert.rejects(syncAgentSchedule(daily, none, opts), /offline/);
+  online = true;
+  assert.ok(await syncAgentSchedule(none, { ...none, name: 'Atlas 2' }, opts), 'the later save resends "none"');
+  assert.deepEqual(sent, ['none']);
+  assert.equal(await syncAgentSchedule(none, none, opts), null, 'once sent, nothing more');
+  assert.deepEqual(sent, ['none']);
+});

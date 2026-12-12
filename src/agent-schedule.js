@@ -7,13 +7,15 @@ export const scheduleKey = (a) => (a ? JSON.stringify([a.schedule || 'none', a.n
 
 /**
  * Tell the server about an agent's schedule after a save or delete (`after` null when deleted).
- * Does nothing when neither version was scheduled. Returns the server's answer, or throws with its message.
+ * Does nothing when neither version was scheduled (and no earlier update for it failed). Returns the server's answer, or throws with its message.
  */
 export async function syncAgentSchedule(before, after, { fetch: fetchFn = (...a) => globalThis.fetch(...a), token = () => (typeof window !== 'undefined' && window.CumulusID?.token?.()) || null, hour = new Date().getUTCHours() } = {}) {
   const wasScheduled = before && before.schedule && before.schedule !== 'none';
   const isScheduled = after && after.schedule && after.schedule !== 'none';
-  if (!wasScheduled && !isScheduled) return null;
   const agent = after || before;
+  // Neither version scheduled sends nothing, unless switching to "none" did not reach the server
+  // (offline): its automation is still running there until a save sends "none" again.
+  if (!wasScheduled && !isScheduled && !(agent && unsent.has(agent.id))) return null;
   // An unchanged save is skipped, unless the last attempt for this agent failed (offline, signed
   // out): its local schedule then says "daily" while the server has nothing, and an unchanged
   // save is the only way to send it again.
