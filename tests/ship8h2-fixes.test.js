@@ -199,3 +199,11 @@ test('linear time on hostile input: email HTML, page meta tags, hostnames, token
   assert.deepEqual(domainsIn('see news.example.com and a.b.co.uk'), ['news.example.com', 'a.b.co.uk']);
   await fast('task domains', () => domainsIn('a.'.repeat(20000)));
 });
+
+test('MCP toolText: a malformed connector answer is read, not a TypeError', async () => {
+  const { toolText } = await import('../api/_mcp.js');
+  assert.equal(toolText({ content: { type: 'text', text: 'x' } }), '');
+  assert.equal(toolText({ content: [null, 7, { type: 'text', text: 'a' }] }), 'a');
+  assert.equal(toolText({ content: [{ type: 'text', text: { a: 1 } }] }), '{"a":1}');
+  assert.equal(toolText({ content: 'hi', structuredContent: { ok: true } }), '{"ok":true}');
+});

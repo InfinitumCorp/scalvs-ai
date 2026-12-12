@@ -142,7 +142,7 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
         capabilities: {},
         clientInfo: { name: 'SCALVS.ai', version: '1.0.0' },
       });
-      negotiated = result?.protocolVersion || PROTOCOL;
+      negotiated = typeof result?.protocolVersion === 'string' && /^[\w.-]{1,32}$/.test(result.protocolVersion) ? result.protocolVersion : PROTOCOL;
       await notify('notifications/initialized');
       return result;
     },
@@ -157,7 +157,7 @@ export async function listTools(url, headers, opts) {
   let cursor;
   for (let page = 0; page < 10; page++) {
     const r = await s.request('tools/list', cursor ? { cursor } : {});
-    tools.push(...(r?.tools || []));
+    if (Array.isArray(r?.tools)) tools.push(...r.tools.slice(0, 1000));
     cursor = r?.nextCursor;
     if (!cursor) break;
   }
@@ -183,9 +183,13 @@ export async function callTool(url, headers, name, args, opts) {
 // Text of a tools/call result: text blocks, structured content, resource text; images noted.
 export function toolText(result) {
   const parts = [];
-  for (const block of result?.content || []) {
-    if (block.type === 'text') parts.push(block.text);
-    else if (block.type === 'resource' && block.resource?.text) parts.push(block.resource.text);
+  // A connector's answer is taken as it comes: content that isn't a list, a null block or a non-text
+  // "text" made the whole call fail with a TypeError (or show "[object Object]").
+  const str = (v) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v));
+  for (const block of Array.isArray(result?.content) ? result.content : []) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'text') parts.push(str(block.text));
+    else if (block.type === 'resource' && block.resource?.text) parts.push(str(block.resource.text));
     else if (block.type === 'resource_link') parts.push(`[${block.name || 'resource'}] ${block.uri}`);
     else if (block.type === 'image') parts.push('[image]');
   }
