@@ -270,3 +270,37 @@ test('DeepSearch (run.js) reads no page once the run is stopped', async () => {
   assert.ok(!seen.includes('https://a.test/webb'), `page read after stop: ${seen.join(' ')}`);
   assert.ok(!seen.some((u) => u.endsWith('/robots.txt')));
 });
+
+test('a redirect to another site obeys that site robots.txt; an empty User-agent line is nobody', async () => {
+  const { fetchPage } = await import('../api/_crawl.js');
+  const seen = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    seen.push(url);
+    if (url === 'https://short.test/robots.txt') return new Response('', { status: 404 });
+    if (url === 'https://closed.test/robots.txt') return new Response('User-agent: *\nDisallow: /private', { headers: { 'content-type': 'text/plain' } });
+    if (url === 'https://short.test/x') return new Response(null, { status: 302, headers: { location: 'https://closed.test/private/page' } });
+    return new Response(html(para('This page should never have been fetched by the crawler at all.')), { headers: { 'content-type': 'text/html' } });
+  };
+  const page = await fetchPage('https://short.test/x', {});
+  assert.equal(page.blocked, 'robots');
+  assert.ok(!seen.includes('https://closed.test/private/page'), seen.join(' '));
+  assert.equal(robotsAllows(parseRobots('User-agent:\nAllow: /\n\nUser-agent: *\nDisallow: /'), '/a'), false);
+});
+
+test('a page naming its charset only in a meta tag is decoded with it; SVG and RSS are not read as HTML', async () => {
+  const { fetchPage } = await import('../api/_crawl.js');
+  const ru = 'Это старая страница в кодировке windows-1251, и её текст должен читаться правильно.';
+  // windows-1251 bytes for the Cyrillic text (А..я map to 0xC0..0xFF, ё to 0xB8)
+  const cp1251 = (s) => Uint8Array.from([...s].map((c) => { const k = c.charCodeAt(0); return k === 0x451 ? 0xb8 : k >= 0x410 && k <= 0x44f ? k - 0x350 : k; }));
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith('/robots.txt')) return new Response('', { status: 404 });
+    if (url === 'https://old.test/page') return new Response(cp1251(`<html><head><meta charset="windows-1251"><title>T</title></head><body><article><p>${ru}</p></article></body></html>`), { headers: { 'content-type': 'text/html' } });
+    return new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', { headers: { 'content-type': 'image/svg+xml' } });
+  };
+  const page = await fetchPage('https://old.test/page', {});
+  assert.ok(page.paragraphs.some((p) => p.includes('старая страница')), JSON.stringify(page.paragraphs));
+  const svg = await fetchPage('https://old.test/logo.svg', {});
+  assert.match(svg.error, /unsupported image\/svg\+xml/);
+});

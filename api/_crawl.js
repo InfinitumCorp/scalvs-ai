@@ -210,7 +210,8 @@ export function parseRobots(txt, agent = ROBOTS_AGENT) {
       if (g && (field === 'allow' || field === 'disallow')) g.rules.push({ allow: field === 'allow', path: value });
     }
   }
-  const mine = groups.filter((x) => x.agents.some((a) => a !== '*' && agent.startsWith(a)));
+  // An empty "User-agent:" names nobody (every agent string starts with ""), so it is not ours.
+  const mine = groups.filter((x) => x.agents.some((a) => a && a !== '*' && agent.startsWith(a)));
   const chosen = mine.length ? mine : groups.filter((x) => x.agents.includes('*'));
   return chosen.flatMap((x) => x.rules).filter((r) => r.path);
 }
@@ -245,7 +246,9 @@ export function robotsAllows(rules, pathAndQuery) {
 // is requested: with redirect 'follow' a public page could bounce the crawler to a private
 // or metadata address (reachable when the API runs on Node) and only the final URL was checked.
 // -> { res, url } (the URL the response came from).
-export async function fetchPublic(url, env, init) {
+// `allowHop(url)` (optional) is asked before each redirect target is requested; false ends the walk
+// with { blocked: true } and no request to that address.
+export async function fetchPublic(url, env, init, { allowHop } = {}) {
   let target = checkUrl(url, env).toString();
   for (let hop = 0; ; hop++) {
     const res = await fetch(target, { ...init, redirect: 'manual' });
@@ -254,6 +257,7 @@ export async function fetchPublic(url, env, init) {
     res.body?.cancel().catch(() => {});
     if (hop >= 5) throw new Error('too many redirects');
     target = checkUrl(new URL(location, target).toString(), env).toString();
+    if (allowHop && !(await allowHop(new URL(target)))) return { res: null, url: target, blocked: true };
   }
 }
 
@@ -309,7 +313,11 @@ export async function readCapped(res) {
   const buf = new Uint8Array(size);
   let at = 0;
   for (const c of chunks) { buf.set(c.subarray(0, Math.min(c.length, size - at)), at); at += c.length; if (at >= size) break; }
-  const charset = (res.headers.get('content-type') || '').match(/charset=["']?([\w-]+)/i)?.[1] || 'utf-8';
+  // No charset in the header: an HTML page may name it in a <meta> tag near the top (older
+  // windows-1251 / koi8-r pages do); decoding those as UTF-8 turned them into mojibake.
+  const charset = (res.headers.get('content-type') || '').match(/charset=["']?([\w-]+)/i)?.[1]
+    || new TextDecoder('latin1').decode(buf.subarray(0, 2048)).match(/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i)?.[1]
+    || 'utf-8';
   try { return new TextDecoder(charset).decode(buf); } catch { return new TextDecoder().decode(buf); }
 }
 
@@ -345,13 +353,16 @@ export async function fetchPage(url, env, { timeoutMs = 6000, waitUntil, signal 
   if (!robotsAllows(rules, u.pathname + u.search)) return { url: u.toString(), blocked: 'robots' };
   try {
     // A redirect must not leave the public web either: every hop is checked before it is fetched.
-    const { res, url: finalUrl } = await fetchPublic(u.toString(), env, {
+    // A redirect to another site is fetched only if that site's robots.txt allows it too.
+    const { res, url: finalUrl, blocked } = await fetchPublic(u.toString(), env, {
       headers: { 'user-agent': CRAWLER_UA, accept: 'text/html,application/xhtml+xml,text/plain;q=0.8', 'accept-language': 'en;q=0.9,*;q=0.5' },
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
-    });
+    }, { allowHop: async (next) => next.origin === u.origin ? robotsAllows(rules, next.pathname + next.search) : robotsAllows(await robotsRules(next.origin, env), next.pathname + next.search) });
+    if (blocked) return { url: finalUrl, blocked: 'robots' };
     if (!res.ok) { res.body?.cancel().catch(() => {}); return { url: finalUrl, error: `HTTP ${res.status}` }; }
     const type = (res.headers.get('content-type') || '').toLowerCase();
-    const isHtml = /html|xml/.test(type) || !type;
+    // HTML, XHTML or plain XML; not every "+xml" type (SVG, RSS, Atom), which has no article to read.
+    const isHtml = /html|^(?:text|application)\/xml\b/.test(type) || !type;
     if (!isHtml && !type.startsWith('text/plain')) { res.body?.cancel().catch(() => {}); return { url: finalUrl, error: `unsupported ${type.split(';')[0]}` }; }
     const raw = await readCapped(res);
     const page = { url: finalUrl, ...(isHtml ? extract(raw, finalUrl) : extractText(raw, finalUrl)) };
