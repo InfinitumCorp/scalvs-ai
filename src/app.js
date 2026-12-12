@@ -139,7 +139,13 @@ const planAttempts = billingReturn === 'success' ? 5 : 1;
 const sync = createSync({ getState, update, subscribe, token: cidToken, isSeed: isSeedItem, starter: starterDoc });
 window.addEventListener('cumulus-id', (e) => {
   if (e.detail) { refreshPlan(planAttempts); sync.pull(); }
-  else { refreshedFor = null; renderView(); }
+  else {
+    // Signed out: the paid plan belonged to that Cumulus ID, not to this browser (it kept the
+    // paid credit allowance for whoever used the browser next). Signing in again restores it.
+    refreshedFor = null;
+    if (getState().plan !== 'free' || getState().billing?.entitlement) update((st) => { st.plan = 'free'; if (st.billing) st.billing.entitlement = null; });
+    renderView();
+  }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.maybePull(); else sync.flush(); });
 window.addEventListener('pagehide', () => { sync.flush(); });
