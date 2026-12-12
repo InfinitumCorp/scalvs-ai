@@ -177,7 +177,9 @@ async function runSearch(thread, turn) {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      // CRLF framing (a proxy re-framing the stream) is read like LF; a CR at a chunk's end waits
+      // for its LF. A "data: null" event is skipped (evt.type stopped the answer with a TypeError).
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
       let cut;
       while ((cut = buffer.indexOf('\n\n')) !== -1) {
         const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
@@ -185,6 +187,7 @@ async function runSearch(thread, turn) {
         if (!line) continue;
         let evt;
         try { evt = JSON.parse(line.slice(5)); } catch { continue; }
+        if (!evt || typeof evt !== 'object') continue;
         if (evt.type === 'status') turn.stage = ((Object.hasOwn(STAGES, evt.stage) && STAGES[evt.stage]) || (() => ''))(evt);
         else if (evt.type === 'queries') turn.queries = list(evt.queries);
         else if (evt.type === 'sources') turn.sources = sourceList(evt.sources);
