@@ -141,7 +141,7 @@ export const PLUGINS = [
         const html = (await readCapped(res)).slice(0, 400000); // a huge page is not read whole
         const title = firstInner(html, 'title');
         const text = stripTags(stripElements(html, 'script|style|noscript|svg'))
-          .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+          .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') // &amp; last: "&amp;lt;" is the text "&lt;"
           .replace(/\s+/g, ' ').trim();
         return `Title: ${title.trim()}\nURL: ${url}\n\n${text.slice(0, 8000)}`;
       },

@@ -117,3 +117,13 @@ test('calculator reads a number with a trailing dot; currency answers 0 and refu
     assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('amount')), ['1000']);
   } finally { globalThis.fetch = real; }
 });
+
+test('read_url decodes &amp; last, so an escaped entity stays as written', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('<html><title>T</title><body>Write &amp;lt;b&amp;gt; for bold &amp; more</body></html>', { headers: { 'content-type': 'text/html' } });
+  try {
+    const [reader] = pluginTools(['reader'], {});
+    const out = await reader.run({ url: 'https://example.com/page' });
+    assert.match(out, /Write &lt;b&gt; for bold & more/);
+  } finally { globalThis.fetch = real; }
+});
