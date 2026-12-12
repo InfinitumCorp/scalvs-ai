@@ -173,6 +173,11 @@ test('worker answers 405 to a custom method naming an inherited property (no req
     assert.equal(res.status, 405, method);
     assert.equal(res.headers.get('authorization'), null, method);
   }
+  // Nor one naming another export of the route's module (run.js generate/runToolLoop, search.js lines).
+  for (const [path, method] of [['/api/run', 'generate'], ['/api/run', 'runToolLoop'], ['/api/run', 'buildSystemPrompt'], ['/api/search', 'lines'], ['/api/connectors', 'handle']]) {
+    const res = await worker.fetch(new Request(`https://scalvs.app${path}`, { method }), { ASSETS: { fetch: () => new Response('') } }, { waitUntil() {} });
+    assert.equal(res.status, 405, `${path} ${method}`);
+  }
 });
 
 test('Google as the only model, failing: a retryable 502, never a keyless Claude call or "no model"', async () => {
