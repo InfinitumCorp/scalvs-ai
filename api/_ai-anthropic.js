@@ -32,9 +32,9 @@ const stopOf = (reason) => (typeof reason === 'string' && Object.hasOwn(STOP, re
 /** Anthropic Messages response JSON -> neutral chat completion JSON. */
 export function fromAnthropicMessage(data, model) {
   const blocks = Array.isArray(data?.content) ? data.content : [];
-  const tool_calls = blocks.filter((b) => b.type === 'tool_use')
+  const tool_calls = blocks.filter((b) => b?.type === 'tool_use')
     .map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
-  const content = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  const content = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
   return {
     model: data?.model || model,
     choices: [{ index: 0, finish_reason: stopOf(data?.stop_reason), message: { role: 'assistant', content, ...(tool_calls.length ? { tool_calls } : {}) } }],

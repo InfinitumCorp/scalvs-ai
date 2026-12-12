@@ -89,7 +89,12 @@ async function callCustom(p, body, tier, signal, timeoutMs) {
     } catch { cool(k, 30000); continue; }
     if (res.ok) {
       if (p.kind !== 'anthropic') return { res, model, provider: p.name };
-      return { res: body.stream ? fromAnthropicStream(res, model) : new Response(JSON.stringify(fromAnthropicMessage(await res.json(), model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
+      if (body.stream) return { res: fromAnthropicStream(res, model), model, provider: p.name };
+      // A 200 that isn't JSON (a proxy's HTML page) moves on to the next model like a 5xx; its
+      // SyntaxError left providerChat, so no other model or provider was tried.
+      let data;
+      try { data = await res.json(); } catch { cool(k, 60000); continue; }
+      return { res: new Response(JSON.stringify(fromAnthropicMessage(data, model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
     }
     let text = ''; try { text = (await res.text()).slice(0, 500); } catch { /* ignore */ }
     if (res.status === 401) { cool(`${p.name}:*`, 600000); throw new AiUnavailable(`${p.name}: key rejected`); }

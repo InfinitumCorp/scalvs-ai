@@ -116,3 +116,19 @@ test('AI_PROVIDERS_FILE that cannot be read (e.g. Workers, no filesystem) stops 
   assert.deepEqual(await orderedProviders(), []);
   assert.equal(hasAiProviders(), false, 'read and empty: no live model from it');
 });
+
+test('an anthropic 200 that is not JSON moves on to the next model; null content blocks are skipped', async () => {
+  process.env.AI_PROVIDERS_JSON = JSON.stringify([entry({ name: 'claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKeyEnv: 'ANTH_KEY', smart: ['c1', 'c2'] })]);
+  const models = [];
+  globalThis.fetch = async (url, init) => {
+    const { model } = JSON.parse(init.body);
+    models.push(model);
+    return model === 'c1'
+      ? new Response('<html>gateway</html>', { status: 200, headers: { 'content-type': 'text/html' } })
+      : json({ content: [null, { type: 'text', text: 'second' }, { type: 'text', text: { x: 1 } }] });
+  };
+  const { res, model } = await providerChat({ body: { messages: [{ role: 'user', content: 'u' }] } });
+  assert.deepEqual(models, ['c1', 'c2']);
+  assert.equal(model, 'c2');
+  assert.equal((await res.json()).choices[0].message.content, 'second');
+});
