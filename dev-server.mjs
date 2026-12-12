@@ -20,11 +20,19 @@ import { applyGeoArgs, GEO_HELP } from './api/geo-settings.js';
 import * as scalvsAgentApi from './api/scalvs-agent.js';
 import * as searchApi from './api/search.js';
 import * as syncApi from './api/sync.js';
+import { MAX_API_BODY } from './worker.js';
 
 const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/jobs': jobsApi, '/api/state': stateApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi };
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
+// Loopback only unless HOST says otherwise (e.g. HOST=0.0.0.0 to test from a phone on the LAN):
+// the dev server serves the checkout and runs the APIs with the developer's keys.
+const HOST = process.env.HOST || '127.0.0.1';
+const tooLarge = (res) => {
+  res.writeHead(413, { 'content-type': 'application/json', connection: 'close' })
+    .end(JSON.stringify({ error: 'Request too large.' }));
+};
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log(GEO_HELP);
@@ -54,8 +62,17 @@ createServer(async (req, res) => {
     if (api) {
       const handler = Object.hasOwn(api, req.method) && typeof api[req.method] === 'function' ? api[req.method] : null;
       if (!handler) { res.writeHead(405).end(); return; }
+      // Same limit as the Worker: refuse a declared oversize body up front, and count a chunked one
+      // as it arrives so it is never buffered past the limit.
+      const declared = Number(req.headers['content-length']);
+      if (Number.isFinite(declared) && declared > MAX_API_BODY) { tooLarge(res); req.resume(); return; }
       const chunks = [];
-      for await (const c of req) chunks.push(c);
+      let size = 0;
+      for await (const c of req) {
+        size += c.length;
+        if (size > MAX_API_BODY) { tooLarge(res); req.destroy(); return; }
+        chunks.push(c);
+      }
       const abort = new AbortController();
       res.on('close', () => abort.abort());
       const request = new Request(url, { method: req.method, headers: req.headers, signal: abort.signal, body: chunks.length ? Buffer.concat(chunks) : undefined });
@@ -87,7 +104,7 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': TYPES['.js'] }).end(browserConfig());
       return;
     }
-    // The dev server serves the checkout itself (on every interface): never its dotfiles (.env,
+    // The dev server serves the checkout itself (on any interface HOST opens): never its dotfiles (.env,
     // .dev.vars, .git, .wrangler state), local data or dependencies.
     const parts = path.split(/[/\\]+/).filter(Boolean);
     if (parts.some((p) => p.startsWith('.')) || ['data', 'node_modules'].includes(parts[0])) throw new Error('not found');
@@ -105,7 +122,7 @@ createServer(async (req, res) => {
     }
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
   }
-}).listen(PORT, () => {
-  console.log(`SCALVS.ai dev server → http://localhost:${PORT}`);
+}).listen(PORT, HOST, () => {
+  console.log(`SCALVS.ai dev server → http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Geo routing: ${geoOn ? 'on' : 'off'}`);
 });
