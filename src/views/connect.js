@@ -28,8 +28,18 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 
+// The server's answer, with the fields this page writes into always present.
+const shape = (d) => ({
+  ...d,
+  custom: Array.isArray(d?.custom) ? d.custom : [],
+  connections: d?.connections && typeof d.connections === 'object' ? d.connections : {},
+});
+// Connect buttons show from the built-in catalog before the list has loaded (or after it failed):
+// a connect/disconnect/custom answer then still lands somewhere instead of a TypeError on null.
+const mine = () => (remote ||= shape({ catalog: CATALOG }));
+
 async function load() {
-  try { remote = await api(''); loadError = null; }
+  try { remote = shape(await api('')); loadError = null; }
   catch (e) { loadError = e.message; }
   rerender();
 }
@@ -238,7 +248,7 @@ async function connect(id, token) {
     if (r.redirect) { location.href = r.redirect; return; }
     if (r.needsToken) { ui.tokenFor = id; ui.tokenHelp = r.help; return; }
     if (r.connection) {
-      remote.connections[id] = r.connection;
+      mine().connections[id] = r.connection;
       ui.tokenFor = null; ui.open = id;
       toast(`${nameOf(id)} connected`);
     }
@@ -250,7 +260,10 @@ async function connect(id, token) {
   }
 }
 
-function setConnection(id, connection) { remote.connections[id] = connection; rerender(); }
+function setConnection(id, connection) {
+  if (connection) mine().connections[id] = connection;
+  rerender();
+}
 
 export function bind(root, rerenderView) {
   root.addEventListener('change', (e) => {
@@ -288,7 +301,7 @@ export function bind(root, rerenderView) {
       else if (action === 'disconnect') {
         ui.busy = id; rerender();
         await api(`/${encodeURIComponent(id)}/disconnect`, 'POST', {});
-        delete remote.connections[id];
+        delete mine().connections[id];
         if (ui.open === id) ui.open = null;
         ui.busy = null;
         toast(`${nameOf(id)} disconnected`);
@@ -299,11 +312,12 @@ export function bind(root, rerenderView) {
       } else if (action === 'remove-custom') {
         if (!confirm(`Remove ${nameOf(id)}? Its sign-in is deleted too.`)) return;
         await api(`/custom/${encodeURIComponent(id)}`, 'DELETE');
-        remote.custom = remote.custom.filter((c) => c.id !== id);
-        delete remote.connections[id];
+        mine().custom = mine().custom.filter((c) => c.id !== id);
+        delete mine().connections[id];
         rerender();
       } else if (action === 'toggle-builtin') {
         const c = CATALOG.find((x) => x.id === id);
+        if (!c) return;
         update((st) => { st.connections[id] = !st.connections[id]; });
         toast(`${c.name} ${getState().connections[id] ? 'connected' : 'disconnected'}`);
       } else if (action === 'vault-perm') {
@@ -351,7 +365,7 @@ export function bind(root, rerenderView) {
     } else if (form.id === 'custom-form') {
       try {
         const { custom } = await api('/custom', 'POST', { name: data.get('custom-name'), url: data.get('custom-url') });
-        remote.custom.push(custom);
+        if (custom?.id) mine().custom.push(custom); else throw new Error('The server did not return the new connector.');
         form.reset();
         await connect(custom.id);
       } catch (err) { toast(err.message); }
