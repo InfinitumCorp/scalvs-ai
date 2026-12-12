@@ -67,3 +67,12 @@ test('a Slack message without a readable timestamp is listed, not a RangeError',
   const out = await runNativeTool({ provider: 'slack', service: 'slack' }, 'tok', 'slack_read_channel', { channel: 'C1' });
   assert.equal(out.text, '[?] U2: a\n[2024-04-05T19:34:38.000Z] U1: b');
 });
+
+test('a Gmail draft without a body is empty, not the text "undefined"', async () => {
+  let sent;
+  globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body); return Response.json({ id: 'd2' }); };
+  await runNativeTool({ provider: 'google', service: 'gmail' }, 'tok', 'gmail_create_draft', { to: 'a@b.co', subject: 'Hi' });
+  const raw = Buffer.from(sent.message.raw, 'base64url').toString('utf8');
+  assert.doesNotMatch(raw, /undefined/);
+  assert.match(raw, /\r\n\r\n$/);
+});
