@@ -31,7 +31,7 @@
 //     clearing only localStorage loses the master -> old values fail to open and are treated
 //     as absent, exactly like a corrupted legacy blob today.
 
-import { sealGcm, openGcm } from '../third_party/inf512-v1/web.ts';
+import { sealGcm, openGcm } from './vendor/inf512-v1/web.js';
 
 const KEY_STORE = 'scalvs-inf512';
 const KEY_ID = 'wrap-key';
