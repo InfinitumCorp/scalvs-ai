@@ -18,6 +18,18 @@ const num = (description) => ({ type: 'number', description });
 const count = (v, dflt, max) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : dflt; };
 /** One mail header value: CR/LF (and other control characters) would start a new header, such as Bcc. */
 const oneLine = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+/**
+ * A model-supplied date as ISO text; `dflt` (ms) when missing. Text the Date parser can't read is
+ * refused with a message the model can act on (new Date('next week').toISOString() threw a bare
+ * "Invalid time value" RangeError).
+ */
+const isoDate = (v, field, dflt) => {
+  const d = new Date(v == null || v === '' ? (dflt ?? NaN) : typeof v === 'string' || typeof v === 'number' ? v : NaN);
+  if (Number.isNaN(d.getTime())) throw new Error(`${field} must be an ISO date and time, like 2026-12-11T15:00:00Z`);
+  return d.toISOString();
+};
+/** A Slack message timestamp ("1712345678.000100") as ISO text; '?' when missing or unreadable. */
+const slackTime = (ts) => { const d = new Date(Number(ts) * 1000); return Number.isNaN(d.getTime()) ? '?' : d.toISOString(); };
 
 // OAuth apps. `app` names the env prefix; `services` adds per-connector scopes.
 export const APPS = {
@@ -128,7 +140,7 @@ const google = {
       inputSchema: obj({ from: str('ISO start (default now)'), to: str('ISO end (default +7 days)'), query: str('Text to match'), max: num('Max events, 1-50') }),
       async run(t, a) {
         const p = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: String(count(a.max, 20, 50)),
-          timeMin: new Date(a.from || Date.now()).toISOString(), timeMax: new Date(a.to || Date.now() + 7 * 864e5).toISOString() });
+          timeMin: isoDate(a.from, 'from', Date.now()), timeMax: isoDate(a.to, 'to', Date.now() + 7 * 864e5) });
         if (a.query) p.set('q', a.query);
         const d = await getJson(t, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${p}`);
         return (d.items || []).map((e) => `${e.start?.dateTime || e.start?.date} → ${e.end?.dateTime || e.end?.date}  ${e.summary || '(no title)'}${e.location ? ` @ ${e.location}` : ''}${e.attendees?.length ? `\n  with ${e.attendees.map((x) => x.email).join(', ')}` : ''}`).join('\n') || 'No events in that range.';
@@ -138,16 +150,11 @@ const google = {
       async run(t, a) {
         // The model may send attendees as one "a@b.co, c@d.co" string or as {email} objects, and a
         // date Date can't read: each answered as a TypeError / RangeError the model couldn't act on.
-        const when = (v, field) => {
-          const d = new Date(typeof v === 'string' || typeof v === 'number' ? v : NaN);
-          if (Number.isNaN(d.getTime())) throw new Error(`${field} must be an ISO date and time, like 2026-12-11T15:00:00Z`);
-          return d.toISOString();
-        };
         const list = Array.isArray(a.attendees) ? a.attendees : typeof a.attendees === 'string' ? a.attendees.split(/[,;\s]+/) : [];
         const attendees = list.map((x) => (typeof x === 'string' ? x : typeof x?.email === 'string' ? x.email : '').trim()).filter((x) => x.includes('@'));
         const e = await getJson(t, 'https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none', { method: 'POST', body: JSON.stringify({
           summary: oneLine(a.summary) || '(no title)', ...(typeof a.description === 'string' ? { description: a.description } : {}),
-          start: { dateTime: when(a.start, 'start') }, end: { dateTime: when(a.end, 'end') },
+          start: { dateTime: isoDate(a.start, 'start') }, end: { dateTime: isoDate(a.end, 'end') },
           attendees: attendees.map((email) => ({ email })) }) });
         return `Event created: ${e.htmlLink}`;
       } },
@@ -204,7 +211,7 @@ const microsoft = {
     { name: 'outlook_calendar_events', readOnly: true, description: 'List calendar events. Defaults to the next 7 days.',
       inputSchema: obj({ from: str('ISO start'), to: str('ISO end') }),
       async run(t, a) {
-        const p = new URLSearchParams({ startDateTime: new Date(a.from || Date.now()).toISOString(), endDateTime: new Date(a.to || Date.now() + 7 * 864e5).toISOString(), $top: '50', $select: 'subject,start,end,location,organizer', $orderby: 'start/dateTime' });
+        const p = new URLSearchParams({ startDateTime: isoDate(a.from, 'from', Date.now()), endDateTime: isoDate(a.to, 'to', Date.now() + 7 * 864e5), $top: '50', $select: 'subject,start,end,location,organizer', $orderby: 'start/dateTime' });
         const d = await getJson(t, `${GRAPH}/me/calendarView?${p}`);
         return (d.value || []).map((e) => `${e.start?.dateTime} → ${e.end?.dateTime} (${e.start?.timeZone})  ${e.subject}${e.location?.displayName ? ` @ ${e.location.displayName}` : ''}`).join('\n') || 'No events in that range.';
       } },
@@ -245,7 +252,7 @@ const slack = {
       inputSchema: obj({ channel: str('Channel id from slack_list_channels'), limit: num('Messages, 1-100 (default 30)') }, ['channel']),
       async run(t, a) {
         const d = await slackApi(t, 'conversations.history', { channel: a.channel, limit: String(count(a.limit, 30, 100)) });
-        return clip(d.messages.reverse().map((m) => `[${new Date(Number(m.ts) * 1000).toISOString()}] ${m.user || m.bot_id || '?'}: ${m.text}`).join('\n')) || 'No messages.';
+        return clip(d.messages.reverse().map((m) => `[${slackTime(m.ts)}] ${m.user || m.bot_id || '?'}: ${m.text}`).join('\n')) || 'No messages.';
       } },
     { name: 'slack_search', readOnly: true, description: 'Search messages across Slack.',
       inputSchema: obj({ query: str('Slack search query') }, ['query']),

@@ -49,3 +49,21 @@ test('a huge Drive or OneDrive file is read only up to the byte limit', async ()
   await runNativeTool({ provider: 'microsoft', service: 'm365' }, 'tok', 'onedrive_read', { id: 'f1' });
   assert.ok(pulled < 10, `OneDrive: pulled ${pulled} chunks`);
 });
+
+test('calendar ranges the model words loosely are refused with a usable message; missing ones default', async () => {
+  const urls = [];
+  globalThis.fetch = async (url) => { urls.push(String(url)); return Response.json({ items: [], value: [] }); };
+  for (const [service, name] of [['gcal', 'calendar_list_events'], ['m365', 'outlook_calendar_events']]) {
+    const provider = service === 'gcal' ? 'google' : 'microsoft';
+    await assert.rejects(runNativeTool({ provider, service }, 'tok', name, { from: 'next week' }), /from must be an ISO date/);
+    await assert.rejects(runNativeTool({ provider, service }, 'tok', name, { to: { when: 'soon' } }), /to must be an ISO date/);
+    assert.match((await runNativeTool({ provider, service }, 'tok', name, {})).text, /No events/);
+  }
+  assert.equal(urls.length, 2);
+});
+
+test('a Slack message without a readable timestamp is listed, not a RangeError', async () => {
+  globalThis.fetch = async () => Response.json({ ok: true, messages: [{ ts: '1712345678.000100', user: 'U1', text: 'b' }, { user: 'U2', text: 'a' }] });
+  const out = await runNativeTool({ provider: 'slack', service: 'slack' }, 'tok', 'slack_read_channel', { channel: 'C1' });
+  assert.equal(out.text, '[?] U2: a\n[2024-04-05T19:34:38.000Z] U1: b');
+});
