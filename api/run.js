@@ -607,7 +607,9 @@ export async function runToolLoop({ env, key, system, user, tools, signal }) {
         method: 'POST',
         signal: combineSignals(signal, AbortSignal.timeout(STREAM_TIMEOUT_MS)),
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model, max_tokens: 2000, system, messages, ...(round < MAX_TOOL_ROUNDS ? { tools: defs } : {}) }),
+        // The last round keeps the tools defined (the history holds tool_use/tool_result blocks that
+        // refer to them) and only forbids new calls, so the model must answer from what it has.
+        body: JSON.stringify({ model, max_tokens: 2000, system, messages, tools: defs, ...(round < MAX_TOOL_ROUNDS ? {} : { tool_choice: { type: 'none' } }) }),
       });
       if (!res.ok) throw new Error(`Model request failed (${res.status})`);
       const data = await res.json();
