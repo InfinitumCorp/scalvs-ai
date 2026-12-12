@@ -67,6 +67,7 @@ const WRITE_VERBS = new Set(['create', 'delete', 'update', 'remove', 'add', 'set
   'save', 'submit', 'approve', 'reject', 'enable', 'disable', 'toggle', 'pin', 'unpin', 'share', 'transfer', 'refund', 'pay', 'charge',
   'mark', 'drop', 'purge', 'restore', 'revoke', 'grant', 'schedule', 'book', 'comment', 'deploy', 'install', 'uninstall', 'modify', 'change',
   'make', 'generate', 'replace', 'sync', 'link', 'unlink', 'attach', 'detach', 'tag', 'untag', 'label', 'subscribe', 'unsubscribe', 'kill', 'checkout']);
+const JOINERS = new Set(['and', 'or', 'then', 'else']);
 const nameWords = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 export function isReadOnlyTool(tool) {
   const a = tool?.annotations || {};
@@ -77,6 +78,8 @@ export function isReadOnlyTool(tool) {
   if (!words.length) return false;
   // One run-together word ("searchrepositories") is judged by how it starts.
   if (words.length === 1) return [...READ_VERBS].some((v) => words[0].startsWith(v)) && !WRITE_VERBS.has(words[0]);
+  // "get_or_create_user", "search_and_replace": a second action joined on after the read.
+  if (words.some((w, i) => i > 0 && JOINERS.has(words[i - 1]) && WRITE_VERBS.has(w))) return false;
   if (READ_VERBS.has(words[0])) return true;
   // A prefixed name such as "notion-search" or "gmail_read": the namespace, then the verb.
   return !WRITE_VERBS.has(words[0]) && READ_VERBS.has(words[1]);
