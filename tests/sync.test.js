@@ -501,3 +501,23 @@ test('mergeDocs first sync: a team built from starter agents follows them to the
   // Without a team, untouched starters are still left out.
   assert.deepEqual(mergeDocs({ agents: local.agents }, server, null, { isSeed }).agents.map((a) => a.id), ['s1', 's2']);
 });
+
+test('a save the server refuses as too large is not retried on a timer (the same copy would fail again)', async () => {
+  const timers = [];
+  let posts = 0;
+  const state = { agents: [agent('a1', 'Atlas')], teams: [], vault: [], runs: [] };
+  const s = createSync({
+    getState: () => state, update: (fn) => fn(state), subscribe: () => () => {},
+    token: () => tokenFor('cid_big'),
+    fetch: async (url, init = {}) => {
+      if (init.method === 'GET') return new Response(JSON.stringify({ doc: null, version: null, epoch: null, updatedAt: null }), { status: 200 });
+      posts++;
+      return new Response('{"error":"Too much to sync. Remove some agents or memories."}', { status: 413 });
+    },
+    storage: { getItem: () => null, setItem: () => {} },
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
+  });
+  assert.equal(await s.pull(), 'too-large');
+  assert.equal(posts, 1);
+  assert.equal(timers.length, 0);
+});

@@ -159,7 +159,9 @@ export function createSync({
         status = 'synced';
         return status;
       }
-      if (code !== 409) { status = code === 401 ? 'signed-out' : 'error'; return status; }
+      // Too big for the server (a very large Studio or vault): sending the same copy again can't
+      // succeed, so it waits for the next edit instead of being retried on a timer.
+      if (code !== 409) { status = code === 401 ? 'signed-out' : code === 413 ? 'too-large' : 'error'; return status; }
       if (!data.doc) {
         // The server lost its copy (or never had one): this device's copy becomes it.
         meta = save({ cid: who.cid, version: null, epoch: null, base: null });
