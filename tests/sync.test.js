@@ -521,3 +521,17 @@ test('a save the server refuses as too large is not retried on a timer (the same
   assert.equal(posts, 1);
   assert.equal(timers.length, 0);
 });
+
+test('a large account copy (about 200 KB, under the 256 KB limit) is saved and read back', async () => {
+  const env = makeEnv();
+  const handle = createSyncHandler({ verify });
+  const call = (method, body) => handle(new Request(`${ORIGIN}/api/sync`, {
+    method, headers: { authorization: `Bearer ${tokenFor('cid_big')}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body),
+  }), env).then(async (r) => ({ status: r.status, data: await r.json() }));
+  const vault = Array.from({ length: 60 }, (_, i) => ({ id: `mem_${i}`, text: `note ${i} `.padEnd(3500, 'x'), products: ['SCALVS.ai'] }));
+  const saved = await call('POST', { doc: { agents: [], teams: [], vault }, base: null });
+  assert.equal(saved.status, 200);
+  const back = await call('GET');
+  assert.equal(back.data.doc.vault.length, 60);
+  assert.equal(back.data.doc.vault[59].text, vault[59].text);
+});
