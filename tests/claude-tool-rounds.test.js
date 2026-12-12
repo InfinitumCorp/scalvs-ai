@@ -26,3 +26,11 @@ test('Claude tool loop: the final round keeps tools and forbids new calls', asyn
     globalThis.fetch = realFetch;
   }
 });
+
+test('Workers AI tool loop: tool_calls that is not a list reads as no calls', async () => {
+  const env = { AI: { run: async () => ({ response: 'plain answer', tool_calls: { name: 'calc' } }) } };
+  const tools = [{ name: 'calc', label: 'Calc · calc', description: 'd', inputSchema: { type: 'object', properties: {} }, run: async () => 'ok' }];
+  const out = await runToolLoop({ env, key: undefined, system: 's', user: 'u', tools });
+  assert.equal(out.output, 'plain answer');
+  assert.deepEqual(out.used, []);
+});
