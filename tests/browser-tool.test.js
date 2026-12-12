@@ -62,3 +62,17 @@ test('a step that times out closes the browser; later calls fail at once', async
   assert.equal(f.isClosed(), true);
   await assert.rejects(tool.run({ url: 'https://example.com/' }), /unavailable/);
 });
+
+test('a browser whose tab fails to open is closed, and the next call starts a fresh one', async () => {
+  const f = fakeBrowser();
+  let launches = 0;
+  let closedBroken = false;
+  const broken = { newPage: async () => { throw new Error('Target closed'); }, close: async () => { closedBroken = true; } };
+  const launch = async () => (++launches === 1 ? broken : f.launch());
+  const { tool } = browserTool({ BROWSER: {} }, { launch });
+  await assert.rejects(tool.run({ url: 'https://example.com/' }), /Target closed/);
+  assert.ok(closedBroken, 'the browser without a tab was closed');
+  const out = await tool.run({ url: 'https://example.com/' });
+  assert.match(out, /Page: T/);
+  assert.equal(launches, 2);
+});

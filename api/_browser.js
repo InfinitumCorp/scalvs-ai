@@ -135,8 +135,16 @@ export function browserTool(env, { launch = (binding, opts) => puppeteer.launch(
         try {
           browser = await within(20000, 'Starting the browser', launch(env.BROWSER, { keep_alive: 60000 }));
         } catch (e) { dead = e.message; throw e; }
-        page = await browser.newPage();
-        await page.setViewport({ width: 1280, height: 800 });
+        try {
+          page = await within(20000, 'Opening a tab', browser.newPage());
+          await page.setViewport({ width: 1280, height: 800 });
+        } catch (e) {
+          // A browser without a usable tab is closed now; otherwise the next call found a browser
+          // but no page (a TypeError) and the session stayed open until keep_alive ran out.
+          const b = browser; browser = null; page = null;
+          b.close().catch(() => {});
+          throw e;
+        }
       }
       if (args.url) {
         checkUrl(args.url, env);
