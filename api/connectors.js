@@ -61,8 +61,10 @@ async function fetchTools(entry, conn) {
 const refreshing = new WeakMap();
 
 // Run fn(conn) with a fresh token, refreshing once on expiry or a 401. Mutates conn. onRefresh runs
-// right after new tokens arrive, so they can be stored before anything else needs them.
-export async function withToken(env, entry, conn, fn, onRefresh) {
+// right after new tokens arrive, so they can be stored before anything else needs them. `stored`
+// (optional) reads the connection's tokens as saved now: when a refresh fails because another
+// request (a second run, Test call) already used the refresh token, its newer tokens are used.
+export async function withToken(env, entry, conn, fn, onRefresh, stored) {
   const refresh = (used) => {
     // Another call already refreshed past the token this one used: just use the new one.
     if (used !== undefined && conn.tokens?.access_token !== used) return Promise.resolve();
@@ -72,7 +74,13 @@ export async function withToken(env, entry, conn, fn, onRefresh) {
       const app = conn.app ? APPS[conn.app] : null;
       const client = conn.app ? appClient(env, conn.app) : conn.client;
       if (!client) throw new Error('This connector is no longer configured on the server.');
-      conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource, read: app?.readToken }, env);
+      try {
+        conn.tokens = await refreshTokens({ endpoint: app ? app.token : conn.oauth.token_endpoint, client, tokens: conn.tokens, resource: conn.oauth?.resource, read: app?.readToken }, env);
+      } catch (e) {
+        const now = await stored?.().catch(() => null);
+        if (now?.access_token && JSON.stringify(now) !== JSON.stringify(conn.tokens)) { conn.tokens = now; return; }
+        throw e;
+      }
       // A failed write here is not a failed sign-in: the end-of-call save writes them again.
       await onRefresh?.().catch(() => {});
     })().finally(() => refreshing.delete(conn));
@@ -366,6 +374,11 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
     await saveConnState(env, owner, conn, was);
     Object.assign(was, stateOf(conn));
   };
+  // The tokens saved for this connection now, if it is still the same connection.
+  const storedTokens = async (conn) => {
+    const now = (await loadRecord(env, owner)).connections?.[conn.id];
+    return now && now.connectedAt === conn.connectedAt ? now.tokens : null;
+  };
   for (const conn of Object.values(record.connections)) {
     const entry = entryFor(record, conn.id);
     if (!entry || conn.error) continue;
@@ -380,7 +393,7 @@ export async function agentTools(request, env, limit = 40, { source = 'run' } = 
           dirty = true;
           let ok = false;
           try {
-            const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args), () => storeTokens(conn));
+            const out = await withToken(env, entry, conn, (c) => runTool(entry, c, t.name, args), () => storeTokens(conn), () => storedTokens(conn));
             ok = !out.isError;
             return (out.isError ? `Error: ${out.text}` : out.text).slice(0, 8000) || '(no output)';
           } finally {

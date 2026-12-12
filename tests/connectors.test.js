@@ -380,3 +380,21 @@ test('two runs holding the same rotating refresh token: the one that loses does 
   assert.equal(stored.tokens.refresh_token, rotated);
   assert.ok(!stored.error, stored.error);
 });
+
+test('a refresh that fails because another request already rotated the tokens uses the stored new ones', async () => {
+  const { withToken } = await import('../api/connectors.js');
+  const conn = { id: 'gone', auth: 'oauth', client: { client_id: 'cid-123', auth_method: 'none' }, oauth: { token_endpoint: `${base}/no-such-token-endpoint` },
+    tokens: { access_token: 'old', refresh_token: 'used-elsewhere' } };
+  const fn = async (c) => {
+    if (c.tokens.access_token !== 'newer') { const e = new Error('401'); e.auth = true; throw e; }
+    return 'ok with newer';
+  };
+  const newer = { access_token: 'newer', refresh_token: 'rot-newer' };
+  assert.equal(await withToken({}, {}, conn, fn, undefined, async () => newer), 'ok with newer');
+  assert.deepEqual(conn.tokens, newer);
+  assert.equal(conn.error, undefined);
+  // Nothing newer stored: the refresh failure stands, and the connection reads as expired.
+  const lone = { ...conn, tokens: { access_token: 'old', refresh_token: 'used-elsewhere' } };
+  await assert.rejects(withToken({}, {}, lone, fn, undefined, async () => lone.tokens));
+  assert.match(lone.error, /Reconnect/);
+});
