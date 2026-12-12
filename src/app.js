@@ -2,7 +2,7 @@ import './i18n/index.js';
 import { getState, update, subscribe, plan, isSeedItem, starterDoc } from './store.js';
 import { createSync } from './sync.js';
 import { esc, toast } from './ui.js';
-import { readReturn, cidToken, loadEntitlement, planFromEntitlement } from './billing.js';
+import { readReturn, cidToken, loadEntitlement, planFromEntitlement, hasAccountPlan, dropAccountPlan } from './billing.js';
 import { checkLive, recoverInterrupted, clearFinished } from './runner.js';
 import * as command from './views/command.js';
 import * as studio from './views/studio.js';
@@ -147,7 +147,12 @@ const retryAfter = (p) => { Promise.resolve(p).then(retryScheduleRemovals, retry
 window.addEventListener('cumulus-id', (e) => {
   reloadAccountView();
   if (e.detail) { refreshPlan(planAttempts); retryAfter(sync.pull()); }
-  else { refreshedFor = null; renderView(); retryScheduleRemovals(); }
+  else {
+    refreshedFor = null;
+    if (hasAccountPlan(getState())) update(dropAccountPlan);
+    renderView();
+    retryScheduleRemovals();
+  }
 });
 window.addEventListener('online', retryScheduleRemovals);
 document.addEventListener('visibilitychange', () => {

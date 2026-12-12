@@ -146,3 +146,14 @@ test('catalog plans with an odd id, price or interval are dropped or read as Fre
   assert.equal(plans[1].name, 'scalvs_team');
   assert.equal(formatPrice(plans[1]), '$49 / year');
 });
+
+test('signed out: the account plan goes back to Free and the entitlement is forgotten; the billing kind stays', async () => {
+  const { hasAccountPlan, dropAccountPlan } = await import('../src/billing.js');
+  const st = { plan: 'pro', billing: { kind: 'business', entitlement: { plan: 'scalvs_pro', status: 'active', seats: 1 } } };
+  assert.equal(hasAccountPlan(st), true);
+  dropAccountPlan(st);
+  assert.deepEqual(st, { plan: 'free', billing: { kind: 'business', entitlement: null } });
+  assert.equal(hasAccountPlan(st), false, 'nothing more to drop');
+  assert.equal(hasAccountPlan({ plan: 'free', billing: null }), false);
+  assert.equal(hasAccountPlan({ plan: 'free', billing: { entitlement: { plan: 'scalvs_free' } } }), true);
+});

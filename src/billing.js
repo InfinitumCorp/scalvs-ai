@@ -89,6 +89,16 @@ export function planFromEntitlement(p) {
   return typeof p.plan === 'string' && Object.hasOwn(FROM_REVENUE, p.plan) ? FROM_REVENUE[p.plan] : 'free';
 }
 
+/**
+ * Signed out: the paid plan belonged to the Cumulus ID, so this browser goes back to Free and forgets
+ * the account's entitlement (signing in again loads it). For update(); hasAccountPlan() says if it is needed.
+ */
+export const hasAccountPlan = (st) => st.plan !== 'free' || Boolean(st.billing?.entitlement);
+export function dropAccountPlan(st) {
+  st.plan = 'free';
+  if (st.billing) st.billing = { ...st.billing, entitlement: null };
+}
+
 /** Where Stripe and the portal send people back: this app's root, which reads ?billing= on load. */
 export const returnUrl = (origin) => `${origin}/`;
 
