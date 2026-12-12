@@ -76,3 +76,13 @@ test('a Gmail draft without a body is empty, not the text "undefined"', async ()
   assert.doesNotMatch(raw, /undefined/);
   assert.match(raw, /\r\n\r\n$/);
 });
+
+test('odd provider answers read as empty lists, not TypeErrors', async () => {
+  globalThis.fetch = async () => Response.json({ ok: true });
+  assert.equal((await runNativeTool({ provider: 'slack', service: 'slack' }, 'tok', 'slack_list_channels', {})).text, 'No channels.');
+  assert.equal((await runNativeTool({ provider: 'slack', service: 'slack' }, 'tok', 'slack_read_channel', { channel: 'C1' })).text, 'No messages.');
+  globalThis.fetch = async () => Response.json({ files: [{ id: 'f1', name: 'x', modifiedTime: 't', webViewLink: 'l' }] });
+  assert.match((await runNativeTool({ provider: 'google', service: 'gdrive' }, 'tok', 'drive_search', { query: 'q' })).text, /x \(file, modified t\)/);
+  globalThis.fetch = async () => Response.json({ id: 'm1', payload: { headers: [{ value: 'nameless' }, { name: 'Subject', value: 'Hi' }], mimeType: 'text/plain', body: {} } });
+  assert.match((await runNativeTool({ provider: 'google', service: 'gmail' }, 'tok', 'gmail_read', { id: 'm1' })).text, /subject: Hi/);
+});

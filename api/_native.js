@@ -103,7 +103,7 @@ const fromB64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s
 
 // ---------- Google ----------
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
-const header = (msg, name) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+const header = (msg, name) => (Array.isArray(msg.payload?.headers) ? msg.payload.headers : []).find((h) => String(h?.name ?? '').toLowerCase() === name.toLowerCase())?.value || '';
 function gmailBody(part) {
   if (!part) return '';
   if (part.mimeType === 'text/plain' && part.body?.data) return fromB64url(part.body.data);
@@ -163,9 +163,9 @@ const google = {
     { name: 'drive_search', readOnly: true, description: 'Full-text search Google Drive. Returns id, name, type and link.',
       inputSchema: obj({ query: str('Words to search for'), max: num('Max files, 1-25') }, ['query']),
       async run(t, a) {
-        const q = `fullText contains '${String(a.query).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`;
+        const q = `fullText contains '${String(a.query ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`;
         const d = await getJson(t, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({ q, pageSize: String(count(a.max, 10, 25)), fields: 'files(id,name,mimeType,modifiedTime,webViewLink)' })}`);
-        return (d.files || []).map((f) => `id: ${f.id}\n${f.name} (${f.mimeType.split('.').pop()}, modified ${f.modifiedTime})\n${f.webViewLink}`).join('\n\n') || 'No files found.';
+        return (d.files || []).map((f) => `id: ${f.id}\n${f.name} (${String(f.mimeType ?? 'file').split('.').pop()}, modified ${f.modifiedTime})\n${f.webViewLink}`).join('\n\n') || 'No files found.';
       } },
     { name: 'drive_read', readOnly: true, description: 'Read a Drive file as text: Docs and Slides as text, Sheets as CSV, text files as-is.',
       inputSchema: obj({ id: str('File id from drive_search') }, ['id']),
@@ -246,13 +246,13 @@ const slack = {
       inputSchema: obj({}),
       async run(t) {
         const d = await slackApi(t, 'conversations.list', { types: 'public_channel,private_channel', limit: '200', exclude_archived: 'true' });
-        return d.channels.map((c) => `${c.id}  #${c.name}${c.is_private ? ' (private)' : ''}`).join('\n') || 'No channels.';
+        return (Array.isArray(d.channels) ? d.channels : []).map((c) => `${c.id}  #${c.name}${c.is_private ? ' (private)' : ''}`).join('\n') || 'No channels.';
       } },
     { name: 'slack_read_channel', readOnly: true, description: 'Read recent messages in a channel.',
       inputSchema: obj({ channel: str('Channel id from slack_list_channels'), limit: num('Messages, 1-100 (default 30)') }, ['channel']),
       async run(t, a) {
         const d = await slackApi(t, 'conversations.history', { channel: a.channel, limit: String(count(a.limit, 30, 100)) });
-        return clip(d.messages.reverse().map((m) => `[${slackTime(m.ts)}] ${m.user || m.bot_id || '?'}: ${m.text}`).join('\n')) || 'No messages.';
+        return clip((Array.isArray(d.messages) ? d.messages : []).reverse().map((m) => `[${slackTime(m.ts)}] ${m.user || m.bot_id || '?'}: ${m.text}`).join('\n')) || 'No messages.';
       } },
     { name: 'slack_search', readOnly: true, description: 'Search messages across Slack.',
       inputSchema: obj({ query: str('Slack search query') }, ['query']),
