@@ -14,7 +14,15 @@ export function resultText(result) {
   if (typeof result?.response === 'string') return result.response;
   if (result?.response && typeof result.response === 'object') return JSON.stringify(result.response);
   const choice = result?.choices?.[0];
-  return choice?.message?.content ?? choice?.text ?? '';
+  return asText(choice?.message?.content) || asText(choice?.text);
+}
+
+// Model text as a string: a plain string, or the text parts of a content list
+// ([{type:'text',text}]); anything else (null, numbers, objects) is no text.
+function asText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('');
+  return '';
 }
 
 // A CONJURE `Complete` backed by Workers AI.
@@ -34,7 +42,7 @@ export function workersAiComplete(env, model = workersAiModel()) {
 function deltaText(data) {
   if (typeof data?.response === 'string') return data.response;
   const choice = data?.choices?.[0];
-  return choice?.delta?.content ?? choice?.text ?? '';
+  return asText(choice?.delta?.content) || asText(choice?.text);
 }
 
 // Re-emit a Workers AI SSE stream in the client's minimal format (same as relayStream in run.js):
