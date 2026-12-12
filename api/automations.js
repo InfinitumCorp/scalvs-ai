@@ -35,6 +35,10 @@ const OWNER_MARK = 'autoidx:';
 // "Run now" waits this long after the automation's last run, so a page can't loop paid model calls.
 export const RUN_NOW_COOLDOWN = 60e3;
 const RUNNING_STALE = 10 * 60e3;
+// The cron ticks every 15 minutes and a run may start a few minutes into its tick (earlier runs in
+// the same tick go first). An hourly run's next time counts from when it started, less this, so it
+// falls due by the same tick an hour later instead of just after it (every 75 minutes).
+const HOURLY_SLACK = 10 * 60e3;
 // Due automations started per cron tick, across all owners (bounds cost per tick).
 export const PER_TICK = 10;
 
@@ -131,7 +135,7 @@ async function execute(env, a) {
   }
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
   a.lastRun = result.at;
-  a.next = nextRun(a);
+  a.next = a.every === 'hour' ? nextRun(a, (a.running || result.at) - HOURLY_SLACK) : nextRun(a);
   return a;
 }
 
@@ -320,6 +324,8 @@ export async function handle(request, env) {
   if (request.method === 'POST' && action === 'run') {
     // The cooldown counts from when a run started, recorded before the model call, so parallel
     // "Run now" requests can't all slip through while the first one is still working.
+    // A run still in progress (the cron's, or a long one past the cooldown) is not started again.
+    if (a.running && Date.now() - a.running < RUNNING_STALE) return json({ error: 'This automation is running now. Try again when it finishes.' }, 429, { ...setCookie, 'retry-after': '60' });
     const started = Math.max(a.lastRun || 0, a.running || 0);
     const wait = started + RUN_NOW_COOLDOWN - Date.now();
     if (wait > 0) return json({ error: `This automation just ran. Try again in ${Math.ceil(wait / 1000)} s.` }, 429, { ...setCookie, 'retry-after': String(Math.ceil(wait / 1000)) });
@@ -333,8 +339,9 @@ export async function handle(request, env) {
   if (request.method === 'POST' && !action) {
     const body = (await request.json().catch(() => null)) || {};
     if (typeof body.enabled === 'boolean') {
+      // Only switching it on picks a new run time; an "on" sent again keeps the one it has.
+      if (body.enabled && !a.enabled) a.next = nextRun(a);
       a.enabled = body.enabled;
-      if (a.enabled) a.next = nextRun(a);
       if (a.enabled && cid) delete a.fromBrowser; // switched on by the signed-in person: theirs now
     }
     await save(env, owner, tag(list));

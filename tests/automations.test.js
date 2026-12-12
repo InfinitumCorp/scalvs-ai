@@ -476,3 +476,40 @@ test('retryRemovals: a deleted agent whose removal failed offline is removed lat
   assert.equal(await retryRemovals([], signedIn), 0, 'once removed, nothing is sent again');
   assert.equal(sent.length, 2);
 });
+
+test('an hourly automation is due again by the same cron tick an hour later (not every 75 minutes)', async () => {
+  const env = makeEnv();
+  env._m.set('auto:index', JSON.stringify(['h']));
+  env._m.set('auto:h', JSON.stringify([{ id: 'h1', task: 't', agent: {}, every: 'hour', enabled: true, next: 0, runs: [] }]));
+  const tick = Date.now();
+  assert.equal(await auto.runDue(env), 1);
+  const [a] = JSON.parse(env._m.get('auto:h'));
+  assert.equal(a.runs.length, 1);
+  assert.ok(a.next <= tick + 3600e3, 'the tick an hour after this one runs it');
+  assert.ok(a.next > tick + 45 * 60e3, 'the tick 45 minutes later does not');
+});
+
+test('Run now is refused while a run is still in progress, even past the cooldown', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('R'), body: { task: 'Long run', every: 'day' } });
+  const owner = [...env._m.keys()].find((k) => k.startsWith('auto:') && k !== 'auto:index' && !k.startsWith('autoidx:'));
+  const list = JSON.parse(env._m.get(owner));
+  list[0].running = Date.now() - 2 * 60e3; // the cron started it two minutes ago
+  env._m.set(owner, JSON.stringify(list));
+  const r = await call(env, `/api/automations/${data.automation.id}/run`, { method: 'POST', cookie: sid('R') });
+  assert.equal(r.res.status, 429);
+  assert.equal(JSON.parse(env._m.get(owner))[0].runs.length, 0);
+});
+
+test('switching on an automation that is already on keeps its next run time', async () => {
+  const env = makeEnv();
+  const { data } = await call(env, '/api/automations', { method: 'POST', cookie: sid('E'), body: { task: 'Hourly', every: 'hour' } });
+  await new Promise((r) => setTimeout(r, 5));
+  const id = data.automation.id;
+  const again = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('E'), body: { enabled: true } });
+  assert.equal(again.data.automation.next, data.automation.next);
+  await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('E'), body: { enabled: false } });
+  const back = await call(env, `/api/automations/${id}`, { method: 'POST', cookie: sid('E'), body: { enabled: true } });
+  assert.equal(back.data.automation.enabled, true);
+  assert.ok(back.data.automation.next > Date.now());
+});
