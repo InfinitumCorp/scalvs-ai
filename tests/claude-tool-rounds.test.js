@@ -34,3 +34,31 @@ test('Workers AI tool loop: tool_calls that is not a list reads as no calls', as
   assert.equal(out.output, 'plain answer');
   assert.deepEqual(out.used, []);
 });
+
+test('Google tool loop: a null entry in tool_calls is not echoed back to the model', async () => {
+  const { resetGoogleAiState } = await import('../api/_google-ai.js');
+  resetGoogleAiState();
+  const realFetch = globalThis.fetch;
+  const saved = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-key';
+  const bodies = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/models?')) return Response.json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    return Response.json(bodies.length === 1
+      ? { choices: [{ message: { content: '', tool_calls: [null, { id: 'c1', type: 'function', function: { name: 'calc', arguments: '{}' } }] } }] }
+      : { choices: [{ message: { content: 'done' } }] });
+  };
+  try {
+    const tools = [{ name: 'calc', label: 'Calc · calc', description: 'd', inputSchema: { type: 'object', properties: {} }, run: async () => '42' }];
+    const out = await runToolLoop({ env: {}, key: undefined, system: 's', user: 'u', tools });
+    assert.equal(out.output, 'done');
+    const assistant = bodies[1].messages.find((m) => m.role === 'assistant');
+    assert.deepEqual(assistant.tool_calls.map((c) => c.id), ['c1']);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved;
+    resetGoogleAiState();
+  }
+});

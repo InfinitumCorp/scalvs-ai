@@ -575,7 +575,9 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal, google = fa
       })
       .filter((c) => c.name);
     if (!calls.length || !allowTools) return { model, used, output: stripThink(msg.content).trim() };
-    messages.push({ role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls });
+    // Only the calls that are answered go back: a null or nameless entry echoed in tool_calls got the next
+    // request refused (an assistant tool call without a matching tool message).
+    messages.push({ role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls.filter((c) => c && typeof c === 'object' && c.function?.name) });
     for (const call of calls) {
       const key = `${call.name}:${JSON.stringify(call.args)}`;
       if (seen.has(key)) {
