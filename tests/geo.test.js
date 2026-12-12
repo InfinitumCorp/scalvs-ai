@@ -145,6 +145,19 @@ test('domains are taken from task text only', () => {
   assert.deepEqual(domainsIn('Check mail.google.com and https://baidu.com/a today.'), ['mail.google.com', 'baidu.com']);
 });
 
+test('internationalized domains in the task are found in their punycode form', () => {
+  assert.deepEqual(
+    domainsIn('Открой пример.рф и https://яндекс.рф/x, т.е. mail.google.com'),
+    ['xn--e1afmkfd.xn--p1ai', 'xn--d1acpjx3f.xn--p1ai', 'mail.google.com'],
+  );
+  assert.deepEqual(domainsIn('see xn--e1afmkfd.xn--p1ai'), ['xn--e1afmkfd.xn--p1ai']);
+  assert.equal(normalizeDomain('Пример.РФ'), 'xn--e1afmkfd.xn--p1ai');
+  assert.equal(normalizeDomain('пример рф.com'), null);
+  const started = Date.now();
+  for (const text of ['а-'.repeat(100000), 'я.'.repeat(100000) + '1']) domainsIn(text);
+  assert.ok(Date.now() - started < 1000, 'domainsIn must stay linear');
+});
+
 test('domain scan stays fast on crafted text and keeps edge domains', () => {
   const started = Date.now();
   for (const text of ['a-'.repeat(100000), '-.'.repeat(100000) + 'a', 'a.'.repeat(100000) + '1']) domainsIn(text);

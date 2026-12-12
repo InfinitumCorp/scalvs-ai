@@ -254,6 +254,11 @@ export function normalizeDomain(input) {
     try { domain = new URL(domain).hostname.toLowerCase(); } catch { return null; }
   }
   if (domain.endsWith('.')) domain = domain.slice(0, -1);
+  // An internationalized name (пример.рф) is looked up in its ASCII (punycode) form.
+  if (domain && /[^\x00-\x7f]/.test(domain)) {
+    if (!/^[\p{L}\p{M}\p{N}.-]+$/u.test(domain)) return null;
+    try { domain = new URL(`http://${domain}/`).hostname.toLowerCase(); } catch { return null; }
+  }
   if (!domain || !/^[a-z0-9.-]+$/.test(domain)) return null;
   if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) return null;
   return domain;
@@ -294,7 +299,7 @@ export function applyGeoPolicy(record, annotation, enabled) {
 
 // Only the start of the task is looked at: a run reads at most this much of it.
 const DOMAIN_SCAN_CHARS = 6000;
-const HOST = /^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i;
+const HOST = /^(?:[\p{L}\p{M}\p{N}-]+\.)+(?:\p{L}[\p{L}\p{M}]{1,23}|xn--[a-z0-9-]{1,59})$/iu;
 
 // Linear in the text: runs of host characters are cut out first and each piece is checked
 // whole. (One unanchored regex over the raw text took quadratic time on input like "a-a-a-…",
@@ -302,7 +307,7 @@ const HOST = /^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i;
 export function domainsIn(text) {
   if (typeof text !== 'string' || !text) return [];
   const found = [];
-  for (const [run] of text.slice(0, DOMAIN_SCAN_CHARS).matchAll(/[a-z0-9.-]+/gi)) {
+  for (const [run] of text.slice(0, DOMAIN_SCAN_CHARS).matchAll(/[\p{L}\p{M}\p{N}.-]+/gu)) {
     for (const part of run.split(/\.{2,}/)) {
       let start = 0;
       let end = part.length;
