@@ -62,3 +62,25 @@ test('Google tool loop: a null entry in tool_calls is not echoed back to the mod
     resetGoogleAiState();
   }
 });
+
+test('Claude tool loop: null content blocks are skipped and a tool result that is not text is sent as text', async () => {
+  const bodies = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    const content = bodies.length === 1
+      ? [null, { type: 'tool_use', id: 't1', name: 'calc', input: {} }]
+      : [null, { type: 'text', text: 'answer' }, { type: 'text', text: { x: 1 } }];
+    return Response.json({ model: 'm', stop_reason: bodies.length === 1 ? 'tool_use' : 'end_turn', content });
+  };
+  try {
+    const tools = [{ name: 'calc', label: 'Calc · calc', description: 'd', inputSchema: { type: 'object', properties: {} }, run: async () => ({ value: 42 }) }];
+    const out = await runToolLoop({ env: {}, key: 'test-key', system: 's', user: 'u', tools });
+    assert.equal(out.output, 'answer');
+    assert.deepEqual(bodies[1].messages[1].content, [{ type: 'tool_use', id: 't1', name: 'calc', input: {} }]);
+    assert.equal(bodies[1].messages[2].content[0].content, '{"value":42}');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

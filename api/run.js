@@ -533,7 +533,8 @@ async function runTool(tools, name, input, used) {
   const tool = tools.find((t) => t.name === name);
   if (!tool) return { text: `Unknown tool ${name}`, isError: true };
   used.push(tool.label);
-  try { return { text: await tool.run(input && typeof input === 'object' ? input : {}), isError: false }; }
+  // Always text: a tool answering an object or nothing sent a non-string tool result, which providers refuse.
+  try { const out = await tool.run(input && typeof input === 'object' ? input : {}); return { text: typeof out === 'string' ? out : out == null ? '' : JSON.stringify(out), isError: false }; }
   catch (e) { return { text: `Error: ${String(e?.message || e).slice(0, 300)}`, isError: true }; }
 }
 
@@ -618,11 +619,13 @@ export async function runToolLoop({ env, key, system, user, tools, signal }) {
       if (!res.ok) throw new Error(`Model request failed (${res.status})`);
       const data = await res.json();
       const content = Array.isArray(data.content) ? data.content : [];
-      const calls = content.filter((b) => b.type === 'tool_use');
+      // A null block (or text that isn't text) is skipped: it failed the run with a TypeError.
+      const blocks = content.filter((b) => b && typeof b === 'object');
+      const calls = blocks.filter((b) => b.type === 'tool_use');
       if (data.stop_reason !== 'tool_use' || !calls.length) {
-        return { model: data.model || model, used, output: content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() };
+        return { model: data.model || model, used, output: blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n').trim() };
       }
-      messages.push({ role: 'assistant', content });
+      messages.push({ role: 'assistant', content: blocks });
       const results = [];
       for (const call of calls) {
         const out = await runTool(tools, call.name, call.input, used);
