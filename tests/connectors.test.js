@@ -370,10 +370,10 @@ test('a refresh that fails before the token expires marks the connection Reconne
 
 test('a tool is read-only by name only when a read verb is a whole word', async () => {
   const { isReadOnlyTool } = await import('../src/connectors.js');
-  for (const name of ['get_issue', 'getIssue', 'LIST_ITEMS', 'search', 'notion-search', 'gmail_read', 'resolve-library-id', 'fetch']) {
+  for (const name of ['get_issue', 'getIssue', 'LIST_ITEMS', 'search', 'notion-search', 'gmail_read', 'resolve-library-id', 'fetch', 'list_settings', 'get_dataset', 'search_updates', 'get_post']) {
     assert.equal(isReadOnlyTool({ name }), true, name);
   }
-  for (const name of ['checkout_create', 'createCheckoutSession', 'countersign_document', 'listing_update', 'showcase_delete', 'getaway_book', 'viewer_add', 'send_message', '']) {
+  for (const name of ['checkout_create', 'createCheckoutSession', 'countersign_document', 'listing_update', 'showcase_delete', 'getaway_book', 'viewer_add', 'send_message', '', 'create_list', 'delete_view', 'get_or_create_user', 'notion-update-view', 'listDelete']) {
     assert.equal(isReadOnlyTool({ name }), false, name);
   }
   assert.equal(isReadOnlyTool({ name: 'checkout_create', annotations: { readOnlyHint: true } }), true);

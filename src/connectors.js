@@ -62,13 +62,18 @@ export const findConnector = (id) => CATALOG.find((c) => c.id === id);
 // The verb must be a whole word: "checkout_create", "countersign_document", "listing_update" or
 // "showcase_delete" only start with a read verb's letters and stay off.
 const READ_VERBS = new Set(['get', 'list', 'search', 'read', 'fetch', 'find', 'query', 'retrieve', 'describe', 'lookup', 'view', 'show', 'count', 'resolve', 'ask', 'browse', 'check']);
+// A name holding one of these words changes something, whatever verb it starts with: "create_list",
+// "delete_view" and "get_or_create_user" have a read verb as a word but write ("<verb>_list" was on by default).
+const WRITE_VERBS = new Set(['create', 'add', 'update', 'delete', 'remove', 'send', 'write', 'edit', 'archive', 'move', 'upload', 'insert', 'merge', 'cancel', 'publish', 'submit', 'assign', 'invite', 'upsert', 'execute', 'deploy', 'rename', 'duplicate', 'refund', 'charge', 'pay', 'revoke', 'purge', 'drop', 'set', 'put', 'patch', 'replace', 'approve', 'reject', 'transfer', 'trigger', 'modify', 'destroy', 'erase']);
 /** "getIssue", "LIST_ITEMS", "notion-search" -> ["get", "issue"], ["list", "items"], ["notion", "search"]. */
 const words = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 export function isReadOnlyTool(tool) {
   const a = tool?.annotations || {};
   if (typeof a.readOnlyHint === 'boolean') return a.readOnlyHint;
   if (typeof tool?.readOnly === 'boolean') return tool.readOnly;
-  const [first, second] = words(String(tool?.name || ''));
+  const all = words(String(tool?.name || ''));
+  const [first, second] = all;
+  if (all.some((w) => WRITE_VERBS.has(w))) return false;
   // also matches prefixed names such as "notion-search" or "gmail_read"
   return READ_VERBS.has(first) || (second !== undefined && READ_VERBS.has(second));
 }
