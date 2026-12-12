@@ -174,6 +174,22 @@ async function runSearch(thread, turn) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    const handle = (block) => {
+      const line = block.split('\n').find((l) => l.startsWith('data:'));
+      if (!line) return;
+      let evt;
+      try { evt = JSON.parse(line.slice(5)); } catch { return; }
+      if (!evt || typeof evt !== 'object') return;
+      if (evt.type === 'status') turn.stage = ((Object.hasOwn(STAGES, evt.stage) && STAGES[evt.stage]) || (() => ''))(evt);
+      else if (evt.type === 'queries') turn.queries = list(evt.queries);
+      else if (evt.type === 'sources') turn.sources = sourceList(evt.sources);
+      else if (evt.type === 'text') { turn.answer += String(evt.text ?? ''); turn.stage = ''; }
+      else if (evt.type === 'related') turn.related = list(evt.questions);
+      // Shown to the person: only text ("[object Object]" otherwise); no text = a generic error.
+      else if (evt.type === 'error') turn.error = (typeof evt.message === 'string' && evt.message.trim()) ? evt.message : 'Search failed. Please retry.';
+      else if (evt.type === 'done') { turn.model = evt.model; turn.ms = Number.isFinite(evt.ms) && evt.ms >= 0 ? evt.ms : 0; }
+      paint();
+    };
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -182,22 +198,14 @@ async function runSearch(thread, turn) {
       buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
       let cut;
       while ((cut = buffer.indexOf('\n\n')) !== -1) {
-        const line = buffer.slice(0, cut).split('\n').find((l) => l.startsWith('data:'));
+        const block = buffer.slice(0, cut);
         buffer = buffer.slice(cut + 2);
-        if (!line) continue;
-        let evt;
-        try { evt = JSON.parse(line.slice(5)); } catch { continue; }
-        if (!evt || typeof evt !== 'object') continue;
-        if (evt.type === 'status') turn.stage = ((Object.hasOwn(STAGES, evt.stage) && STAGES[evt.stage]) || (() => ''))(evt);
-        else if (evt.type === 'queries') turn.queries = list(evt.queries);
-        else if (evt.type === 'sources') turn.sources = sourceList(evt.sources);
-        else if (evt.type === 'text') { turn.answer += String(evt.text ?? ''); turn.stage = ''; }
-        else if (evt.type === 'related') turn.related = list(evt.questions);
-        else if (evt.type === 'error') turn.error = evt.message;
-        else if (evt.type === 'done') { turn.model = evt.model; turn.ms = evt.ms; }
-        paint();
+        handle(block);
       }
     }
+    // A last event without its closing blank line (stream cut by a proxy) still counts.
+    buffer = (buffer + decoder.decode()).replace(/\r\n?/g, '\n');
+    if (buffer.trim()) handle(buffer);
     if (!turn.answer && !turn.error) turn.error = 'No answer came back. Please retry.';
   } catch (err) {
     turn.error = err.name === 'AbortError' ? 'Stopped.' : (err.message || 'Search failed. Please retry.');
