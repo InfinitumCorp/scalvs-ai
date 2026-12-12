@@ -14,7 +14,8 @@ test('calculator handles precedence, powers, percent and functions', () => {
 
 test('calculator rejects anything that is not math', () => {
   assert.throws(() => calculate('process.exit()'));
-  assert.throws(() => calculate('constructor'));
+  assert.throws(() => calculate('constructor'), /Unknown name constructor/);
+  assert.throws(() => calculate('hasownproperty(1)'), /Unknown name/);
   assert.throws(() => calculate('1 +'));
   assert.throws(() => calculate('1/0'));
   assert.throws(() => calculate('x'.repeat(400)));
