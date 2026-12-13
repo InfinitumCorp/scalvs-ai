@@ -60,6 +60,30 @@ export function rateLimitKey(request, env) {
   return ip;
 }
 
+/**
+ * The limiter bucket for a rateLimitKey. One IPv6 subscriber usually holds a whole /64 and can take a
+ * new address for every request, so IPv6 is counted per /64. IPv4 (also in its ::ffff: mapped form,
+ * which would otherwise all share one /64) is counted per address.
+ */
+export function rateLimitBucket(key) {
+  const prefix = key.startsWith('mirror:') ? 'mirror:' : '';
+  const ip = key.slice(prefix.length);
+  if (!ip.includes(':')) return key;
+  let host;
+  try {
+    host = new URL(`http://[${ip}]`).hostname.slice(1, -1); // canonical lower-case hex form
+  } catch {
+    return key;
+  }
+  const [head, tail] = host.split('::').map((part) => (part ? part.split(':') : []));
+  const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+  if (groups.slice(0, 5).every((g) => g === '0') && groups[5] === 'ffff') {
+    const [hi, lo] = groups.slice(6).map((g) => parseInt(g, 16));
+    return `${prefix}${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
+  return `${prefix}${groups.slice(0, 4).join(':')}::/64`;
+}
+
 export const MAX_API_BODY = 16 * 1024 * 1024;
 
 const tooLarge = () => new Response(JSON.stringify({ error: 'Request too large.' }), {
@@ -117,7 +141,7 @@ export default {
     if (Number(request.headers.get('content-length')) > MAX_API_BODY) return tooLarge();
     // Model calls cost money and the API is public: cap POSTs per client IP.
     if (request.method === 'POST' && env.API_LIMIT) {
-      const { success } = await env.API_LIMIT.limit({ key: rateLimitKey(request, env) });
+      const { success } = await env.API_LIMIT.limit({ key: rateLimitBucket(rateLimitKey(request, env)) });
       if (!success) {
         return new Response(JSON.stringify({ error: 'Too many requests. Wait a minute and retry.' }), {
           status: 429, headers: { ...SECURITY_HEADERS, 'content-type': 'application/json', 'retry-after': '60' },
