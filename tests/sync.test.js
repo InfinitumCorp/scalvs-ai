@@ -60,6 +60,24 @@ test('saves by version, answers 409 with the current copy, keeps accounts apart,
   }
 });
 
+test('a save without a doc object is refused and leaves the saved copy alone', async () => {
+  const env = makeEnv();
+  const handle = createSyncHandler({ verify });
+  const call = (method, body) => handle(new Request(`${ORIGIN}/api/sync`, {
+    method, headers: { authorization: `Bearer ${tokenFor('cid_a')}` }, body: body && JSON.stringify(body),
+  }), env).then(async (r) => ({ status: r.status, data: await r.json() }));
+
+  const saved = await call('POST', { doc: { agents: [agent('agt_1', 'Atlas')] }, base: null });
+  assert.equal(saved.status, 200);
+  const base = saved.data.version;
+  for (const body of [{ base }, { base, doc: null }, { base, doc: 'agents' }, { base, doc: 7 }, { base, doc: [] }]) {
+    assert.equal((await call('POST', body)).status, 400, JSON.stringify(body));
+  }
+  const now = await call('GET');
+  assert.equal(now.data.version, base);
+  assert.deepEqual(now.data.doc.agents.map((a) => a.name), ['Atlas']);
+});
+
 test('rejects oversized saves', async () => {
   const env = makeEnv();
   const handle = createSyncHandler({ verify });
