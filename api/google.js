@@ -20,6 +20,7 @@ import {
   headerMap, oneLine, open, parseTime, readCookie, redirectUri, refreshToken,
   revokeToken, rfc822, safeEqual, seal, validEmail,
 } from './_google.js';
+import { asText } from './_text.js';
 
 const NEXT = {
   connected: '/#/connect?google=connected',
@@ -304,7 +305,7 @@ async function gmailDraft(request) {
   if (body?.send === true) return json({ error: 'Sending mail is not available. Save a draft instead.' }, 400);
   const to = oneLine(body?.to, 254);
   const subject = oneLine(body?.subject, 200);
-  const text = String(body?.body ?? '').replace(/\0/g, '').slice(0, 20000);
+  const text = asText(body?.body).replace(/\0/g, '').slice(0, 20000);
   if (!validEmail(to)) return json({ error: 'Enter a single recipient email address.' }, 400);
   if (!subject) return json({ error: 'Enter a subject.' }, 400);
   if (!text.trim()) return json({ error: 'Enter a message.' }, 400);

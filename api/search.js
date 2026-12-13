@@ -21,13 +21,14 @@ import { generate, streamCompletion } from './run.js';
 import { hasWorkersAi } from './_workers-ai.js';
 import { hasOpenWeights } from './_open-weights.js';
 import { hasAiProviders as hasGoogleAi } from './_ai-providers.js';
+import { asText } from './_text.js';
 
 const MARK = '<<<FOLLOWUPS>>>';
 const MAX_Q = 500;
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
-const clip = (v, n) => String(v ?? '').slice(0, n);
+const clip = (v, n) => asText(v).slice(0, n);
 
 export function GET(_request, env) {
   const live = Boolean(process.env.ANTHROPIC_API_KEY) || hasGoogleAi() || hasWorkersAi(env) || hasOpenWeights();

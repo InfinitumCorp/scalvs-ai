@@ -19,6 +19,7 @@ import { ownerOf } from './_owner.js';
 import { actingFor } from './_internal.js';
 import { authorizeUrl, discover, exchangeCode, expiresSoon, pkce, refreshTokens, register, tokenSet } from './_oauth.js';
 import { APPS, PROVIDER_APP, nativeTools, runNativeTool } from './_native.js';
+import { asText } from './_text.js';
 
 const MAX_CUSTOM = 20;
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
@@ -273,9 +274,9 @@ export async function handle(request, env) {
 
     if (parts[0] === 'custom') {
       if (request.method === 'POST' && parts.length === 1) {
-        const name = String(body.name || '').trim().slice(0, 40);
+        const name = asText(body.name).trim().slice(0, 40);
         if (!name) return json({ error: 'Give the connector a name.' }, 400);
-        const target = checkUrl(String(body.url || '').trim(), env);
+        const target = checkUrl(asText(body.url).trim(), env);
         if (record.custom.length >= MAX_CUSTOM) return json({ error: `Up to ${MAX_CUSTOM} custom connectors.` }, 400);
         const custom = { id: `c_${randomId(6)}`, name, url: target.toString() };
         record.custom.push(custom);

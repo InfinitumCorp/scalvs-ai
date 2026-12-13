@@ -5,6 +5,7 @@
 // Items are capped at 20 KB so one write stays within 20 WCU.
 
 import { MAX_STATE_BYTES, dynamoEnabled, dynamoGet, dynamoPut } from './_aws.js';
+import { asText } from './_text.js';
 
 const PROFILE = /^[a-f0-9]{32}$/;
 const encoder = new TextEncoder();
@@ -46,7 +47,7 @@ export async function POST(request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-origin request refused' }, 403);
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
-  const profile = String(body?.profile || '');
+  const profile = asText(body?.profile);
   if (!PROFILE.test(profile)) return json({ error: 'Unknown profile' }, 400);
   if (!body.state || typeof body.state !== 'object' || Array.isArray(body.state)) return json({ error: 'Missing state' }, 400);
   const updatedAt = Number(body.updatedAt);

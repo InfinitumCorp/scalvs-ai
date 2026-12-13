@@ -20,6 +20,7 @@ import * as run from './run.js';
 import { actFor } from './_internal.js';
 import { skillById } from '../src/skills.js';
 import { createCidVerifier } from './scalvs-agent.js';
+import { asText } from './_text.js';
 
 const EVERY = { hour: 3600e3, day: 86400e3, week: 7 * 86400e3 };
 // Agent Studio schedules -> automation cadence, and the standing task a scheduled agent runs.
@@ -119,12 +120,14 @@ async function owners(env) {
 // new automation out of the index for good.
 
 // Write a run's result into the owner's current list, re-read just now, so a delete or a pause
-// made while the model was working is kept (and a deleted automation does not come back).
+// made while the model was working is kept (and a deleted automation does not come back). A new
+// cadence or hour picked during the run keeps the run time it set.
 async function storeResult(env, owner, a) {
   const list = await load(env, owner);
   const cur = list.find((x) => x.id === a.id);
   if (!cur) return null;
-  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next });
+  const rescheduled = cur.every !== a.every || cur.hour !== a.hour;
+  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled && !rescheduled ? a.next : cur.next });
   delete cur.running;
   await save(env, owner, list);
   return cur;
@@ -199,13 +202,13 @@ function clean(body) {
   const hour = Number.isInteger(body?.hour) && body.hour >= 0 && body.hour < 24 ? body.hour : 9;
   const agent = body?.agent || {};
   return {
-    name: String(body?.name || body?.task || 'Automation').trim().slice(0, 80),
-    task: String(body?.task || '').trim().slice(0, 6000),
+    name: (asText(body?.name) || asText(body?.task) || 'Automation').trim().slice(0, 80),
+    task: asText(body?.task).trim().slice(0, 6000),
     mode: ['think', 'deepsearch', 'browse', 'auto'].includes(body?.mode) ? body.mode : 'auto',
     personality: typeof body?.personality === 'string' ? body.personality.slice(0, 20) : '',
     // A /skill from the run it was made from; only known skill ids are kept.
     ...(skillById(body?.skill) ? { skill: skillById(body.skill).id } : {}),
-    agent: { name: String(agent.name || 'Agent').slice(0, 80), role: String(agent.role || '').slice(0, 200), instructions: String(agent.instructions || '').slice(0, 2000), tools: Array.isArray(agent.tools) && agent.tools.includes('Web search') ? ['Web search'] : [] },
+    agent: { name: (asText(agent.name) || 'Agent').slice(0, 80), role: asText(agent.role).slice(0, 200), instructions: asText(agent.instructions).slice(0, 2000), tools: Array.isArray(agent.tools) && agent.tools.includes('Web search') ? ['Web search'] : [] },
     every, hour,
   };
 }
@@ -297,7 +300,7 @@ export async function handle(request, env) {
       if (at >= 0 || dupes.length) await save(env, owner, tag(list));
       return out({ ok: true, automation: null });
     }
-    const a = clean({ ...body, every, task: AGENT_TASK, name: `${String(body.agent?.name || 'Agent').slice(0, 60)} (scheduled)` });
+    const a = clean({ ...body, every, task: AGENT_TASK, name: `${(asText(body.agent?.name) || 'Agent').slice(0, 60)} (scheduled)` });
     const i = list.findIndex((x) => x.agentId === action);
     if (i >= 0) {
       const prev = list[i];

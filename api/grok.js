@@ -8,6 +8,7 @@
 import { cfg, kv as vaultKv, randomId, readUpTo } from './_vault.js';
 import { crawl, terms } from './_crawl.js';
 import { stripElements, stripTags } from './_html.js';
+import { asText } from './_text.js';
 
 export const THINK_MODEL = '@cf/qwen/qwq-32b';
 export const VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
@@ -160,7 +161,7 @@ export function cleanImages(list) {
 export async function imagine(request, env) {
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
-  const prompt = String(body?.prompt || '').trim().slice(0, 2000);
+  const prompt = asText(body?.prompt).trim().slice(0, 2000);
   if (!prompt) return json({ error: 'Describe the image you want.' }, 400);
   if (!env.AI) return json({ error: 'Image generation is not configured.' }, 503);
   try {
@@ -201,15 +202,15 @@ export async function share(request, env) {
   try { body = JSON.parse(text); } catch { return json({ error: 'Invalid JSON body' }, 400); }
   let imageBudget = SHARE_MAX_IMAGES;
   const snap = {
-    title: String(body?.title || '').slice(0, 200),
-    task: String(body?.task || '').slice(0, 6000),
+    title: asText(body?.title).slice(0, 200),
+    task: asText(body?.task).slice(0, 6000),
     steps: (Array.isArray(body?.steps) ? body.steps : []).slice(0, 8).map((s) => {
       // Raster images only (an SVG data URL can carry script), and ~4 MB in total per snapshot.
       let image;
       if (typeof s?.image === 'string' && SHARE_IMAGE.test(s.image) && s.image.length < 1_500_000 && s.image.length <= imageBudget) {
         image = s.image; imageBudget -= s.image.length;
       }
-      return { name: String(s?.name || 'Agent').slice(0, 80), output: String(s?.output || '').slice(0, 40000), image };
+      return { name: (asText(s?.name) || 'Agent').slice(0, 80), output: asText(s?.output).slice(0, 40000), image };
     }),
     createdAt: Date.now(),
   };

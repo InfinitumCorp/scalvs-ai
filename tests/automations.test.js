@@ -410,3 +410,25 @@ test('an automation paused while an earlier one is running does not run', async 
   assert.equal(first.running, undefined);
   assert.equal(second.runs.length, 0);
 });
+
+test('a cadence changed while a run is in progress keeps its new run time', async () => {
+  const env = makeEnv();
+  env._m.set('auto:index', JSON.stringify(['c']));
+  env._m.set('auto:c', JSON.stringify([{ id: 'a', task: 't', agent: {}, every: 'hour', hour: 9, enabled: true, next: 0, runs: [] }]));
+  const rescheduled = Date.now() + 7 * 86400e3;
+  // Read 3 is storing the result after the model call: the person picks weekly just before it.
+  const get = env.CONNECT.get;
+  let reads = 0;
+  env.CONNECT.get = async (k) => {
+    if (k === 'auto:c' && ++reads === 3) {
+      const [a] = JSON.parse(env._m.get(k));
+      env._m.set(k, JSON.stringify([{ ...a, every: 'week', next: rescheduled }]));
+    }
+    return get(k);
+  };
+  assert.equal(await auto.runDue(env), 1);
+  const [a] = JSON.parse(env._m.get('auto:c'));
+  assert.equal(a.every, 'week');
+  assert.equal(a.next, rescheduled, 'the old hourly cadence must not overwrite it');
+  assert.equal(a.runs.length, 1);
+});

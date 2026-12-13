@@ -5,6 +5,7 @@
 import { POST as runPost } from './run.js';
 import { POST as forecastPost } from './forecast.js';
 import { MAX_QUEUE_BYTES, emitMetric, sqsDelete, sqsEnabled, sqsReceive, sqsRelease, sqsSend } from './_aws.js';
+import { asText } from './_text.js';
 
 const encoder = new TextEncoder();
 
@@ -63,8 +64,8 @@ async function enqueue(body) {
 }
 
 async function tick(body, env) {
-  const jobId = String(body?.jobId || '');
-  const claim = String(body?.claim || '');
+  const jobId = asText(body?.jobId);
+  const claim = asText(body?.claim);
   if (!/^[a-f0-9]{32}$/.test(jobId) || !/^[a-f0-9]{32}$/.test(claim)) return json({ error: 'Missing job id' }, 400);
   let received;
   try {

@@ -20,6 +20,7 @@ import { aiFirstComplete as googleFirstComplete, hasAiProviders as hasGoogleAi }
 import {
   apiConfig, apiClient, createApiJob, normalizeApiJob, advanceApiJob, stopApiJob, chatApiJob,
 } from './_conjure-api.js';
+import { asText } from './_text.js';
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 const STEPS = new Set(['ontology', 'graph_build', 'graph_wait', 'sim_create', 'prepare', 'prepare_wait',
@@ -96,7 +97,7 @@ async function localPost(body, env) {
     }
     case 'chat': {
       const job = normalizeLocalJob(body.job);
-      const message = String(body.message ?? '').slice(0, LIMITS.question).trim();
+      const message = asText(body.message).slice(0, LIMITS.question).trim();
       if (!job || job.status !== 'completed' || !job.report) return json({ error: 'Chat is available once the forecast is complete.' }, 400);
       if (!message) return json({ error: 'Missing message' }, 400);
       const history = (Array.isArray(body.history) ? body.history : []).slice(-10)
@@ -134,7 +135,7 @@ async function apiPost(body, cfg) {
     }
     case 'chat': {
       const job = normalizeApiJob(body.job);
-      const message = String(body.message ?? '').slice(0, 1000).trim();
+      const message = asText(body.message).slice(0, 1000).trim();
       if (!job?.ids.prediction_id || job.status !== 'completed') return json({ error: 'Chat is available once the forecast is complete.' }, 400);
       if (!message) return json({ error: 'Missing message' }, 400);
       const agentId = typeof body.agentId === 'string' && /^[\w-]{1,20}$/.test(body.agentId) ? body.agentId : undefined;
@@ -181,7 +182,7 @@ export async function POST(request, env) {
     }
     case 'chat': {
       const job = normalizeJob(body.job);
-      const message = String(body.message ?? '').slice(0, LIMITS.question).trim();
+      const message = asText(body.message).slice(0, LIMITS.question).trim();
       if (!job?.ids.simulation_id || job.status !== 'completed') return json({ error: 'Chat is available once the forecast is complete.' }, 400);
       if (!message) return json({ error: 'Missing message' }, 400);
       const history = (Array.isArray(body.history) ? body.history : []).slice(-10)

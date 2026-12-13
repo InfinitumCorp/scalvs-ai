@@ -12,6 +12,8 @@
 // short and a forecast survives page reloads. Any Infinitum product (SCALVS.ai,
 // +SPCTR, METATRON¹⁰⁰, /CNDCTR/) can drive a forecast through the same job.
 
+import { asText } from './_text.js';
+
 export const STAGES = [
   { id: 'ontology', label: 'Read seed material' },
   { id: 'graph', label: 'Build knowledge graph' },
@@ -35,7 +37,7 @@ export const LIMITS = { question: 2000, seed: 60000, maxRounds: 40, minRounds: 5
 const MAX_POLL_FAILURES = 5;
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 
-const clip = (v, n) => String(v ?? '').slice(0, n);
+const clip = (v, n) => asText(v).slice(0, n);
 const safeId = (v) => (typeof v === 'string' && ID.test(v) ? v : null);
 
 export class UpstreamError extends Error {

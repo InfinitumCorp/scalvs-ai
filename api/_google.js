@@ -2,6 +2,8 @@
 // connectors. Off unless GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.
 // Tokens never go in the repo, in localStorage, or in a URL.
 
+import { asText } from './_text.js';
+
 export const SESSION_COOKIE = 'scalvs_google';
 export const TXN_COOKIE = 'scalvs_google_oauth';
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
@@ -253,7 +255,7 @@ const GMAIL_ID = /^[A-Za-z0-9]{1,80}$/;
 const DRIVE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export function oneLine(value, max) {
-  return String(value ?? '').replace(/[\r\n\0]/g, ' ').trim().slice(0, max);
+  return asText(value).replace(/[\r\n\0]/g, ' ').trim().slice(0, max);
 }
 
 export function validEmail(value) {
@@ -280,17 +282,17 @@ export function rfc822({ to, subject, body }) {
 }
 
 export function gmailThreadId(id) {
-  const value = String(id ?? '');
+  const value = asText(id);
   return GMAIL_ID.test(value) ? value : null;
 }
 
 export function driveFileId(id) {
-  const value = String(id ?? '');
+  const value = asText(id);
   return DRIVE_ID.test(value) ? value : null;
 }
 
 export function parseTime(value) {
-  const raw = String(value ?? '').trim();
+  const raw = asText(value).trim();
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.test(raw)) return null;
   const withZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(raw) ? raw : `${raw}Z`;
   const ms = Date.parse(withZone);

@@ -174,3 +174,13 @@ test('worker answers 405 to a custom method naming an inherited property (no req
     assert.equal(res.headers.get('authorization'), null, method);
   }
 });
+
+test('checkUrl refuses intranet names: single labels, .lan and .home.arpa', () => {
+  for (const bad of ['https://router/', 'https://nas./mcp', 'https://metadata/computeMetadata/v1', 'https://nas.lan/mcp', 'https://NAS.LAN./mcp', 'https://printer.home.arpa/', 'https://home.arpa/']) {
+    assert.throws(() => checkUrl(bad, {}), /not a public server/, bad);
+  }
+  // Public names that only look similar stay allowed.
+  for (const good of ['https://lan.example.com/mcp', 'https://example.lan.io/', 'https://myhome.arpa.example.org/']) {
+    assert.equal(checkUrl(good, {}).protocol, 'https:', good);
+  }
+});

@@ -5,12 +5,13 @@
 // work (build the world, play one round, or write the report).
 
 import { createSimulation, step, writeReport, ConjureError } from './_conjure-engine.ts';
+import { asText } from './_text.js';
 
 // Hard server-side caps. The job round-trips through the browser, so nothing in
 // it may raise these.
 export const LOCAL_LIMITS = { agents: 12, maxRounds: 6, maxCalls: 30, maxSimBytes: 400000 };
 
-const clip = (v, n) => String(v ?? '').slice(0, n);
+const clip = (v, n) => asText(v).slice(0, n);
 const pct = (n) => `${Math.round(n * 100)}%`;
 
 // Rounds requested in the UI (5-40, MiroFish scale) mapped onto CONJURE rounds.
