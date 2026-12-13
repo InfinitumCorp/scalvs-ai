@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   applyGeoPolicy, domainsIn, geoEnabled, loadGeoIPList, loadGeoSiteList, lookupCategories, lookupCountry,
 } from '../src/geo.js';
+import { mirrorVisitor } from './_client-ip.js';
 
 let cache = null;
 let cacheDir = '';
@@ -16,7 +17,9 @@ export function resetGeoCache() {
   unavailableLogged = false;
 }
 
-function clientIp(request) {
+function clientIp(request, env) {
+  const visitor = mirrorVisitor(request, env);
+  if (visitor) return visitor;
   const headers = request?.headers;
   if (!headers?.get) return '';
   const direct = headers.get('cf-connecting-ip');
@@ -43,7 +46,7 @@ export async function annotateRequest(request, body, env = process.env) {
   if (!geoEnabled(env) || body?.geoRouting !== true) return null;
   try {
     const data = await installedData(env);
-    const looked = lookupCountry(data.ip, clientIp(request));
+    const looked = lookupCountry(data.ip, clientIp(request, env));
     const categories = [];
     for (const domain of domainsIn(body?.task)) {
       for (const code of lookupCategories(data.site, domain)) {
