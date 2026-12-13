@@ -8,7 +8,8 @@
 // /api/openclaw (JWKS + userinfo); the verified `sub` owns the record. Records are keyed by
 // sha256(cid) and the copy is sealed with AES-GCM (CONNECT_SECRET), so neither the key nor the
 // value exposes the cid or the content. A save must name the version it was based on
-// (null for none); if another device saved first the server answers 409 with the current copy to merge.
+// (null for none) and carry a `doc` object
+// (else 400); if another device saved first the server answers 409 with the current copy to merge.
 //
 // Storage (api/_sync-store.js): one SYNC_RECORD Durable Object per account checks the version and
 // writes in one step. Without that binding it falls back to KV, whose read-then-write isn't atomic
@@ -60,6 +61,8 @@ export function createSyncHandler({ env: baseEnv = typeof process !== 'undefined
       if (text.length > MAX_BYTES) return json({ error: 'Too much to sync. Remove some agents or memories.' }, 413);
       try { body = JSON.parse(text); } catch { return json({ error: 'Send JSON.' }, 400); }
       if (!body || typeof body !== 'object' || Array.isArray(body) || !('base' in body) || (body.base !== null && typeof body.base !== 'string')) return json({ error: 'base is required (the version this copy was built on, or null).' }, 400);
+      // A missing or malformed doc would sanitize to empty collections and overwrite the saved copy.
+      if (!body.doc || typeof body.doc !== 'object' || Array.isArray(body.doc)) return json({ error: 'doc is required (the copy to save).' }, 400);
     }
 
     const store = syncStore(env);
