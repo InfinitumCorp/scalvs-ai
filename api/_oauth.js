@@ -88,7 +88,9 @@ export async function pkce() {
 
 export function authorizeUrl({ endpoint, clientId, redirectUri, state, challenge, scope, resource, extra = {} }) {
   const u = new URL(endpoint);
-  const p = { response_type: 'code', client_id: clientId, redirect_uri: redirectUri, state, code_challenge: challenge, code_challenge_method: 'S256', ...extra };
+  // Provider extras (access_type, prompt, ...) go first: they may never replace the state, PKCE,
+  // client or redirect parameters this flow's security depends on.
+  const p = { ...extra, response_type: 'code', client_id: clientId, redirect_uri: redirectUri, state, code_challenge: challenge, code_challenge_method: 'S256' };
   if (scope) p.scope = scope;
   if (resource) p.resource = resource;
   for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v);
@@ -113,10 +115,13 @@ async function tokenRequest(endpoint, client, params, env) {
   return data;
 }
 
+// expires_in must be a positive, finite number of seconds; anything else means "unknown", never a
+// NaN or past expiry that would make every call refresh.
+const lifetime = (v) => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) && n > 0 ? n : null; };
 export const tokenSet = (data, previous = {}) => ({
   access_token: data.access_token,
   refresh_token: data.refresh_token || previous.refresh_token || null,
-  expires_at: data.expires_in ? Date.now() + Number(data.expires_in) * 1000 : null,
+  expires_at: lifetime(data.expires_in) ? Date.now() + lifetime(data.expires_in) * 1000 : null,
   scope: data.scope || previous.scope || null,
 });
 
@@ -130,7 +135,10 @@ export async function refreshTokens({ endpoint, client, tokens, resource }, env)
   if (!tokens?.refresh_token) throw new Error('Session expired. Reconnect this connector.');
   const params = { grant_type: 'refresh_token', refresh_token: tokens.refresh_token };
   if (resource) params.resource = resource;
-  return tokenSet(await tokenRequest(endpoint, client, params, env), tokens);
+  const data = await tokenRequest(endpoint, client, params, env);
+  // Saving an answer without a token would replace working credentials with a broken set.
+  if (typeof data.access_token !== 'string' || !data.access_token) throw new Error('Sign-in failed: no access token was returned');
+  return tokenSet(data, tokens);
 }
 
 export const expiresSoon = (tokens) => Boolean(tokens?.expires_at && tokens.expires_at - Date.now() < 60000);
