@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/public/favicon.svg">
+  <title>SCALVS.ai MIL — drafts for commander approval</title>
+  <link rel="stylesheet" href="/mil/styles.css">
+</head>
+<body>
+  <header class="top">
+    <p class="mark">SCALVS.ai MIL</p>
+    <h1>Staff drafts</h1>
+    <p class="banner" id="banner">DRAFT — FOR COMMANDER APPROVAL. NOT AN ORDER.</p>
+  </header>
+  <main>
+    <p id="notice" role="status"></p>
+    <section id="status" aria-label="Edition status"></section>
+    <div class="layout">
+      <form id="tasking-form">
+        <h2>Staff tasking</h2>
+        <label>Mission
+          <textarea id="mission" name="mission" required minlength="8" maxlength="1200" placeholder="State the mission. Do not ask for weapon employment or a person-targeting list."></textarea>
+        </label>
+        <label>Situation
+          <textarea id="situation" maxlength="1800" placeholder="What is already known. Only this text is treated as fact."></textarea>
+        </label>
+        <label>Constraints
+          <textarea id="constraints" maxlength="1000"></textarea>
+        </label>
+        <label>Commander's intent
+          <textarea id="intent" maxlength="1000"></textarea>
+        </label>
+        <fieldset>
+          <legend>Products</legend>
+          <label class="check"><input type="checkbox" name="products" value="coa" checked> Course of action</label>
+          <label class="check"><input type="checkbox" name="products" value="logistics" checked> Logistics plan</label>
+          <label class="check"><input type="checkbox" name="products" value="intel" checked> Intelligence summary</label>
+        </fieldset>
+        <label>Engine
+          <select id="engine">
+            <option value="template">Template — no model</option>
+            <option value="model">Model — operator endpoint</option>
+          </select>
+        </label>
+        <button type="submit" id="generate">Draft for commander approval</button>
+      </form>
+      <form id="decide-form">
+        <h2>Commander decision</h2>
+        <p class="hint">Recording a decision needs the duty token. Approval marks the draft. It does not execute it.</p>
+        <label>Product
+          <select id="decide-product"></select>
+        </label>
+        <label>Commander id
+          <input id="commander-id" autocomplete="off" required maxlength="64" placeholder="e.g. cdr.1">
+        </label>
+        <label>Commander name
+          <input id="commander-name" autocomplete="name" required maxlength="120">
+        </label>
+        <label>Duty token
+          <input id="duty-token" type="password" autocomplete="off">
+        </label>
+        <label>Decision
+          <select id="decision">
+            <option value="approved">Approve draft</option>
+            <option value="returned">Return for revision</option>
+            <option value="rejected">Reject</option>
+          </select>
+        </label>
+        <label>Comment
+          <textarea id="decision-comment" maxlength="2000" placeholder="Required when you return or reject."></textarea>
+        </label>
+        <div class="actions">
+          <button type="submit" id="record-decision">Record commander decision</button>
+          <button type="button" id="release-odin">Release to ODIN</button>
+        </div>
+      </form>
+    </div>
+    <section id="products" aria-live="polite" aria-label="Drafts"></section>
+  </main>
+  <footer>
+    <p>SCALVS.ai MIL is a separate edition. The commercial product is unchanged. Drafts are not orders. Apache-2.0.</p>
+  </footer>
+  <noscript><p class="banner">This page needs JavaScript to draft and to record a commander decision.</p></noscript>
+  <script type="module" src="/mil/app.js"></script>
+</body>
+</html>

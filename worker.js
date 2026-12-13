@@ -15,6 +15,9 @@ import { imagine, share } from './api/grok.js';
 import * as scalvsAgent from './api/scalvs-agent.js';
 import * as search from './api/search.js';
 import * as sync from './api/sync.js';
+import * as mil from './api/mil.js';
+
+export { MilGate } from './api/mil-gate.js';
 
 // Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
 export { SyncRecord } from './api/_sync-store.js';
@@ -98,9 +101,11 @@ export default {
     const isGoogle = pathname.startsWith('/api/google');
     const isAutomations = pathname.startsWith('/api/automations');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
+    const isMil = pathname === '/api/mil' || pathname.startsWith('/api/mil/');
     const api = isGoogle ? { [request.method]: google.handle }
       : isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
+      : isMil ? { [request.method]: mil.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
     if (!api) return env.ASSETS.fetch(request);
     // Own handlers only: a custom method such as "constructor" must not reach an inherited
@@ -141,7 +146,8 @@ export default {
     // x402: AI agents and scripts pay per request (default $0.001 USDC on Base); people on
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
     // OAuth, automations and sync are signed-in site features and are never gated.
-    const response = isConnectors || isGoogle || isAutomations || isSync ? await call() : await withX402(bounded, env, call);
+    // MIL staff drafts are not a paid public API. x402 stays on the commercial routes.
+    const response = isConnectors || isGoogle || isAutomations || isSync || isMil ? await call() : await withX402(bounded, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
     // redirects (OAuth) keep their Location; Response.redirect headers are immutable, so copy

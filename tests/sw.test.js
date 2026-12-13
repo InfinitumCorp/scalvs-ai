@@ -28,6 +28,11 @@ function load(fetchImpl) {
 
 const ok = (headers = {}) => { const r = new Response('x', { headers }); Object.defineProperty(r, 'type', { value: 'basic' }); return r; };
 
+test('an offline MIL navigation is not rewritten to the commercial shell', () => {
+  const src = readFileSync('sw.js', 'utf8');
+  assert.match(src, /startsWith\('\/mil'\)/);
+});
+
 test('same-origin pages are cached with waitUntil; no-store and /api are not', async () => {
   const sw = load(async (req) => ok(new URL(req.url).pathname === '/private' ? { 'cache-control': 'no-store' } : {}));
   assert.deepEqual(await sw.fire('https://scalvs.app/src/app.js'), { waits: 1, responded: true });

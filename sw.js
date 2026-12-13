@@ -26,5 +26,11 @@ self.addEventListener('fetch', (event) => {
       event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}));
     }
     return res;
-  }).catch(async () => (await caches.match(req)) || (req.mode === 'navigate' ? caches.match('/index.html') : Response.error())));
+  }).catch(async () => {
+    const cached = await caches.match(req);
+    if (cached) return cached;
+    // The MIL edition is a different page. An offline miss must not open the commercial shell.
+    if (req.mode === 'navigate' && !url.pathname.startsWith('/mil')) return caches.match('/index.html');
+    return Response.error();
+  }));
 });

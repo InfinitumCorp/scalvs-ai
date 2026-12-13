@@ -46,8 +46,19 @@ export const EXCHANGE_PRODUCTS = [
   '[HRVST]', 'E(O)N', '#THRONE', 'FIRM Wallet',
 ];
 export const EXCLUDED_PRODUCTS = [
-  'ODIN°', '>_ARGUS', 'DAEMON', 'POLLEN', 'ORBIS', 'SLUG', 'Flower', 'ÆTHER', 'ei·det·ic', 'Firmament Network',
+  'ODIN°', 'SCALVS.ai MIL', '>_ARGUS', 'DAEMON', 'POLLEN', 'ORBIS', 'SLUG', 'Flower', 'ÆTHER', 'ei·det·ic', 'Firmament Network',
 ];
+
+/** Defense products never enter the exchange, even if a name is also listed as contributing. */
+export function isMilitaryProduct(name) {
+  return typeof name === 'string' && /ODIN°|SCALVS\.ai MIL|military edition/i.test(name);
+}
+
+export function contributesToExchange(product, fallback = null) {
+  const name = typeof product === 'string' && product ? product : fallback;
+  if (!name || isMilitaryProduct(name) || EXCLUDED_PRODUCTS.includes(name)) return false;
+  return EXCHANGE_PRODUCTS.includes(name);
+}
 
 export const SHARE = 0.85;       // the person's share of every sale
 export const SCLV_PER_USD = 10;  // simulated conversion for payouts
@@ -95,9 +106,9 @@ export function collect(state, ex, options) {
   const add = (cat, n) => { ex.points[cat] = (ex.points[cat] || 0) + n; };
   const credit = (id, kind, fn) => { const k = `${id}:${kind}`; if (!seen.has(k)) { seen.add(k); fn(); } };
   const items = [
-    ...(state.runs || []).filter((r) => EXCHANGE_PRODUCTS.includes(r.product || 'SCALVS.ai'))
+    ...(state.runs || []).filter((r) => contributesToExchange(r.product, 'SCALVS.ai'))
       .map((r) => ({ id: r.id, done: r.status === 'completed', text: r.task, usage: 3 })),
-    ...(state.forecasts || []).filter((f) => EXCHANGE_PRODUCTS.includes(f.job?.product))
+    ...(state.forecasts || []).filter((f) => contributesToExchange(f.job?.product))
       .map((f) => ({ id: f.id, done: f.job.status === 'completed', text: f.job.question, usage: 5 })),
   ];
   for (const it of items) {
