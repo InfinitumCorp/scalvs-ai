@@ -16,6 +16,7 @@
 
 import { createConjure, ConjureApiError } from './_conjure-client.js';
 import { createJob } from './_conjure.js';
+import { asText } from './_text.js';
 
 export const ENGINE = 'conjure-api';
 // Conjure's own limits (src/predict/service.js): question 500, context 30,000, rounds 1-8, agents 4-60.
@@ -26,7 +27,7 @@ const STEPS = new Set(['ontology', 'prepare_wait', 'run_wait', 'report_wait', 'd
 const CALL_TIMEOUT_MS = 30000;
 const CHAT_TIMEOUT_MS = 120000;
 
-const clip = (v, n) => String(v ?? '').slice(0, n);
+const clip = (v, n) => asText(v).slice(0, n);
 const signal = (ms = CALL_TIMEOUT_MS) => AbortSignal.timeout(ms);
 
 export function apiConfig(env = process.env) {
