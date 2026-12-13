@@ -10,7 +10,11 @@ import { checkUrl } from './_vault.js';
 export const hasBrowser = (env) => Boolean(env?.BROWSER);
 
 // Every browser call is bounded, so a stuck session fails fast instead of hanging the run.
-const within = (ms, what, p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out`)), ms))]);
+const within = (ms, what, p) => {
+  let timer;
+  const limit = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} timed out`)), ms); });
+  return Promise.race([p, limit]).finally(() => clearTimeout(timer));
+};
 
 const DESCRIPTION = 'Control a real web browser. Opens a page (url), optionally performs steps on it in order '
   + '(click a CSS selector or visible text, type text into a field, press a key, scroll, wait), then returns the page title, URL, '
@@ -52,8 +56,11 @@ async function snapshot(page) {
   });
 }
 
-// Fields the agent must never fill: passwords and payment card details.
-const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /^cc-|cc-(number|csc|exp)/i.test(autocomplete || '');
+// Fields the agent must never fill: passwords and payment card details. autocomplete is a list of
+// words ("billing cc-number"), so a card word counts wherever it stands.
+const SECRET_FIELD = (type, autocomplete) => /password/i.test(type || '') || /password|(^|\s)cc-/i.test(autocomplete || '');
+// What may be pressed when focus is inside a frame, whose focused field can't be inspected from here.
+const NAV_KEY = /^(Enter|Tab|Escape|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(Up|Down|Left|Right))$/;
 
 async function step(page, s) {
   if (!s || typeof s !== 'object') throw new Error('Each step is an object with an action');
@@ -79,12 +86,15 @@ async function step(page, s) {
   } else if (s.action === 'press') {
     // Keys go to the focused element: a click on a password field followed by single-key presses
     // must not fill it in one character at a time.
-    const [type, auto] = await page.evaluate(() => {
-      const el = document.activeElement;
-      return [el?.type || '', el?.getAttribute?.('autocomplete') || ''];
+    const [type, auto, framed] = await page.evaluate(() => {
+      let el = document.activeElement;
+      while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; // the real field, not its host
+      return [el?.type || '', el?.getAttribute?.('autocomplete') || '', /^i?frame$/i.test(el?.tagName || '')];
     });
+    const key = String(s.text || 'Enter');
     if (SECRET_FIELD(type, auto)) throw new Error('Refused: the agent never types into password or payment fields. Ask the user to do it.');
-    await page.keyboard.press(String(s.text || 'Enter'));
+    if (framed && !NAV_KEY.test(key)) throw new Error('Refused: the focus is inside an embedded frame (often a payment or sign-in form). Ask the user to do it.');
+    await page.keyboard.press(key);
     await page.waitForNetworkIdle({ idleTime: 400, timeout: 5000 }).catch(() => {});
   } else if (s.action === 'scroll') {
     await page.evaluate(() => window.scrollBy(0, window.innerHeight * 0.9));
