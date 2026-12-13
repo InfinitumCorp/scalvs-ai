@@ -11,10 +11,10 @@
 // `sealed` is the account's copy encrypted by api/sync.js; versions and epochs are random ids.
 import { kv } from './_vault.js';
 
-// The largest sealed copy kept: a 256 KB doc (src/sync-doc.js MAX_BYTES) base64url-encoded after
-// sealing is about 350 KB; this leaves headroom for the envelope without letting a stray caller park
-// megabytes in one account's object.
-export const MAX_SEALED_CHARS = 512 * 1024;
+// The largest sealed copy kept. api/sync.js admits 256K characters (src/sync-doc.js MAX_BYTES), which
+// is up to 3 UTF-8 bytes each (CJK) plus the fields the sanitizer fills in, then 4/3 as base64url:
+// about 1.2M characters. It stays under the Durable Object's 2 MB per value.
+export const MAX_SEALED_CHARS = 1536 * 1024;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SEALED_RE = /^[A-Za-z0-9_\-+/=.:]+$/;
 
