@@ -13,6 +13,9 @@ cpSync('manifest.webmanifest', 'dist/manifest.webmanifest');
 cpSync('sw.js', 'dist/sw.js');
 cpSync('src', 'dist/src', { recursive: true });
 cpSync('public', 'dist/public', { recursive: true });
+// MIL edition is a separate page. It is not linked from the commercial shell.
+mkdirSync('dist/mil', { recursive: true });
+for (const name of ['index.html', 'app.js', 'styles.css']) cpSync(`mil/${name}`, `dist/mil/${name}`);
 // Browser config from the environment (src/config.js has the defaults).
 writeFileSync('dist/src/config.js', browserConfig());
 // Mixpanel boot from MIXPANEL_PROJECT_TOKEN / MIXPANEL_REGION / MIXPANEL (off until a token is set).

@@ -2,6 +2,12 @@
 
 Branch `feat/scalvs-8h-claude-build` (from `main` at 9041a2c). Times are Europe/Moscow.
 
+## 13 December 2026 — SCALVS.ai MIL (`feat/mil-ship-scalvs-2026-12-13`)
+
+Separate edition at `/mil/`. Course-of-action, logistics and intelligence agents write UNCLASSIFIED drafts for commander approval. The commercial shell is not linked to it. Duty-token gate, ODIN submit/ingest, template engine plus an optional model endpoint, exchange exclusion for `SCALVS.ai MIL`. Apache-2.0 under `mil/LICENSE`. Guide: `docs/MIL.md`.
+
+`npm run check` OK, `npm test` 535 tests (532 pass, 3 skip on Node 22 — those need Web Locks / Node 24, which CI uses), `npm run build` copies `dist/mil/`. Worker dry-run bundles. The edition stays off until `MIL_ENABLED=1`. Durable Object class `MilGate` is exported; the commercial `wrangler.jsonc` binding is not added yet.
+
 ## 9–10 December 2026 build session (branch `qwen6h/scalvs-ai-20261209`, Claude Code)
 
 State at start: `npm run check` and `npm run build` OK; `npm test` failed on a machine with a real

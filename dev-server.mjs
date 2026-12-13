@@ -20,6 +20,7 @@ import { applyGeoArgs, GEO_HELP } from './api/geo-settings.js';
 import * as scalvsAgentApi from './api/scalvs-agent.js';
 import * as searchApi from './api/search.js';
 import * as syncApi from './api/sync.js';
+import * as milApi from './api/mil.js';
 import { MAX_API_BODY } from './worker.js';
 
 const APIS = { '/api/run': runApi, '/api/forecast': forecastApi, '/api/jobs': jobsApi, '/api/state': stateApi, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgentApi, '/api/search': searchApi, '/api/sync': syncApi };
@@ -58,7 +59,8 @@ createServer(async (req, res) => {
     const isConnectors = url.pathname.startsWith('/api/connectors') || url.pathname === '/api/oauth/callback';
     const isAutomations = url.pathname.startsWith('/api/automations');
     const isGoogle = url.pathname.startsWith('/api/google');
-    const api = isGoogle ? { [req.method]: googleApi.handle } : isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : APIS[url.pathname];
+    const isMil = url.pathname === '/api/mil' || url.pathname.startsWith('/api/mil/');
+    const api = isGoogle ? { [req.method]: googleApi.handle } : isConnectors ? { [req.method]: connectorsApi.handle } : isAutomations ? { [req.method]: automationsApi.handle } : isMil ? { [req.method]: milApi.handle } : APIS[url.pathname];
     if (api) {
       const handler = Object.hasOwn(api, req.method) && typeof api[req.method] === 'function' ? api[req.method] : null;
       if (!handler) { res.writeHead(405).end(); return; }
@@ -96,6 +98,7 @@ createServer(async (req, res) => {
     const urlPath = url.pathname.replace(/\/+$/, '/');
     let path = normalize(decodeURIComponent(urlPath)).replace(/^(\.\.[/\\])+/, '');
     if (path === '/' || path === '\\') path = '/index.html';
+    if (path === '/mil' || path === '/mil/' || path === '\\mil' || path === '\\mil\\') path = '/mil/index.html';
     if (url.pathname === '/public/mixpanel-boot.js') {
       res.writeHead(200, { 'content-type': TYPES['.js'] }).end(mixpanelBoot());
       return;

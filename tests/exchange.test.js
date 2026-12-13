@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   emptyExchange, setConsent, withdrawAll, hasConsent, available, quoteSale, applySale, collect,
-  SHARE, SCLV_PER_USD, CATEGORIES,
+  SHARE, SCLV_PER_USD, CATEGORIES, contributesToExchange,
 } from '../src/exchange.js';
 
 const state = (runs = [], forecasts = []) => ({ runs, forecasts });
@@ -67,6 +67,21 @@ test('activity is credited once, and pruning old runs keeps earned points', () =
   assert.equal(ex.points.usage, 3, 'the same run is not counted twice');
   collect(state([]), ex);
   assert.equal(ex.points.usage, 3, 'removing the run does not remove points');
+});
+
+test('a military edition run never contributes, even beside a normal run', () => {
+  assert.equal(contributesToExchange('SCALVS.ai'), true);
+  assert.equal(contributesToExchange(undefined, 'SCALVS.ai'), true);
+  assert.equal(contributesToExchange('SCALVS.ai MIL'), false);
+  assert.equal(contributesToExchange('military edition'), false);
+  const ex = emptyExchange();
+  collect(state([
+    { id: 'mil', task: 'Defend the harbor', status: 'completed', product: 'SCALVS.ai MIL' },
+    { id: 'odin', task: 'policy', status: 'completed', product: 'ODIN°' },
+    run('r1', 'Compare vendors'),
+  ]), ex);
+  assert.equal(ex.points.usage, 3);
+  assert.equal(ex.points.interests, 2);
 });
 
 test('forecasts from excluded products never contribute', () => {
