@@ -17,6 +17,8 @@ import * as search from './api/search.js';
 import * as sync from './api/sync.js';
 import * as mil from './api/mil.js';
 
+import { mirrorVisitor } from './api/_client-ip.js';
+
 export { MilGate } from './api/mil-gate.js';
 
 // Durable Object class: one per account, the single writer for /api/sync (api/_sync-store.js).
@@ -37,27 +39,15 @@ const withBudget = (env, ctx) => {
 };
 
 const ROUTES = { '/api/run': run, '/api/forecast': forecast, '/api/jobs': jobs, '/api/state': state, '/api/imagine': { POST: imagine }, '/api/share': { GET: share, POST: share }, '/api/openclaw': scalvsAgent, '/api/search': search, '/api/sync': sync };
-// Constant-time string comparison (the mirror key is a secret).
-function sameSecret(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || !a || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 /**
  * Who a POST is rate-limited as. Requests through the Russia mirror (mirror/cloudrun) all come from
  * the mirror's address; when the mirror proves itself with the MIRROR_KEY secret, its
  * x-scalvs-client-ip header names the real visitor instead. Without MIRROR_KEY set nothing changes.
  */
 export function rateLimitKey(request, env) {
-  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const claimed = request.headers.get('x-scalvs-client-ip');
-  if (claimed && sameSecret(request.headers.get('x-scalvs-mirror-key'), env?.MIRROR_KEY)) {
-    const visitor = claimed.trim().slice(0, 64);
-    if (/^[0-9a-fA-F:.]+$/.test(visitor)) return `mirror:${visitor}`;
-  }
-  return ip;
+  const visitor = mirrorVisitor(request, env);
+  if (visitor) return `mirror:${visitor}`;
+  return request.headers.get('cf-connecting-ip') || 'unknown';
 }
 
 /**

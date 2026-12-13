@@ -287,6 +287,29 @@ test('annotation is absent unless geo routing is opted in', async () => {
   }
 });
 
+test('through the mirror the annotation uses the proven visitor address, not the mirror one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'geo-mirror-'));
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(join(dir, 'geoip.dat'), ipFixture());
+  writeFileSync(join(dir, 'geosite.dat'), siteFixture());
+  resetGeoCache();
+  const env = { INFINITUM_GEO_ENABLED: '1', INFINITUM_GEO_DIR: dir, MIRROR_KEY: 'k3y' };
+  const country = async (mirrorKey, visitor = '1.0.1.5') => {
+    const request = new Request('https://scalvs.app/api/run', {
+      method: 'POST',
+      headers: { 'cf-connecting-ip': '8.8.8.8', 'x-scalvs-mirror-key': mirrorKey, 'x-scalvs-client-ip': visitor },
+    });
+    return (await annotateRequest(request, { task: 'hi', geoRouting: true }, env)).country;
+  };
+  try {
+    assert.equal(await country('k3y'), 'CN');
+    assert.equal(await country('bad'), 'US', 'an unproven claim is ignored');
+    assert.equal(await country('k3y', 'evil;value'), 'US');
+  } finally {
+    resetGeoCache();
+  }
+});
+
 test('the options switch defaults off and is persisted in the browser store', async () => {
   const memory = new Map();
   globalThis.localStorage = {
