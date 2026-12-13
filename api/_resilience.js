@@ -6,12 +6,19 @@
 
 export const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 
-/** Milliseconds from a Retry-After header: delta-seconds or an HTTP date. null when absent/invalid. */
+/**
+ * Milliseconds from a Retry-After header: delta-seconds or an HTTP date. null when absent/invalid.
+ * Seconds must be plain digits (a decimal part is tolerated): blank, hex, exponent, signed or
+ * Infinity values are not numbers of seconds. A date must name a month/day (has letters), so
+ * "-5" is not read as the year -5 (which would mean "retry now").
+ */
 export function parseRetryAfter(value, now = Date.now()) {
-  if (value == null || value === '') return null;
-  const secs = Number(value);
-  if (Number.isFinite(secs) && secs >= 0) return Math.round(secs * 1000);
-  const at = Date.parse(value);
+  if (value == null) return null;
+  const s = String(value).trim();
+  if (!s || s.length > 64) return null;
+  if (/^\d+(?:\.\d+)?$/.test(s)) return Math.round(Number(s) * 1000);
+  if (!/[A-Za-z]/.test(s)) return null;
+  const at = Date.parse(s);
   return Number.isNaN(at) ? null : Math.max(0, at - now);
 }
 
@@ -144,20 +151,31 @@ const SECRET_PATTERNS = [
   ['private-key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g],
   ['aws-access-key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/g],
-  ['anthropic-key', /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g],
-  ['api-key', /\bsk-[A-Za-z0-9]{32,}\b/g],
+  ['anthropic-key', /\bsk-ant-[A-Za-z0-9_-]{20,}/g],
+  // OpenAI-style keys, including project/service-account keys (sk-proj-..., with - and _ in them).
+  ['api-key', /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}/g],
+  ['stripe-key', /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g],
+  ['stripe-webhook-secret', /\bwhsec_[A-Za-z0-9+/=]{24,}/g],
+  ['huggingface-token', /\bhf_[A-Za-z0-9]{30,}\b/g],
+  ['gitlab-token', /\bglpat-[A-Za-z0-9_-]{20,}/g],
   ['slack-token', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g],
   ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/g],
+  ['google-oauth-token', /\bya29\.[A-Za-z0-9_-]{20,}/g],
   ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
   ['bearer-token', /\b(Bearer)\s+[A-Za-z0-9._~+/-]{20,}=*/g],
+  // Any other Authorization header line, in any case ("authorization: bearer ...", "Basic ...", "token ...").
+  ['authorization-header', /\b(authorization\s*:\s*(?:bearer|basic|token))\s+[A-Za-z0-9._~+/-]{8,}=*/gi],
 ];
+
+// Patterns whose first group is a label kept in front of the redaction.
+const KEEP_LABEL = new Set(['authorization-header', 'bearer-token']);
 
 /** Replace credentials with [REDACTED:kind] so they never leave for a model server. */
 export function redactSecrets(text) {
   let count = 0;
   let out = String(text ?? '');
   for (const [kind, re] of SECRET_PATTERNS) {
-    out = out.replace(re, (m, g1) => { count++; return g1 === 'Bearer' ? `Bearer [REDACTED:${kind}]` : `[REDACTED:${kind}]`; });
+    out = out.replace(re, (m, g1) => { count++; return KEEP_LABEL.has(kind) ? `${g1} [REDACTED:${kind}]` : `[REDACTED:${kind}]`; });
   }
   return { text: out, count };
 }
