@@ -11,7 +11,33 @@
 // `sealed` is the account's copy encrypted by api/sync.js; versions and epochs are random ids.
 import { kv } from './_vault.js';
 
-const valid = (e) => e && typeof e === 'object' && typeof e.version === 'string' && typeof e.sealed === 'string';
+// The largest sealed copy kept: a 256 KB doc (src/sync-doc.js MAX_BYTES) base64url-encoded after
+// sealing is about 350 KB; this leaves headroom for the envelope without letting a stray caller park
+// megabytes in one account's object.
+export const MAX_SEALED_CHARS = 512 * 1024;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SEALED_RE = /^[A-Za-z0-9_\-+/=.:]+$/;
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** A stored or to-be-stored entry: version and (optional) epoch are short ids, sealed is bounded text. */
+export function validEntry(e) {
+  if (!isPlainObject(e)) return false;
+  if (typeof e.version !== 'string' || !ID_RE.test(e.version)) return false;
+  if (e.epoch !== undefined && e.epoch !== null && (typeof e.epoch !== 'string' || !ID_RE.test(e.epoch))) return false;
+  if (e.updatedAt !== undefined && e.updatedAt !== null && !(typeof e.updatedAt === 'number' && Number.isFinite(e.updatedAt) && e.updatedAt >= 0)) return false;
+  return typeof e.sealed === 'string' && e.sealed.length > 0 && e.sealed.length <= MAX_SEALED_CHARS && SEALED_RE.test(e.sealed);
+}
+
+// Only the known fields are ever written, so nothing extra rides along into storage.
+const cleanEntry = (e) => {
+  const out = { version: e.version, sealed: e.sealed };
+  if (typeof e.epoch === 'string') out.epoch = e.epoch;
+  if (typeof e.updatedAt === 'number') out.updatedAt = e.updatedAt;
+  return out;
+};
+const validBase = (b) => b === null || (typeof b === 'string' && ID_RE.test(b));
+const valid = validEntry;
 
 export function kvSyncStore(env) {
   const store = kv(env);
@@ -24,9 +50,10 @@ export function kvSyncStore(env) {
     atomic: false,
     read,
     async write(key, base, entry) {
+      if (!validBase(base) || !valid(entry)) throw new Error('sync store: bad entry');
       const current = await read(key);
       if ((current?.version ?? null) !== base) return { ok: false, current };
-      await store.put(key, JSON.stringify(entry));
+      await store.put(key, JSON.stringify(cleanEntry(entry)));
       return { ok: true };
     },
   };
@@ -41,7 +68,10 @@ export function durableSyncStore(namespace) {
   };
   return {
     atomic: true,
-    read: async (key) => (await call(key, { op: 'read' })).current ?? null,
+    read: async (key) => {
+      const current = (await call(key, { op: 'read' })).current ?? null;
+      return valid(current) ? current : null;
+    },
     write: (key, base, entry) => call(key, { op: 'write', base, entry }),
   };
 }
@@ -59,13 +89,18 @@ export class SyncRecord {
   }
 
   async fetch(request) {
+    if (request.method !== 'POST') return Response.json({ error: 'method not allowed' }, { status: 405, headers: { allow: 'POST' } });
     let body;
     try { body = await request.json(); } catch { return Response.json({ error: 'bad request' }, { status: 400 }); }
-    const current = (await this.storage.get('record')) ?? null;
-    if (body?.op === 'read') return Response.json({ current });
-    if (body?.op === 'write' && valid(body.entry) && (body.base === null || typeof body.base === 'string')) {
+    if (!isPlainObject(body)) return Response.json({ error: 'bad request' }, { status: 400 });
+    const stored = (await this.storage.get('record')) ?? null;
+    // A stored value that is not a valid entry (older shape, damaged) reads as no record, so the
+    // next save on base null replaces it instead of being stuck behind it forever.
+    const current = valid(stored) ? stored : null;
+    if (body.op === 'read') return Response.json({ current });
+    if (body.op === 'write' && valid(body.entry) && validBase(body.base)) {
       if ((current?.version ?? null) !== body.base) return Response.json({ ok: false, current });
-      await this.storage.put('record', body.entry);
+      await this.storage.put('record', cleanEntry(body.entry));
       return Response.json({ ok: true });
     }
     return Response.json({ error: 'bad request' }, { status: 400 });
