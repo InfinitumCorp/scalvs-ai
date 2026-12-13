@@ -214,7 +214,8 @@ export function checkUrl(value, env) {
   if (local && cfg(env, 'SCALVS_ALLOW_LOCAL') === '1') return u;
   if (u.protocol !== 'https:') throw new Error('Connector URLs must use https://');
   if (u.username || u.password) throw new Error('Put credentials in the token field, not in the URL');
-  if (local || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localhost')
+  // Single-label names ("router") and the .lan / .home.arpa zones only resolve inside a network.
+  if (local || !host.includes('.') || /\.(local|localhost|internal|lan|home\.arpa)$/.test(host) || host === 'home.arpa'
     || PRIVATE_V4.some((r) => r.test(host)) || host.includes(':')) {
     throw new Error('That address is not a public server');
   }
