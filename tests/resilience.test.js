@@ -164,3 +164,46 @@ test('error responses that are retried are closed; only the one returned stays r
   // A cancelled body reads as finished with no data; an untouched one would still yield its text.
   for (const r of made.slice(0, 3)) assert.equal((await r.body.getReader().read()).done, true);
 });
+
+test('Retry-After: only plain digits are seconds; blank, hex, exponent, signed and Infinity values are ignored', () => {
+  assert.equal(parseRetryAfter(' 3 '), 3000);
+  assert.equal(parseRetryAfter('1.5'), 1500);
+  assert.equal(parseRetryAfter(0), 0);
+  for (const bad of ['', '   ', '0x10', '1e3', '-5', '+5', 'Infinity', 'NaN', '5s', 'x'.repeat(100)]) {
+    assert.equal(parseRetryAfter(bad), null, `Retry-After ${JSON.stringify(bad)}`);
+  }
+  const now = Date.parse('Wed, 11 Nov 2026 12:00:00 GMT');
+  assert.equal(parseRetryAfter('Wed, 11 Nov 2026 11:00:00 GMT', now), 0);
+});
+
+test('redaction covers project-scoped and other common provider keys, and Authorization headers in any case', () => {
+  const tok = (prefix, n, ch = 'a') => [prefix, ch.repeat(n)].join('');
+  const cases = [
+    ['api-key', tok('sk-proj-', 20, 'Ab') + tok('_', 10, 'x9-')],
+    ['api-key', tok('sk-', 40, 'Z')],
+    ['anthropic-key', tok('sk-ant-api03-', 30, 'Q')],
+    ['stripe-key', tok('sk_live_', 24, 'R')],
+    ['stripe-key', tok('rk_test_', 24, 'r')],
+    ['stripe-webhook-secret', tok('whsec_', 32, 'W')],
+    ['huggingface-token', tok('hf_', 34, 'H')],
+    ['gitlab-token', tok('glpat-', 20, 'G')],
+    ['google-oauth-token', tok('ya29.', 40, 'g')],
+  ];
+  for (const [kind, secret] of cases) {
+    const { text, count } = redactSecrets(`use ${secret} now`);
+    assert.equal(count, 1, kind);
+    assert.equal(text, `use [REDACTED:${kind}] now`, kind);
+  }
+  for (const line of [`authorization: bearer ${tok('', 12, 'k')}`, `Authorization: Basic ${tok('', 16, 'Zm9v')}==`, `AUTHORIZATION: token ${tok('', 10, 't')}`]) {
+    const { text, count } = redactSecrets(line);
+    assert.equal(count, 1, line);
+    assert.match(text, /^authorization\s*:\s*\w+ \[REDACTED:authorization-header\]$/i);
+  }
+  // A capitalised Bearer token keeps its existing label and is counted once.
+  const b = redactSecrets(`Authorization: Bearer ${'x'.repeat(30)}`);
+  assert.deepEqual(b, { text: 'Authorization: Bearer [REDACTED:bearer-token]', count: 1 });
+  // Ordinary prose is left alone.
+  for (const prose of ['Use scikit-learn (sk-learn) for this.', 'The basic idea: a bearer bond.', 'Authorization: pending review', 'The hf_ prefix and ya29. are token prefixes.']) {
+    assert.equal(redactSecrets(prose).count, 0, prose);
+  }
+});
