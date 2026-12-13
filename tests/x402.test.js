@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker.js';
-import { x402FromEnv, usdToAtomic, isPersonRequest, withX402, USDC_BASE, BASE_MAINNET, DEFAULT_FACILITATOR } from '../api/_x402.js';
+import { x402FromEnv, usdToAtomic, isPersonRequest, withX402, facilitatorUrl, USDC_BASE, BASE_MAINNET, DEFAULT_FACILITATOR } from '../api/_x402.js';
 
 const WALLET = '0x1111111111111111111111111111111111111111';
 const ON = { X402_PAY_TO: WALLET };
@@ -213,4 +213,53 @@ test('a streamed answer is settled only when it finishes without an error', asyn
   assert.equal((await pay('s3', sse({ type: 'text', text: 'cut off' }))).settled, false);
   // A failed run didn't use the payment up.
   assert.equal((await pay('s2', sse({ type: 'done' }))).settled, true);
+});
+
+test('the facilitator must be https (http only to localhost); an unusable URL keeps x402 off', () => {
+  assert.equal(facilitatorUrl(undefined), DEFAULT_FACILITATOR);
+  assert.equal(facilitatorUrl('https://f.example/x402/'), 'https://f.example/x402');
+  assert.equal(facilitatorUrl('http://localhost:4021'), 'http://localhost:4021');
+  assert.equal(facilitatorUrl('http://127.0.0.1:4021/'), 'http://127.0.0.1:4021');
+  for (const bad of ['http://f.example', 'ftp://f.example', 'not a url', 'https://u:p@f.example', 'https://f.example/?k=1', 'https://f.example/#x', 'javascript:alert(1)']) {
+    assert.equal(facilitatorUrl(bad), null, bad);
+  }
+  assert.equal(x402FromEnv({ ...ON, X402_FACILITATOR_URL: 'http://f.example' }), null);
+  assert.equal(x402FromEnv({ ...ON, X402_FACILITATOR_URL: 'https://f.example/' }).facilitator, 'https://f.example');
+});
+
+test('only a literal true from the facilitator counts as verified or settled', async () => {
+  for (const isValid of ['false', 'true', 1, {}, null]) {
+    let ran = false;
+    const res = await withX402(agent({ 'PAYMENT-SIGNATURE': encode({ n: String(isValid) }) }), ON, () => { ran = true; return ok(); }, { fetch: facilitator({ isValid }, { success: true }) });
+    assert.equal(res.status, 402, `isValid ${JSON.stringify(isValid)}`);
+    assert.equal(decode(res.headers.get('PAYMENT-REQUIRED')).error, 'payment_invalid');
+    assert.equal(ran, false);
+  }
+  const unsettled = await withX402(agent({ 'PAYMENT-SIGNATURE': encode({ n: 'settle' }) }), ON, ok, { fetch: facilitator({ isValid: true }, { success: 'true' }) });
+  assert.equal(unsettled.status, 402);
+  assert.equal(decode(unsettled.headers.get('PAYMENT-REQUIRED')).error, 'settlement_failed');
+  assert.equal(unsettled.headers.get('PAYMENT-RESPONSE'), null);
+});
+
+test('facilitator reasons are passed on only as short codes', async () => {
+  const reason = async (verify, settle, n) => {
+    const res = await withX402(agent({ 'PAYMENT-SIGNATURE': encode({ n }) }), ON, ok, { fetch: facilitator(verify, settle) });
+    return decode(res.headers.get('PAYMENT-REQUIRED')).error;
+  };
+  assert.equal(await reason({ isValid: false, invalidReason: 'invalid_exact_evm_payload_signature' }, {}, 'a'), 'invalid_exact_evm_payload_signature');
+  assert.equal(await reason({ isValid: false, invalidReason: '<script>alert(1)</script>' }, {}, 'b'), 'payment_invalid');
+  assert.equal(await reason({ isValid: false, invalidReason: 'x'.repeat(65) }, {}, 'c'), 'payment_invalid');
+  assert.equal(await reason({ isValid: false, invalidReason: { nested: true } }, {}, 'd'), 'payment_invalid');
+  assert.equal(await reason({ isValid: true }, { success: false, errorReason: 'insufficient_funds' }, 'e'), 'insufficient_funds');
+  assert.equal(await reason({ isValid: true }, { success: false, errorReason: 'line\nbreak' }, 'f'), 'settlement_failed');
+});
+
+test('a payload that is not a JSON object is refused without a facilitator call', async () => {
+  for (const value of [null, 42, 'text', [1, 2]]) {
+    const calls = [];
+    const res = await withX402(agent({ 'PAYMENT-SIGNATURE': encode(value) }), ON, ok, { fetch: facilitator({ isValid: true }, { success: true }, calls) });
+    assert.equal(res.status, 402);
+    assert.equal(decode(res.headers.get('PAYMENT-REQUIRED')).error, 'invalid_payment_signature');
+    assert.equal(calls.length, 0);
+  }
 });

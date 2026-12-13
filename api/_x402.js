@@ -24,6 +24,22 @@ export const BASE_MAINNET = 'eip155:8453';
 export const DEFAULT_FACILITATOR = 'https://x402.org/facilitator';
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const EXPOSE = 'PAYMENT-REQUIRED, PAYMENT-RESPONSE';
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * The facilitator URL, or null when it is unusable: it must be https (plain http only to a
+ * local test facilitator), since payments and the optional API key are sent to it.
+ */
+export function facilitatorUrl(value) {
+  let url;
+  try { url = new URL(String(value || DEFAULT_FACILITATOR).trim()); } catch { return null; }
+  if (url.username || url.password || url.search || url.hash) return null;
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname))) return null;
+  return url.href.replace(/\/+$/, '');
+}
+
+// Facilitator reasons are echoed to the caller: keep them short machine codes, nothing else.
+const reasonCode = (value, fallback) => (typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(value) ? value : fallback);
 
 const b64encode = (value) => {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -51,13 +67,15 @@ export function x402FromEnv(env = {}) {
   if (!ADDRESS.test(payTo)) return null;
   const amount = usdToAtomic(env.X402_PRICE_USD ?? '0.001');
   if (!amount) return null;
+  const facilitator = facilitatorUrl(env.X402_FACILITATOR_URL);
+  if (!facilitator) return null;
   return {
     payTo,
     amount,
     priceUsd: Number(env.X402_PRICE_USD ?? '0.001'),
     network: String(env.X402_NETWORK || BASE_MAINNET),
     asset: String(env.X402_ASSET || USDC_BASE),
-    facilitator: String(env.X402_FACILITATOR_URL || DEFAULT_FACILITATOR).replace(/\/+$/, ''),
+    facilitator,
     facilitatorKey: env.X402_FACILITATOR_API_KEY || '',
   };
 }
@@ -183,10 +201,15 @@ export async function withX402(request, env, run, { fetch: fetchImpl = globalThi
   } catch {
     return challenge(config, request, 'invalid_payment_signature', baseHeaders);
   }
+  // A payment payload is a JSON object; anything else is not worth a facilitator round trip.
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return challenge(config, request, 'invalid_payment_signature', baseHeaders);
+  }
   const requirements = paymentRequirements(config, request);
   try {
     const verified = await facilitatorCall(config, '/verify', payload, requirements, fetchImpl);
-    if (!verified?.isValid) return challenge(config, request, verified?.invalidReason || 'payment_invalid', baseHeaders);
+    // Strictly true: a facilitator answering "false" or 1 has not verified anything.
+    if (verified?.isValid !== true) return challenge(config, request, reasonCode(verified?.invalidReason, 'payment_invalid'), baseHeaders);
   } catch {
     return challenge(config, request, 'facilitator_unavailable', baseHeaders);
   }
@@ -216,7 +239,7 @@ export async function withX402(request, env, run, { fetch: fetchImpl = globalThi
   } catch {
     return refuse('settlement_failed');
   }
-  if (!settled?.success) return refuse(settled?.errorReason || 'settlement_failed');
+  if (settled?.success !== true) return refuse(reasonCode(settled?.errorReason, 'settlement_failed'));
   hold.done();
   const out = new Headers(response.headers);
   out.set('PAYMENT-RESPONSE', b64encode(settled));
