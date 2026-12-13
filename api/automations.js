@@ -119,12 +119,14 @@ async function owners(env) {
 // new automation out of the index for good.
 
 // Write a run's result into the owner's current list, re-read just now, so a delete or a pause
-// made while the model was working is kept (and a deleted automation does not come back).
+// made while the model was working is kept (and a deleted automation does not come back). A new
+// cadence or hour picked during the run keeps the run time it set.
 async function storeResult(env, owner, a) {
   const list = await load(env, owner);
   const cur = list.find((x) => x.id === a.id);
   if (!cur) return null;
-  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled ? a.next : cur.next });
+  const rescheduled = cur.every !== a.every || cur.hour !== a.hour;
+  Object.assign(cur, { runs: a.runs, lastRun: a.lastRun, next: cur.enabled && !rescheduled ? a.next : cur.next });
   delete cur.running;
   await save(env, owner, list);
   return cur;
