@@ -33,8 +33,8 @@ export function calculate(expr) {
     const name = src.slice(i).match(/^[a-z]+/);
     if (name) {
       i += name[0].length;
-      if (name[0] in CONSTS) return CONSTS[name[0]];
-      const fn = FNS[name[0]];
+      if (Object.hasOwn(CONSTS, name[0])) return CONSTS[name[0]];
+      const fn = Object.hasOwn(FNS, name[0]) && FNS[name[0]];
       if (!fn || !eat('(')) throw new Error(`Unknown name ${name[0]}`);
       const v = add();
       if (!eat(')')) throw new Error('Missing )');

@@ -20,6 +20,9 @@ export const GOOGLE_CONNECTORS = {
   calendar: ['https://www.googleapis.com/auth/calendar.events'],
 };
 
+// Names from requests: "constructor" and friends must not count as connectors.
+export const isGoogleConnector = (name) => typeof name === 'string' && Object.hasOwn(GOOGLE_CONNECTORS, name);
+
 export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
 const textEncoder = new TextEncoder();
