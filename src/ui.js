@@ -14,9 +14,17 @@ export function ago(ts) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
+// An address may hold parentheses in pairs (…/wiki/Mercury_(planet)); a lone ")" ends it.
+// Two levels of nesting, and no two alternatives start alike, so matching stays linear.
+const PARENS = String.raw`\((?:[^\s<()]|\([^\s<()]*\))*\)`;
+const URL_PART = String.raw`(?:[^\s<()]|${PARENS})`;
+const MD_LINK = new RegExp(String.raw`\[([^\]]+)\]\((https?:\/\/${URL_PART}+)\)`, 'g');
+// A bare address does not take the punctuation that ends a sentence.
+const BARE_URL = new RegExp(String.raw`(^|[\s(])(https?:\/\/${URL_PART}*(?:[^\s<().,;:!?]|${PARENS}))`, 'g');
+
 // Minimal, safe markdown: escapes first, then formats.
 export function md(src) {
-  const lines = esc(src).split('\n');
+  const lines = esc(src).replace(/\u0000/g, '').split('\n'); // NUL marks link slots below
   const out = [];
   let list = null;
   let code = false;
@@ -32,8 +40,8 @@ export function md(src) {
       return `\u0000${links.length - 1}\u0000`;
     };
     return t
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, text, href) => a(href, text))
-      .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, (_, pre, href) => pre + a(href, href))
+      .replace(MD_LINK, (_, text, href) => a(href, text))
+      .replace(BARE_URL, (_, pre, href) => pre + a(href, href))
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
