@@ -169,8 +169,10 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
     extra.image = data.image;
     return { output: `Image for: *${task.slice(0, 200)}*`, mode: 'live', extra };
   }
+  // The Cumulus ID token lets the run use the account's connected apps (api/connectors.js).
+  const token = typeof window !== 'undefined' ? window.CumulusID?.token?.() : null;
   if (liveStatus !== false && queueEnabled() && !opts.mode) {
-    const queued = await postQueued('run', { ...agentPayload(agent, task, previous, getState().geoRouting === true, opts), stream: false }, { signal });
+    const queued = await postQueued('run', { ...agentPayload(agent, task, previous, getState().geoRouting === true, opts), stream: false }, { signal, token });
     if (queued) {
       if (queued.res.status === 503) liveStatus = false;
       else {
@@ -186,8 +188,6 @@ async function callAgent(agent, task, previous, { signal, onText = () => {}, opt
     }
   }
   if (liveStatus !== false) {
-    // The Cumulus ID token lets the run use the account's connected apps (api/connectors.js).
-    const token = typeof window !== 'undefined' ? window.CumulusID?.token?.() : null;
     const res = await fetch(API_URL, {
       method: 'POST',
       signal,

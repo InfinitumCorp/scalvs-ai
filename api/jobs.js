@@ -36,7 +36,7 @@ export async function POST(request, env) {
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON body' }, 400); }
   if (body?.action === 'enqueue') return enqueue(body);
-  if (body?.action === 'tick') return tick(body, env);
+  if (body?.action === 'tick') return tick(body, request, env);
   return json({ error: 'Unknown action' }, 400);
 }
 
@@ -63,7 +63,7 @@ async function enqueue(body) {
   }
 }
 
-async function tick(body, env) {
+async function tick(body, request, env) {
   const jobId = asText(body?.jobId);
   const claim = asText(body?.claim);
   if (!/^[a-f0-9]{32}$/.test(jobId) || !/^[a-f0-9]{32}$/.test(claim)) return json({ error: 'Missing job id' }, 400);
@@ -88,7 +88,7 @@ async function tick(body, env) {
     return json({ status: 'error', error: 'The queued step failed repeatedly. Please retry.' }, 502);
   }
   try {
-    const outcome = await runPayload(envelope, env);
+    const outcome = await runPayload(envelope, request, env);
     try { await sqsDelete(message.ReceiptHandle); } catch { emitMetric('QueueFailures'); }
     if (!outcome.ok) return json({ status: 'error', error: outcome.error || 'The queued step failed. Please retry.' }, outcome.status || 502);
     return json({ status: 'done', result: outcome.result });
@@ -98,12 +98,20 @@ async function tick(body, env) {
   }
 }
 
-async function runPayload(envelope, env) {
+// The step runs as whoever ticks it, like a direct call: their sign-in (connected apps and Drive)
+// comes from this request, so no credential is ever written to the queue, and Stop still aborts.
+async function runPayload(envelope, request, env) {
   const handler = envelope.kind === 'forecast' ? forecastPost : runPost;
   const path = envelope.kind === 'forecast' ? '/api/forecast' : '/api/run';
+  const headers = { 'content-type': 'application/json' };
+  for (const name of ['authorization', 'cookie']) {
+    const value = request.headers.get(name);
+    if (value) headers[name] = value;
+  }
   const response = await handler(new Request(`https://scalvs.internal${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers,
+    signal: request.signal,
     body: JSON.stringify(envelope.payload),
   }), env);
   const result = await response.json().catch(() => ({}));

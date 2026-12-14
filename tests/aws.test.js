@@ -6,6 +6,8 @@ import { GET as jobsGet, POST as jobsPost } from '../api/jobs.js';
 import { GET as stateGet, POST as statePost } from '../api/state.js';
 import { GET as runGet, POST as runPost } from '../api/run.js';
 import { metricsEnabled, metricsSettled } from '../api/_aws.js';
+import { useCidVerifier } from '../api/_owner.js';
+import { DRIVE_TOOL } from '../api/_drive.js';
 
 const originalFetch = globalThis.fetch;
 const KEYS = [
@@ -278,4 +280,58 @@ test('the browser keeps the synchronous path unless the server enabled the queue
   };
   const queued = await postQueued('run', { task: 'Hi' });
   assert.equal(queued.data.output, 'from queue');
+});
+
+test('a queued run gets the tick caller\'s Cumulus ID token and stop signal; the token never enters the queue', async () => {
+  enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
+  remote.resetServicesForTests();
+  remote.noteServiceFlags({ queue: true });
+  useCidVerifier(async () => null);
+  let sent = '';
+  const stop = new AbortController();
+  let system = '';
+  const env = {
+    CUMULUS_DRIVE_URL: 'https://drive.example.test',
+    AI: { async run(_model, input) { system = input.messages[0].content; return { response: 'queued draft' }; } },
+  };
+  const appFetch = [];
+  globalThis.fetch = async (input, init) => {
+    if (input === 'api/jobs') {
+      appFetch.push({ body: JSON.parse(init.body), auth: init.headers.authorization });
+      return jobsPost(new Request('https://scalvs.test/api/jobs', { ...init, headers: { ...init.headers, origin: 'https://scalvs.test' } }), env);
+    }
+    const call = await readCall(input, init);
+    if (call.target === 'AmazonSQS.SendMessage') { sent = JSON.parse(call.body).MessageBody; return Response.json({ MessageId: 'mid-3' }); }
+    if (call.target === 'AmazonSQS.ReceiveMessage') return Response.json({ Messages: [{ ReceiptHandle: 'rh-3', Body: sent }] });
+    return Response.json({});
+  };
+  try {
+    const queued = await postQueued('run', { task: 'List my files', agent: { name: 'Quill', tools: [DRIVE_TOOL] } }, { token: 'tok-queued' });
+    assert.equal(queued.data.output, 'queued draft');
+    assert.match(system, /Cumulus:\/\/Cloud/);
+    assert.match(system, /Connected apps you can use right now/);
+    assert.equal(sent.includes('tok-queued'), false);
+    assert.deepEqual(appFetch.map((c) => [c.body.action, c.auth]), [['enqueue', undefined], ['tick', 'Bearer tok-queued']]);
+
+    // Stop: the run must see the aborted tick and ask the model nothing more.
+    let rounds = 0;
+    env.AI.run = async (_model, input) => { rounds += 1; stop.abort(); return { tool_calls: [{ name: input.tools[0].function.name, arguments: {} }] }; };
+    globalThis.fetch = async (input, init) => {
+      if (String(input).startsWith('https://drive.example.test')) return Response.json({ folders: [], files: [] });
+      const call = await readCall(input, init);
+      if (call.target === 'AmazonSQS.SendMessage') { sent = JSON.parse(call.body).MessageBody; return Response.json({ MessageId: 'mid-4' }); }
+      if (call.target === 'AmazonSQS.ReceiveMessage') return Response.json({ Messages: [{ ReceiptHandle: 'rh-4', Body: sent }] });
+      return Response.json({});
+    };
+    const ticket = await (await jobsPost(req('/api/jobs', { method: 'POST', body: { action: 'enqueue', kind: 'run', payload: { task: 'List my files', agent: { name: 'Quill', tools: [DRIVE_TOOL] } } } }))).json();
+    await jobsPost(new Request('https://scalvs.test/api/jobs', {
+      method: 'POST',
+      signal: stop.signal,
+      headers: { origin: 'https://scalvs.test', authorization: 'Bearer tok-queued', 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'tick', jobId: ticket.jobId, claim: ticket.claim }),
+    }), env);
+    assert.equal(rounds, 1);
+  } finally {
+    useCidVerifier(null);
+  }
 });

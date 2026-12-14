@@ -263,7 +263,7 @@ aws dynamodb create-table --table-name scalvs-state \
   --table-class STANDARD
 ```
 
-SQS holds one agent step or one forecast step so a Worker timeout can be retried from the message. `POST /api/run` and `POST /api/forecast` stay synchronous when the queue URL is unset. A step larger than 200 KB is refused by the queue and the client uses the synchronous path. Visibility is 90 seconds. A message received more than three times is dropped.
+SQS holds one agent step or one forecast step so a Worker timeout can be retried from the message. `POST /api/run` and `POST /api/forecast` stay synchronous when the queue URL is unset. A step larger than 200 KB is refused by the queue and the client uses the synchronous path. A queued step runs with the sign-in (session cookie or Cumulus ID token) of the request that ticks it, so connected apps work as on the synchronous path and no credential is stored in the queue. Visibility is 90 seconds. A message received more than three times is dropped.
 
 DynamoDB stores one item per profile code (`pk`) so a second browser can load the same agents, runs, and vault. localStorage remains the default and the on-device copy. The item is capped at 20 KB: one write is then 20 WCU, under the 25 WCU ceiling, and an eventually consistent read of that item is a few RCU, under the 25 RCU ceiling. Larger state is kept only in the browser. The profile code is the access key for that item. The Connect screen shows it only when this adapter is on.
 
