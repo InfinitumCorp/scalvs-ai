@@ -18,6 +18,10 @@
     "electron": "42.11.16",
     "electron-builder": "26.18.0"
   },
+  "overrides": {
+    "tar": "^8.0.2",
+    "node-gyp": "^13.2.0"
+  },
   "build": {
     "appId": "app.scalvs.desktop",
     "productName": "SCALVS.ai",
