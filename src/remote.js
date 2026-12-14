@@ -49,6 +49,7 @@ export function profileId() {
 export async function adoptProfile(id) {
   if (!/^[a-f0-9]{32}$/.test(id || '')) return false;
   localStorage.setItem(PROFILE, id);
+  lastPushed = ''; // that compared against the previous profile's item
   started = false;
   await startRemoteSync();
   return true;
@@ -60,13 +61,21 @@ export async function startRemoteSync() {
   try {
     const remote = await pull();
     if (remote?.state && Number(remote.updatedAt) > Number(getState().updatedAt || 0)) {
-      lastPushed = JSON.stringify(remote.state);
-      replaceState(remote.state);
+      lastPushed = contentKey(remote.state);
+      replaceState(keepPrivate(remote.state, getState()));
     }
   } catch { /* keep this browser's copy */ }
   unsub?.();
   unsub = subscribe(() => schedulePush());
 }
+
+// Private chats live only in this tab's memory: they are never uploaded, and a pulled copy
+// neither brings one in (older builds uploaded them) nor drops the ones open here.
+const saved = (runs) => (Array.isArray(runs) ? runs.filter((r) => !r?.private) : []);
+const keepPrivate = (next, local) => ({ ...next, runs: [...local.runs.filter((r) => r.private), ...saved(next.runs)] });
+
+// What a push compares: every push gets a new time, so the time itself is left out.
+const contentKey = ({ updatedAt, ...rest }) => JSON.stringify(rest);
 
 function schedulePush() {
   if (!stateOn) return;
@@ -83,18 +92,19 @@ async function pull() {
 }
 
 async function push() {
+  const state = getState();
   const updatedAt = Date.now();
-  const payload = { ...getState(), updatedAt };
-  const encoded = JSON.stringify(payload);
-  if (new TextEncoder().encode(encoded).byteLength > MAX_BYTES) return;
-  if (encoded === lastPushed) return;
+  const payload = { ...state, runs: saved(state.runs), updatedAt };
+  const key = contentKey(payload);
+  if (key === lastPushed) return;
+  if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > MAX_BYTES) return;
   stamp(updatedAt);
   const res = await fetch('api/state', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ profile: profileId(), updatedAt, state: { ...getState(), updatedAt } }),
+    body: JSON.stringify({ profile: profileId(), updatedAt, state: payload }),
   });
-  if (res.ok) lastPushed = encoded;
+  if (res.ok) lastPushed = key;
 }
 
 export function setPushDelayForTests(ms) { pushDelay = ms; }
