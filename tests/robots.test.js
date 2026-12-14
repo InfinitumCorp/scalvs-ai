@@ -77,3 +77,38 @@ test('robots: a line cut off by the size limit is ignored, not read as a shorter
   assert.equal(page.title, 'Page');
   assert.equal((await fetchPage('https://cut-robots.example.com/private/a', {})).blocked, 'robots');
 });
+
+// Serves robots.txt with whatever status `robots.status` holds at the time, and counts the asks.
+function stubRobotsStatus(t, robots) {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async (url) => {
+    if (!String(url).endsWith('/robots.txt')) return new Response('<title>Page</title>', { headers: { 'content-type': 'text/html' } });
+    robots.asked += 1;
+    return new Response('', { status: robots.status });
+  };
+}
+
+test('robots: a rate-limited or failing robots.txt means the site is not read', async (t) => {
+  stubRobotsStatus(t, { status: 429, asked: 0 });
+  assert.equal((await fetchPage('https://busy-robots.example.com/a', {})).blocked, 'robots');
+  stubRobotsStatus(t, { status: 503, asked: 0 });
+  assert.equal((await fetchPage('https://down-robots.example.com/a', {})).blocked, 'robots');
+  stubRobotsStatus(t, { status: 404, asked: 0 });
+  assert.equal((await fetchPage('https://no-robots.example.com/a', {})).title, 'Page');
+});
+
+test('robots: a temporary failure is asked about again after a few minutes, not an hour', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const robots = { status: 429, asked: 0 };
+  stubRobotsStatus(t, robots);
+  const read = () => fetchPage('https://recovering-robots.example.com/a', {});
+  assert.equal((await read()).blocked, 'robots');
+  robots.status = 404;
+  t.mock.timers.tick(60_000);
+  assert.equal((await read()).blocked, 'robots');
+  assert.equal(robots.asked, 1);
+  t.mock.timers.tick(5 * 60_000);
+  assert.equal((await read()).title, 'Page');
+  assert.equal(robots.asked, 2);
+});
