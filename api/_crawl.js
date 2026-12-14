@@ -194,11 +194,22 @@ export function rankPassages(paragraphs, queryTerms, maxChars = 1600) {
 
 // ---------------------------------------------------------------- robots.txt
 
+// Rules and paths are compared percent-encoded the same way (RFC 9309 2.2.2): raw non-ASCII and
+// unsafe characters encoded, encoded unreserved characters decoded, hex digits in upper case.
+const utf8 = new TextEncoder();
+const percent = (ch) => Array.from(utf8.encode(ch), (b) => `%${b.toString(16).padStart(2, '0')}`).join('');
+const robotsForm = (s) => s
+  .replace(/[^\x21-\x7e]|["<>`{}]/gu, percent)
+  .replace(/%([0-9a-f]{2})/gi, (m, hex) => {
+    const ch = String.fromCharCode(parseInt(hex, 16));
+    return /[A-Za-z0-9._~-]/.test(ch) ? ch : m.toUpperCase();
+  });
+
 export function parseRobots(txt, agent = ROBOTS_AGENT) {
   const groups = [];
   let g = null;
   let lastWasAgent = false;
-  for (const raw of String(txt).split(/\r?\n/)) {
+  for (const raw of String(txt).split(/\r\n|\r|\n/)) {
     const line = raw.replace(/#.*/, '').trim();
     const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i);
     if (!m) continue;
@@ -206,14 +217,14 @@ export function parseRobots(txt, agent = ROBOTS_AGENT) {
     const value = m[2].trim();
     if (field === 'user-agent') {
       if (!lastWasAgent) { g = { agents: [], rules: [] }; groups.push(g); }
-      g.agents.push(value.toLowerCase());
+      g.agents.push(value.toLowerCase().split(/[\s/]/)[0]); // the product token, without a version
       lastWasAgent = true;
     } else {
       lastWasAgent = false;
-      if (g && (field === 'allow' || field === 'disallow')) g.rules.push({ allow: field === 'allow', path: value });
+      if (g && (field === 'allow' || field === 'disallow')) g.rules.push({ allow: field === 'allow', path: robotsForm(value) });
     }
   }
-  const mine = groups.filter((x) => x.agents.some((a) => a !== '*' && agent.startsWith(a)));
+  const mine = groups.filter((x) => x.agents.some((a) => a && a !== '*' && agent.startsWith(a)));
   const chosen = mine.length ? mine : groups.filter((x) => x.agents.includes('*'));
   return chosen.flatMap((x) => x.rules).filter((r) => r.path);
 }
@@ -235,9 +246,10 @@ function ruleMatches(rule, path) {
 }
 
 export function robotsAllows(rules, pathAndQuery) {
+  const path = robotsForm(pathAndQuery);
   let best = null;
   for (const r of rules) {
-    if (!ruleMatches(r.path, pathAndQuery)) continue;
+    if (!ruleMatches(r.path, path)) continue;
     const len = r.path.length;
     if (!best || len > best.len || (len === best.len && r.allow)) best = { len, allow: r.allow };
   }
