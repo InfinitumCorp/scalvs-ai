@@ -19,6 +19,7 @@ const MAX_TEXT = 60_000;         // extracted text kept per page
 const ROBOTS_MAX_BYTES = 500 * 1024; // RFC 9309: read at least 500 KiB of robots.txt
 const CACHE_SECONDS = 6 * 3600;  // extracted pages, per Cloudflare colo
 const ROBOTS_TTL_MS = 3600_000;
+const ROBOTS_RETRY_MS = 5 * 60_000; // a rate-limited or failing robots.txt is asked for again sooner
 const MAX_REDIRECTS = 5;         // RFC 9309 asks for at least five on robots.txt
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
@@ -260,6 +261,7 @@ export function robotsAllows(rules, pathAndQuery) {
 // GET with redirects followed here, one hop at a time: fetch would request a redirect's target
 // before anything could check it, private and plain-http addresses included. Every address passes
 // checkUrl (and `allow`, when given) before it is requested. { res, url }, or { blocked, url }.
+// A redirect we refuse to follow throws with `unfollowed` set, unlike a failure to reach the site.
 async function fetchPublic(url, env, init, allow) {
   let u = checkUrl(url, env);
   for (let hop = 0; ; hop++) {
@@ -268,26 +270,36 @@ async function fetchPublic(url, env, init, allow) {
     const location = REDIRECTS.has(res.status) && res.headers.get('location');
     if (!location) return { res, url: u.toString() };
     res.body?.cancel().catch(() => {});
-    if (hop >= MAX_REDIRECTS) throw new Error('too many redirects');
-    u = checkUrl(new URL(location, u).toString(), env);
+    try {
+      if (hop >= MAX_REDIRECTS) throw new Error('too many redirects');
+      u = checkUrl(new URL(location, u).toString(), env);
+    } catch (err) {
+      throw Object.assign(err, { unfollowed: true });
+    }
   }
 }
 
 const robotsMem = new Map();
 async function robotsRules(origin, env) {
   const hit = robotsMem.get(origin);
-  if (hit && Date.now() - hit.at < ROBOTS_TTL_MS) return hit.rules;
+  if (hit && Date.now() < hit.until) return hit.rules;
   let rules;
+  let unreachable = false; // RFC 9309: unreachable means disallow
   try {
     const { res } = await fetchPublic(`${origin}/robots.txt`, env, { headers: { 'user-agent': CRAWLER_UA }, signal: AbortSignal.timeout(2500) });
     if (res.ok) rules = parseRobots(await readCapped(res, ROBOTS_MAX_BYTES, { wholeLines: true })); // never the whole body
-    else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
-    else rules = [];                                                    // 4xx: no rules
-  } catch {
-    rules = []; // timeout or network error: treated like a missing file
+    else {
+      res.body?.cancel().catch(() => {});
+      unreachable = res.status >= 500 || res.status === 429; // 429 is "not now", not "no rules"
+      rules = [];                                            // other 4xx: no rules
+    }
+  } catch (err) {
+    unreachable = !err?.unfollowed; // timeout, network error or a body that broke off
+    rules = [];
   }
+  if (unreachable) rules = [{ allow: false, path: '/' }];
   if (robotsMem.size > 500) robotsMem.clear();
-  robotsMem.set(origin, { rules, at: Date.now() });
+  robotsMem.set(origin, { rules, until: Date.now() + (unreachable ? ROBOTS_RETRY_MS : ROBOTS_TTL_MS) });
   return rules;
 }
 

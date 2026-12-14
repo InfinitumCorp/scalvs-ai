@@ -165,6 +165,58 @@ test('a tick releases a message that belongs to someone else', async () => {
   assert.equal(targets.includes('AmazonSQS.DeleteMessage'), false);
 });
 
+// SQS counts every receive, including another user's tick that only releases the message.
+async function tickOwnStep({ receives, ageMs, owner = true }) {
+  enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  let sent = '';
+  let ran = 0;
+  const targets = [];
+  globalThis.fetch = async (input, init) => {
+    const call = await readCall(input, init);
+    targets.push(call.target);
+    if (call.target === 'AmazonSQS.SendMessage') {
+      sent = JSON.parse(call.body).MessageBody;
+      return Response.json({ MessageId: 'mid-3' });
+    }
+    if (call.target === 'AmazonSQS.ReceiveMessage') {
+      assert.ok(JSON.parse(call.body).MessageSystemAttributeNames.includes('SentTimestamp'));
+      return Response.json({ Messages: [{ MessageId: 'mid-3', ReceiptHandle: 'rh-3', Body: sent, Attributes: { ApproximateReceiveCount: String(receives), SentTimestamp: String(Date.now() - ageMs) } }] });
+    }
+    return Response.json({});
+  };
+  const env = { AI: { async run() { ran += 1; return { response: 'ran' }; } } };
+  const ticket = await (await jobsPost(req('/api/jobs', {
+    method: 'POST',
+    body: { action: 'enqueue', kind: 'run', payload: { task: 'Hi', agent: { name: 'Atlas' } } },
+  }))).json();
+  const response = await jobsPost(req('/api/jobs', {
+    method: 'POST',
+    body: { action: 'tick', jobId: ticket.jobId, claim: owner ? ticket.claim : 'e'.repeat(32) },
+  }), env);
+  return { status: response.status, data: await response.json(), ran, targets: targets.slice(1) };
+}
+
+test('a step that other ticks received and released many times still runs', async () => {
+  const out = await tickOwnStep({ receives: 9, ageMs: 2000 });
+  assert.equal(out.data.status, 'done');
+  assert.equal(out.ran, 1);
+});
+
+test('an abandoned step is removed from the queue and never run, whoever ticks it', async () => {
+  const mine = await tickOwnStep({ receives: 2, ageMs: 16 * 60 * 1000 });
+  assert.equal(mine.status, 502);
+  assert.equal(mine.data.status, 'error');
+  assert.equal(mine.ran, 0);
+  assert.deepEqual(mine.targets, ['AmazonSQS.ReceiveMessage', 'AmazonSQS.DeleteMessage']);
+
+  const other = await tickOwnStep({ receives: 2, ageMs: 16 * 60 * 1000, owner: false });
+  assert.equal(other.data.status, 'pending');
+  assert.equal(other.ran, 0);
+  assert.deepEqual(other.targets, ['AmazonSQS.ReceiveMessage', 'AmazonSQS.DeleteMessage']);
+});
+
 test('a failed queue send records QueueFailures and does not pretend the step ran', async () => {
   enableAws({ AWS_SQS_QUEUE_URL: QUEUE, AWS_CLOUDWATCH_NAMESPACE: 'SCALVS' });
   let metric = null;
@@ -280,6 +332,20 @@ test('the browser keeps the synchronous path unless the server enabled the queue
   };
   const queued = await postQueued('run', { task: 'Hi' });
   assert.equal(queued.data.output, 'from queue');
+});
+
+test('a queued step that no tick received falls back to the direct path instead of failing', async () => {
+  remote.resetServicesForTests();
+  remote.noteServiceFlags({ queue: true });
+  const actions = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(init.body);
+    actions.push(body.action);
+    if (body.action === 'enqueue') return Response.json({ queued: true, jobId: 'a'.repeat(32), claim: 'b'.repeat(32) });
+    return Response.json({ status: 'pending' });
+  };
+  assert.equal(await postQueued('run', { task: 'Hi' }), null);
+  assert.deepEqual(actions, ['enqueue', 'tick', 'tick', 'tick', 'tick', 'tick']);
 });
 
 test('a queued run gets the tick caller\'s Cumulus ID token and stop signal; the token never enters the queue', async () => {
