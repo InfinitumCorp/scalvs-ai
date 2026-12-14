@@ -90,7 +90,7 @@ export async function sqsReceive() {
       MaxNumberOfMessages: 1,
       WaitTimeSeconds: 0,
       VisibilityTimeout: 90,
-      MessageSystemAttributeNames: ['ApproximateReceiveCount'],
+      MessageSystemAttributeNames: ['SentTimestamp'],
     }),
   });
   return awsOk(response);

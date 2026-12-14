@@ -8,6 +8,8 @@ import { MAX_QUEUE_BYTES, emitMetric, sqsDelete, sqsEnabled, sqsReceive, sqsRele
 import { asText } from './_text.js';
 
 const encoder = new TextEncoder();
+// A client gives up on a step within seconds; one still queued after this long is abandoned.
+const STALE_MS = 15 * 60 * 1000;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -78,14 +80,18 @@ async function tick(body, request, env) {
   if (!message) return json({ status: 'pending' });
   let envelope;
   try { envelope = JSON.parse(message.Body); } catch { envelope = null; }
-  if (!envelope || envelope.jobId !== jobId || envelope.claim !== claim) {
+  const mine = Boolean(envelope) && envelope.jobId === jobId && envelope.claim === claim;
+  // Expiry goes by age, not receive count: every other caller's tick that releases a message counts
+  // as a receive. Abandoned messages are deleted by whoever receives them, so they cannot pile up.
+  const sentAt = Number(message.Attributes?.SentTimestamp);
+  if (sentAt > 0 && Date.now() - sentAt > STALE_MS) {
+    try { await sqsDelete(message.ReceiptHandle); } catch { emitMetric('QueueFailures'); }
+    if (!mine) return json({ status: 'pending' });
+    return json({ status: 'error', error: 'The queued step expired. Please retry.' }, 502);
+  }
+  if (!mine) {
     try { await sqsRelease(message.ReceiptHandle); } catch { emitMetric('QueueFailures'); }
     return json({ status: 'pending' });
-  }
-  const attempts = Number(message.Attributes?.ApproximateReceiveCount || 1);
-  if (attempts > 3) {
-    try { await sqsDelete(message.ReceiptHandle); } catch { emitMetric('QueueFailures'); }
-    return json({ status: 'error', error: 'The queued step failed repeatedly. Please retry.' }, 502);
   }
   try {
     const outcome = await runPayload(envelope, request, env);
