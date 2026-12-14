@@ -3,7 +3,7 @@
 // programmatic use. The client sends the enabled ids as body.plugins.
 
 import { checkUrl } from './_vault.js';
-import { readCapped } from './_crawl.js';
+import { decodeEntities, readCapped } from './_crawl.js';
 import { firstInner, stripElements, stripTags } from './_html.js';
 
 const UA = 'SCALVS.ai-plugins/1.0 (+https://scalvs.app)';
@@ -131,15 +131,19 @@ export const PLUGINS = [
       name: 'read_url', description: 'Fetch a public https web page and return its readable text.',
       inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
       run: async ({ url }, env) => {
-        checkUrl(url, env);
+        const target = checkUrl(url, env);
         const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,text/plain' }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
-        if (res.status >= 300 && res.status < 400) return `The page redirects to ${res.headers.get('location')}. Call read_url with that URL if it is public.`;
+        if (res.status >= 300 && res.status < 400) {
+          // Location may be relative ("/new", "../a"): the model needs a full URL to call again.
+          const location = res.headers.get('location');
+          let next = '';
+          try { if (location) next = new URL(location, target).toString(); } catch { /* bad Location */ }
+          if (next) return `The page redirects to ${next}. Call read_url with that URL if it is public.`;
+        }
         if (!res.ok) return `The site answered HTTP ${res.status}.`;
         const html = (await readCapped(res)).slice(0, 400000); // a huge page is not read whole
-        const title = firstInner(html, 'title');
-        const text = stripTags(stripElements(html, 'script|style|noscript|svg'))
-          .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-          .replace(/\s+/g, ' ').trim();
+        const title = decodeEntities(stripTags(firstInner(html, 'title')));
+        const text = decodeEntities(stripTags(stripElements(html, 'script|style|noscript|svg'))).replace(/\s+/g, ' ').trim();
         return `Title: ${title.trim()}\nURL: ${url}\n\n${text.slice(0, 8000)}`;
       },
     },
