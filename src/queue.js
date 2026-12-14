@@ -1,5 +1,6 @@
 // Client side of the optional SQS step queue. Returns null when the queue is
-// off or the step does not fit, and the caller keeps the synchronous path.
+// off, the step does not fit, or no tick received it, and the caller keeps the
+// synchronous path.
 
 import { queueEnabled } from './remote.js';
 
@@ -39,5 +40,7 @@ export async function postQueued(kind, payload, { signal, token } = {}) {
     if (data.status === 'done') return { res: new Response(null, { status: 200 }), data: data.result };
     return { res: tickRes, data: { error: data.error || 'The queued step failed. Please retry.' } };
   }
-  return { res: new Response(null, { status: 504 }), data: { error: 'The queued step did not finish. Please retry.' } };
+  // Every tick was pending, so the step never ran: a busy queue keeps handing out other callers'
+  // messages. Only this ticket can run it and we stop ticking, so running it directly is not a repeat.
+  return null;
 }

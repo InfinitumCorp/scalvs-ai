@@ -334,6 +334,20 @@ test('the browser keeps the synchronous path unless the server enabled the queue
   assert.equal(queued.data.output, 'from queue');
 });
 
+test('a queued step that no tick received falls back to the direct path instead of failing', async () => {
+  remote.resetServicesForTests();
+  remote.noteServiceFlags({ queue: true });
+  const actions = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(init.body);
+    actions.push(body.action);
+    if (body.action === 'enqueue') return Response.json({ queued: true, jobId: 'a'.repeat(32), claim: 'b'.repeat(32) });
+    return Response.json({ status: 'pending' });
+  };
+  assert.equal(await postQueued('run', { task: 'Hi' }), null);
+  assert.deepEqual(actions, ['enqueue', 'tick', 'tick', 'tick', 'tick', 'tick']);
+});
+
 test('a queued run gets the tick caller\'s Cumulus ID token and stop signal; the token never enters the queue', async () => {
   enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
   remote.resetServicesForTests();
