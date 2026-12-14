@@ -162,8 +162,7 @@ export async function open(env, text, { purpose = 'records', owner = null } = {}
     return JSON.parse(dec.decode(await legacyOpenBytes(env, raw)));
   } catch (e) {
     if (raw.length >= 4 && raw[0] === F.MAGIC[0] && raw[1] === F.MAGIC[1] && raw[2] === F.MAGIC[2] && raw[3] === F.MAGIC[3]) {
-      // An INF5 envelope that cannot be opened: wrong or rotated INF512_MASTER_KEY. Callers'
-      // catch-alls treat it like corrupt legacy data (a fresh copy replaces it), but it is
+      // An INF5 envelope that cannot be opened: wrong or rotated INF512_MASTER_KEY, which is
       // distinguishable from plain corruption.
       const err = new Error('inf512-v1 record failed to open: check INF512_MASTER_KEY');
       err.inf512 = true;
@@ -175,6 +174,12 @@ export async function open(env, text, { purpose = 'records', owner = null } = {}
 
 const emptyRecord = () => ({ connections: {}, custom: [] });
 
+// A stored record that won't open is not an empty one: treating it as empty would let the next save
+// replace the person's connections for good.
+export class UnreadableRecord extends Error {
+  constructor(cause) { super('Your saved connections could not be read, so nothing was changed. Try again later.', { cause }); }
+}
+
 // Session/connect records seal under the hashed session id as owner and purpose "records";
 // loadRecord/saveRecord callers in api/_owner.js pass that owner through.
 export async function loadRecord(env, sid, opts = {}) {
@@ -183,7 +188,7 @@ export async function loadRecord(env, sid, opts = {}) {
   try {
     const rec = await open(env, raw, { purpose: 'records', owner: opts.owner || 'shared' });
     return { ...emptyRecord(), ...rec };
-  } catch { return emptyRecord(); }
+  } catch (e) { throw new UnreadableRecord(e); }
 }
 export async function saveRecord(env, sid, record, opts = {}) {
   await kv(env).put(`sess:${await sha256(sid)}`,

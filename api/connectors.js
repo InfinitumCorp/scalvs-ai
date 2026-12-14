@@ -13,7 +13,7 @@
 //
 // Tokens never reach the browser. See api/_vault.js for storage and api/_oauth.js for sign-in.
 import { CATALOG, findConnector, isReadOnlyTool } from '../src/connectors.js';
-import { cfg, checkUrl, loadRecord, putPending, randomId, readSession, saveRecord, sessionCookie, takePending } from './_vault.js';
+import { UnreadableRecord, cfg, checkUrl, loadRecord, putPending, randomId, readSession, saveRecord, sessionCookie, takePending } from './_vault.js';
 import { AuthRequired, callTool, listTools } from './_mcp.js';
 import { ownerOf } from './_owner.js';
 import { actingFor } from './_internal.js';
@@ -207,7 +207,12 @@ async function callback(env, request) {
   const sid = readSession(request);
   if (!sid || sid !== pending.sid) return back({ connect_error: 'Sign-in was started in another browser. Try again here.' });
   const owner = pending.owner || sid; // the Cumulus ID it was started under, or this browser
-  const record = await loadRecord(env, owner);
+  let record;
+  try { record = await loadRecord(env, owner); } catch (e) {
+    if (!(e instanceof UnreadableRecord)) throw e;
+    console.error('connectors: saved record unreadable', e.cause?.message);
+    return back({ connect_error: e.message });
+  }
   const entry = entryFor(record, pending.id);
   if (!entry) return back({ connect_error: 'That connector no longer exists.' });
   if (url.searchParams.get('error')) return back({ connect_error: `${entry.name}: ${url.searchParams.get('error_description') || url.searchParams.get('error')}` });
@@ -332,6 +337,10 @@ export async function handle(request, env) {
     }
     return json({ error: 'Unknown action' }, 404);
   } catch (e) {
+    if (e instanceof UnreadableRecord) {
+      console.error('connectors: saved record unreadable', e.cause?.message);
+      return withCookie(json({ error: e.message }, 503));
+    }
     return withCookie(json({ error: errText(e) }, 400));
   }
 }

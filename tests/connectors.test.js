@@ -410,3 +410,26 @@ test('two runs holding the same rotating refresh token: the one that loses does 
   assert.equal(stored.tokens.refresh_token, rotated);
   assert.ok(!stored.error, stored.error);
 });
+
+test('a saved record that cannot be opened (wrong or missing master key) is reported and kept, never overwritten', async () => {
+  const { kv, sha256 } = await import('../api/_vault.js');
+  const sid = 'u'.repeat(43);
+  const key = `sess:${await sha256(sid)}`;
+  // Sealed under a key this environment does not have.
+  const stored = Buffer.from('INF5 sealed under another master key').toString('base64url');
+  await kv({}).put(key, stored);
+  const headers = { cookie: `scalvs_sid=${sid}`, origin: APP, 'content-type': 'application/json' };
+
+  for (const [method, path, body] of [
+    ['GET', '/api/connectors'],
+    ['DELETE', '/api/connectors/audit'],
+    ['POST', '/api/connectors/custom', { name: 'New', url: `${base}/mcp` }],
+  ]) {
+    const res = await handle(new Request(`${APP}${path}`, { method, headers, body: body && JSON.stringify(body) }), {});
+    assert.equal(res.status, 503, `${method} ${path}`);
+    assert.match((await res.json()).error, /could not be read/i);
+  }
+  // An agent run cannot use (or save over) the connections either.
+  await assert.rejects(agentTools(new Request(`${APP}/api/run`, { headers }), {}), /could not be read/i);
+  assert.equal(await kv({}).get(key), stored, 'the sealed record is untouched');
+});
