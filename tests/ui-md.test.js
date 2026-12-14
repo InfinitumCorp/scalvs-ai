@@ -21,3 +21,26 @@ test('code blocks keep their content escaped', () => {
   assert.equal(md('```\n<b>hi</b>\n```'), '<pre><code>&lt;b&gt;hi&lt;/b&gt;</code></pre>');
   assert.equal(esc(`"'<>&`), '&quot;&#39;&lt;&gt;&amp;');
 });
+
+const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+
+test('links keep the parentheses that belong to the address', () => {
+  const wiki = 'https://en.wikipedia.org/wiki/Mercury_(planet)';
+  assert.deepEqual(hrefs(md(`1. [Mercury](${wiki})`)), [wiki]);
+  assert.deepEqual(hrefs(md(`see ${wiki}.`)), [wiki]);
+  assert.deepEqual(hrefs(md(`(see ${wiki})`)), [wiki]);
+  assert.deepEqual(hrefs(md('[x](https://a.com/f(g(h))_i) end')), ['https://a.com/f(g(h))_i']);
+  // Parentheses around a link are not part of it.
+  assert.deepEqual(hrefs(md('(see https://a.com/x), then ([y](https://a.com/y))')), ['https://a.com/x', 'https://a.com/y']);
+});
+
+test('many unmatched parentheses do not stall the renderer', () => {
+  const started = Date.now();
+  md(`https://a.com/${'('.repeat(20000)} [x](https://a.com/${'a('.repeat(20000)}`);
+  md(' (https://a.com/(('.repeat(3000));
+  assert.ok(Date.now() - started < 2000);
+});
+
+test('a NUL byte in the text cannot stand in for a link', () => {
+  assert.equal(md('a\u00000\u0000b'), '<p>a0b</p>');
+});

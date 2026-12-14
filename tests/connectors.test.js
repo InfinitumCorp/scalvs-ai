@@ -165,6 +165,36 @@ test('agent runs call connected tools (Workers AI function calling)', async () =
   assert.match(body.output, /The Q3 plan note exists/);
 });
 
+test('a queued run uses this browser\'s connected apps, like a direct run', async () => {
+  const { POST: jobsPost } = await import('../api/jobs.js');
+  const aws = { AWS_REGION: 'us-east-1', AWS_ACCESS_KEY_ID: 'test-access-key', AWS_SECRET_ACCESS_KEY: 'test-secret-key', AWS_SQS_QUEUE_URL: 'https://sqs.us-east-1.amazonaws.com/123456789012/scalvs-jobs' };
+  const saved = Object.fromEntries(Object.keys(aws).map((k) => [k, process.env[k]]));
+  const realFetch = globalThis.fetch;
+  let sent = '';
+  Object.assign(process.env, aws);
+  globalThis.fetch = async (input, init) => {
+    if (!String(input?.url || input).startsWith('https://sqs.')) return realFetch(input, init);
+    const request = new Request(input, init);
+    const target = request.headers.get('x-amz-target');
+    if (target === 'AmazonSQS.SendMessage') { sent = (await request.json()).MessageBody; return Response.json({ MessageId: 'm1' }); }
+    if (target === 'AmazonSQS.ReceiveMessage') return Response.json({ Messages: [{ ReceiptHandle: 'rh', Body: sent }] });
+    return Response.json({});
+  };
+  try {
+    let offered = [];
+    const env = { AI: { async run(_model, input) { offered = (input.tools || []).map((t) => t.function.name); return { response: 'Done.' }; } } };
+    const post = (body) => jobsPost(new Request(`${APP}/api/jobs`, { method: 'POST', headers: { cookie, origin: APP, 'content-type': 'application/json' }, body: JSON.stringify(body) }), env);
+    const ticket = await (await post({ action: 'enqueue', kind: 'run', payload: { task: 'Find the Q3 plan', agent: { name: 'Atlas' } } })).json();
+    assert.equal(sent.includes(cookie.split('=')[1]), false, 'the session never goes into the queue');
+    const done = await (await post({ action: 'tick', jobId: ticket.jobId, claim: ticket.claim })).json();
+    assert.equal(done.status, 'done');
+    assert.ok(offered.some((n) => n.endsWith('search_notes')), 'connected tools are offered to the model');
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
 test('agent tool calls land in the audit trail, without arguments or output', async () => {
   const { audit: trail } = await (await call('/api/connectors/audit')).json();
   const last = trail[0];
@@ -379,4 +409,27 @@ test('two runs holding the same rotating refresh token: the one that loses does 
   const stored = (await loadRecord({}, sid)).connections[entry.id];
   assert.equal(stored.tokens.refresh_token, rotated);
   assert.ok(!stored.error, stored.error);
+});
+
+test('a saved record that cannot be opened (wrong or missing master key) is reported and kept, never overwritten', async () => {
+  const { kv, sha256 } = await import('../api/_vault.js');
+  const sid = 'u'.repeat(43);
+  const key = `sess:${await sha256(sid)}`;
+  // Sealed under a key this environment does not have.
+  const stored = Buffer.from('INF5 sealed under another master key').toString('base64url');
+  await kv({}).put(key, stored);
+  const headers = { cookie: `scalvs_sid=${sid}`, origin: APP, 'content-type': 'application/json' };
+
+  for (const [method, path, body] of [
+    ['GET', '/api/connectors'],
+    ['DELETE', '/api/connectors/audit'],
+    ['POST', '/api/connectors/custom', { name: 'New', url: `${base}/mcp` }],
+  ]) {
+    const res = await handle(new Request(`${APP}${path}`, { method, headers, body: body && JSON.stringify(body) }), {});
+    assert.equal(res.status, 503, `${method} ${path}`);
+    assert.match((await res.json()).error, /could not be read/i);
+  }
+  // An agent run cannot use (or save over) the connections either.
+  await assert.rejects(agentTools(new Request(`${APP}/api/run`, { headers }), {}), /could not be read/i);
+  assert.equal(await kv({}).get(key), stored, 'the sealed record is untouched');
 });

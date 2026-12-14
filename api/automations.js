@@ -67,12 +67,16 @@ async function getJson(env, key) {
 // Only object entries count: a stored list that isn't an array, or a null entry in it (a bad
 // write, a hand-edited record), would otherwise stop every request and the cron at x.id.
 const onlyObjects = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : []);
+// A sealed list that won't open (wrong or missing master key, damaged value) is not an empty one:
+// treating it as empty would let the next save replace the person's automations for good.
+class Unreadable extends Error {}
 const load = async (env, owner) => {
   const raw = await getJson(env, `auto:${owner}`);
   if (!raw) return [];
   if (Array.isArray(raw)) return onlyObjects(raw); // pre-inf512 plaintext list
   if (typeof raw.sealed === 'string') {
-    try { return onlyObjects(await open(env, raw.sealed, { purpose: 'automations', owner })); } catch { return []; }
+    try { return onlyObjects(await open(env, raw.sealed, { purpose: 'automations', owner })); }
+    catch (e) { throw new Unreadable(e?.message || 'sealed list failed to open'); }
   }
   return [];
 };
@@ -222,7 +226,8 @@ const cidVerifier = (env) => (verifier ??= createCidVerifier({ issuer: env?.CID_
 async function cidOwner(env, cid, cookieOwner) {
   const owner = await sha256(`auto:cid:${cid}`);
   const list = await load(env, owner);
-  const legacy = await load(env, cookieOwner);
+  // An unreadable browser list stays where it is; it must not lock the account out.
+  const legacy = await load(env, cookieOwner).catch((e) => { if (e instanceof Unreadable) return []; throw e; });
   // Once per browser: after the first move, later signed-out automations stay with the browser (on a
   // shared computer they may be someone else's, and must not land in whoever signs in next).
   const movedKey = `auto-moved:${cookieOwner}`;
@@ -249,6 +254,14 @@ async function cidOwner(env, cid, cookieOwner) {
 }
 
 export async function handle(request, env) {
+  try { return await route(request, env); } catch (e) {
+    if (!(e instanceof Unreadable)) throw e;
+    console.error('automations: saved list unreadable', e.message);
+    return json({ error: 'Your saved automations could not be read, so nothing was changed. Try again later.' }, 503);
+  }
+}
+
+async function route(request, env) {
   const url = new URL(request.url);
   if (request.method !== 'GET') {
     const origin = request.headers.get('origin');

@@ -38,7 +38,12 @@ const KEY_ID = 'wrap-key';
 const MASTER_SLOT = 'scalvs.inf512.master';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
-const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// In chunks: spreading a large buffer (a synced copy, a long saved value) into one call overflows the stack.
+const b64url = (bytes) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
 const unb64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 export const INFO_LOCAL = 'inf512-v1|scalvs|<what>|local';
 
@@ -118,7 +123,8 @@ export async function sealLocal(what, text, master = null, storage = null) {
 
 /** Open a sealedLocal envelope; returns null when it cannot be opened (treated as absent). */
 export async function openLocal(what, envelope, master = null, storage = null) {
-  if (typeof envelope !== 'string' || !envelope.startsWith('INF5')) return null;
+  // 'SU5GN' is the envelope's "INF5" magic in base64url.
+  if (typeof envelope !== 'string' || !envelope.startsWith('SU5GN')) return null;
   const m = master ?? (await localMaster(storage ?? (typeof localStorage !== 'undefined' ? localStorage : null)));
   if (!m) return null;
   try {

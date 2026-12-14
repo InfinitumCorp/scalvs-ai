@@ -432,3 +432,35 @@ test('a cadence changed while a run is in progress keeps its new run time', asyn
   assert.equal(a.next, rescheduled, 'the old hourly cadence must not overwrite it');
   assert.equal(a.runs.length, 1);
 });
+
+test('a saved list that cannot be opened (wrong or missing master key) is reported and kept, never overwritten', async () => {
+  const { sha256 } = await import('../api/_vault.js');
+  const env = makeEnv();
+  const owner = await sha256(`auto:${sid('U')}`);
+  // Sealed under a key this environment does not have.
+  const stored = JSON.stringify({ sealed: Buffer.from('INF5 sealed under another master key').toString('base64url') });
+  env._m.set(`auto:${owner}`, stored);
+  env._m.set('auto:index', JSON.stringify([owner]));
+  env.CONNECT_SECRET = 'test-only-secret';
+
+  for (const [path, opts] of [
+    ['/api/automations', {}],
+    ['/api/automations', { method: 'POST', body: { task: 'New task' } }],
+    ['/api/automations/agent/agt_u', { method: 'POST', body: { schedule: 'daily', agent: { name: 'U' } } }],
+  ]) {
+    const { res, data } = await call(env, path, { ...opts, cookie: sid('U') });
+    assert.equal(res.status, 503);
+    assert.match(data.error, /could not be read/i);
+  }
+  assert.equal(await auto.runDue(env), 0);
+  assert.equal(env._m.get(`auto:${owner}`), stored, 'the sealed list is untouched');
+
+  // Signing in from that browser still works, and leaves the unreadable browser list where it is.
+  auto.useCidVerifier(async () => 'person-u');
+  try {
+    const res = await auto.handle(new Request(`${ORIGIN}/api/automations`, { headers: { authorization: 'Bearer t', cookie: `scalvs_sid=${sid('U')}` } }), env);
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).automations, []);
+  } finally { auto.useCidVerifier(null); }
+  assert.equal(env._m.get(`auto:${owner}`), stored);
+});

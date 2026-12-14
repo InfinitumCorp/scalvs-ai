@@ -12,7 +12,8 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
   }, { once: true });
 });
 
-export async function postQueued(kind, payload, { signal } = {}) {
+// `token` (Cumulus ID) goes with the tick, which runs the step; it is never part of the queued message.
+export async function postQueued(kind, payload, { signal, token } = {}) {
   if (!queueEnabled()) return null;
   const enqRes = await fetch('api/jobs', {
     method: 'POST',
@@ -27,7 +28,7 @@ export async function postQueued(kind, payload, { signal } = {}) {
     const tickRes = await fetch('api/jobs', {
       method: 'POST',
       signal,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ action: 'tick', jobId: enq.jobId, claim: enq.claim }),
     });
     const data = await tickRes.json().catch(() => ({}));

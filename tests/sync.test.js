@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSyncHandler } from '../api/sync.js';
+import { SyncRecord } from '../api/_sync-store.js';
+import { sealLocal, openLocal } from '../src/cryptostore.js';
 import { sanitizeDoc, mergeDocs } from '../src/sync-doc.js';
 import { createSync, tokenSubject, pick } from '../src/sync.js';
 
@@ -506,4 +508,34 @@ test('a forecast whose ReportAgent chat outgrows the limit stays synced with its
   // So the next save from the device that chatted does not delete it elsewhere.
   const before = sanitizeDoc({ forecasts: [{ ...f, chat: [] }] });
   assert.equal(mergeDocs(before, sanitizeDoc({ forecasts: [f] }), before).forecasts.length, 1);
+});
+
+// The request limit counts characters, the store counts the sealed bytes: Cyrillic is two
+// bytes a character and CJK three, so the store must hold whatever the request limit admits.
+test('a large non-Latin copy within the 256K limit saves and reads back, with KV and the Durable Object', async () => {
+  const stored = new Map();
+  const record = new SyncRecord({ storage: { get: async (k) => stored.get(k), put: async (k, v) => { stored.set(k, v); } } });
+  const namespace = { idFromName: (n) => n, get: () => ({ fetch: (url, init) => record.fetch(new Request(url, init)) }) };
+  for (const env of [makeEnv(), { ...makeEnv(), SYNC_RECORD: namespace }, { ...makeEnv(), INF512_MASTER_KEY: '11'.repeat(64) }]) {
+    stored.clear();
+    const handle = createSyncHandler({ verify });
+    const headers = { authorization: `Bearer ${tokenFor('cid_a')}` };
+    for (const [i, letter] of ['ж', '界'].entries()) {
+      const vault = Array.from({ length: 63 }, (_, n) => ({ id: `mem_${n}`, text: letter.repeat(4000), products: [] }));
+      const { version } = await (await handle(new Request(`${ORIGIN}/api/sync`, { headers }), env)).json();
+      assert.equal(version === null, i === 0);
+      const res = await handle(new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers, body: JSON.stringify({ doc: { vault }, base: version }) }), env);
+      assert.equal(res.status, 200, letter);
+      const saved = await (await handle(new Request(`${ORIGIN}/api/sync`, { headers }), env)).json();
+      assert.equal(saved.doc.vault.length, 63);
+      assert.equal(saved.doc.vault[62].text, letter.repeat(4000));
+    }
+  }
+});
+
+test('sealLocal seals and opens a large value (the whole saved state can be hundreds of KB)', async () => {
+  const master = new Uint8Array(64).fill(7);
+  const text = 'ж'.repeat(300_000);
+  const sealed = await sealLocal('state', text, master);
+  assert.equal(await openLocal('state', sealed, master), text);
 });

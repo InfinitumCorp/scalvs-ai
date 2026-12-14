@@ -101,3 +101,29 @@ test('wikipedia answers plainly when the summary has no extract', async () => {
     assert.equal(await tool.run({ topic: 'oslo' }), 'No Wikipedia summary for "Oslo".');
   } finally { globalThis.fetch = real; }
 });
+
+async function readWith(reply, url = 'https://example.com/docs/start') {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => reply();
+  try {
+    const [reader] = pluginTools(['reader'], {});
+    return await reader.run({ url });
+  } finally { globalThis.fetch = real; }
+}
+
+test('read_url gives a redirect target as a full URL', async () => {
+  const to = (location) => () => new Response(null, { status: 302, headers: location ? { location } : {} });
+  assert.match(await readWith(to('../new?x=1')), /redirects to https:\/\/example\.com\/new\?x=1\. /);
+  assert.match(await readWith(to('//other.example.org/a')), /redirects to https:\/\/other\.example\.org\/a\. /);
+  assert.equal(await readWith(to()), 'The site answered HTTP 302.');
+  assert.equal(await readWith(to('https://[broken')), 'The site answered HTTP 302.');
+});
+
+test('read_url decodes entities once, in the title and the text', async () => {
+  const out = await readWith(() => new Response(
+    '<title>Tom &amp; Jerry &#8212; guide</title><p>Write &amp;lt; for a less-than sign. Caf&#xE9;&nbsp;&hellip;</p>',
+    { headers: { 'content-type': 'text/html' } },
+  ));
+  assert.match(out, /^Title: Tom & Jerry — guide\n/);
+  assert.match(out, /Write &lt; for a less-than sign\. Café …/);
+});

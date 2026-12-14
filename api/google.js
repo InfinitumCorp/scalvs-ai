@@ -14,7 +14,7 @@
 //   POST /api/google/calendar/create     { summary, start, end, description?, location? }
 
 import {
-  GOOGLE_CONNECTORS, SESSION_COOKIE, SESSION_MAX_AGE, TXN_COOKIE, TXN_MAX_AGE,
+  GOOGLE_CONNECTORS, isGoogleConnector, SESSION_COOKIE, SESSION_MAX_AGE, TXN_COOKIE, TXN_MAX_AGE,
   applyToken, authorizeUrl, cookieHeader, createPkce, driveFileId, driveListQuery,
   exchangeCode, gmailPlainText, gmailThreadId, googleConfigured, hasConnector,
   headerMap, oneLine, open, parseTime, readCookie, redirectUri, refreshToken,
@@ -166,8 +166,8 @@ async function status(request) {
 async function connect(request) {
   if (!googleConfigured()) return json({ configured: false, error: 'Google Workspace is not configured' }, 503);
   const connector = new URL(request.url).searchParams.get('connector');
+  if (!isGoogleConnector(connector)) return json({ error: 'Unknown connector' }, 400);
   const scopes = GOOGLE_CONNECTORS[connector];
-  if (!scopes) return json({ error: 'Unknown connector' }, 400);
   try {
     const { verifier, challenge, state } = await createPkce();
     const txn = await seal(TXN_COOKIE, { state, verifier, connector, exp: Date.now() + TXN_MAX_AGE * 1000 });
@@ -230,7 +230,7 @@ async function disconnect(request) {
   const { body, error } = await readJson(request);
   if (error) return error;
   const connector = body?.connector;
-  if (connector != null && !GOOGLE_CONNECTORS[connector]) return json({ error: 'Unknown connector' }, 400);
+  if (connector != null && !isGoogleConnector(connector)) return json({ error: 'Unknown connector' }, 400);
   let session = null;
   try { session = await loadSession(request); } catch { session = null; }
   if (!session) return json({ ok: true, connectors: { gmail: false, drive: false, calendar: false } }, 200, [clearSession(request)]);

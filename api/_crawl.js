@@ -16,6 +16,7 @@ export const CRAWLER_UA = 'Mozilla/5.0 (compatible; SCALVS-Search/1.0; +https://
 export const ROBOTS_AGENT = 'scalvs-search';
 const MAX_BYTES = 450_000;       // HTML read per page (the rest is cut off; keeps CPU low)
 const MAX_TEXT = 60_000;         // extracted text kept per page
+const ROBOTS_MAX_BYTES = 500 * 1024; // RFC 9309: read at least 500 KiB of robots.txt
 const CACHE_SECONDS = 6 * 3600;  // extracted pages, per Cloudflare colo
 const ROBOTS_TTL_MS = 3600_000;
 const MAX_REDIRECTS = 5;         // RFC 9309 asks for at least five on robots.txt
@@ -33,7 +34,8 @@ export function decodeEntities(s) {
       const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
     }
-    return ENTITIES[e.toLowerCase()] ?? m;
+    const name = e.toLowerCase();
+    return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : m;
   });
 }
 const squash = (s) => s.replace(/\s+/g, ' ').trim();
@@ -193,11 +195,22 @@ export function rankPassages(paragraphs, queryTerms, maxChars = 1600) {
 
 // ---------------------------------------------------------------- robots.txt
 
+// Rules and paths are compared percent-encoded the same way (RFC 9309 2.2.2): raw non-ASCII and
+// unsafe characters encoded, encoded unreserved characters decoded, hex digits in upper case.
+const utf8 = new TextEncoder();
+const percent = (ch) => Array.from(utf8.encode(ch), (b) => `%${b.toString(16).padStart(2, '0')}`).join('');
+const robotsForm = (s) => s
+  .replace(/[^\x21-\x7e]|["<>`{}]/gu, percent)
+  .replace(/%([0-9a-f]{2})/gi, (m, hex) => {
+    const ch = String.fromCharCode(parseInt(hex, 16));
+    return /[A-Za-z0-9._~-]/.test(ch) ? ch : m.toUpperCase();
+  });
+
 export function parseRobots(txt, agent = ROBOTS_AGENT) {
   const groups = [];
   let g = null;
   let lastWasAgent = false;
-  for (const raw of String(txt).split(/\r?\n/)) {
+  for (const raw of String(txt).split(/\r\n|\r|\n/)) {
     const line = raw.replace(/#.*/, '').trim();
     const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i);
     if (!m) continue;
@@ -205,14 +218,14 @@ export function parseRobots(txt, agent = ROBOTS_AGENT) {
     const value = m[2].trim();
     if (field === 'user-agent') {
       if (!lastWasAgent) { g = { agents: [], rules: [] }; groups.push(g); }
-      g.agents.push(value.toLowerCase());
+      g.agents.push(value.toLowerCase().split(/[\s/]/)[0]); // the product token, without a version
       lastWasAgent = true;
     } else {
       lastWasAgent = false;
-      if (g && (field === 'allow' || field === 'disallow')) g.rules.push({ allow: field === 'allow', path: value });
+      if (g && (field === 'allow' || field === 'disallow')) g.rules.push({ allow: field === 'allow', path: robotsForm(value) });
     }
   }
-  const mine = groups.filter((x) => x.agents.some((a) => a !== '*' && agent.startsWith(a)));
+  const mine = groups.filter((x) => x.agents.some((a) => a && a !== '*' && agent.startsWith(a)));
   const chosen = mine.length ? mine : groups.filter((x) => x.agents.includes('*'));
   return chosen.flatMap((x) => x.rules).filter((r) => r.path);
 }
@@ -234,9 +247,10 @@ function ruleMatches(rule, path) {
 }
 
 export function robotsAllows(rules, pathAndQuery) {
+  const path = robotsForm(pathAndQuery);
   let best = null;
   for (const r of rules) {
-    if (!ruleMatches(r.path, pathAndQuery)) continue;
+    if (!ruleMatches(r.path, path)) continue;
     const len = r.path.length;
     if (!best || len > best.len || (len === best.len && r.allow)) best = { len, allow: r.allow };
   }
@@ -266,7 +280,7 @@ async function robotsRules(origin, env) {
   let rules;
   try {
     const { res } = await fetchPublic(`${origin}/robots.txt`, env, { headers: { 'user-agent': CRAWLER_UA }, signal: AbortSignal.timeout(2500) });
-    if (res.ok) rules = parseRobots(await readCapped(res)); // at most MAX_BYTES, never the whole body
+    if (res.ok) rules = parseRobots(await readCapped(res, ROBOTS_MAX_BYTES, { wholeLines: true })); // never the whole body
     else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
     else rules = [];                                                    // 4xx: no rules
   } catch {
@@ -295,8 +309,9 @@ function remember(url, page, waitUntil) {
   } catch { /* no cache here (Node) */ }
 }
 
-// The body up to MAX_BYTES (cancels the rest), decoded with the charset the server names.
-export async function readCapped(res) {
+// The body up to `max` bytes (cancels the rest), decoded with the charset the server names.
+// With `wholeLines`, a line cut off by the limit is dropped: half a robots.txt rule is another rule.
+export async function readCapped(res, max = MAX_BYTES, { wholeLines = false } = {}) {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks = [];
@@ -306,13 +321,16 @@ export async function readCapped(res) {
     if (done) break;
     chunks.push(value);
     size += value.length;
-    if (size >= MAX_BYTES) { reader.cancel().catch(() => {}); break; }
+    if (size > max) { reader.cancel().catch(() => {}); break; }
   }
-  const buf = new Uint8Array(size);
+  const buf = new Uint8Array(Math.min(size, max));
   let at = 0;
-  for (const c of chunks) { buf.set(c.subarray(0, Math.min(c.length, size - at)), at); at += c.length; if (at >= size) break; }
+  for (const c of chunks) { buf.set(c.subarray(0, buf.length - at), at); at += c.length; if (at >= buf.length) break; }
+  let end = buf.length;
+  if (wholeLines && size > max) while (end && buf[end - 1] !== 10 && buf[end - 1] !== 13) end--;
   const charset = (res.headers.get('content-type') || '').match(/charset=["']?([\w-]+)/i)?.[1] || 'utf-8';
-  try { return new TextDecoder(charset).decode(buf); } catch { return new TextDecoder().decode(buf); }
+  const body = buf.subarray(0, end);
+  try { return new TextDecoder(charset).decode(body); } catch { return new TextDecoder().decode(body); }
 }
 
 // Wikipedia articles come as plain text from its API: the polite route, and far
