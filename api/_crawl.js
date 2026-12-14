@@ -16,6 +16,7 @@ export const CRAWLER_UA = 'Mozilla/5.0 (compatible; SCALVS-Search/1.0; +https://
 export const ROBOTS_AGENT = 'scalvs-search';
 const MAX_BYTES = 450_000;       // HTML read per page (the rest is cut off; keeps CPU low)
 const MAX_TEXT = 60_000;         // extracted text kept per page
+const ROBOTS_MAX_BYTES = 500 * 1024; // RFC 9309: read at least 500 KiB of robots.txt
 const CACHE_SECONDS = 6 * 3600;  // extracted pages, per Cloudflare colo
 const ROBOTS_TTL_MS = 3600_000;
 const MAX_REDIRECTS = 5;         // RFC 9309 asks for at least five on robots.txt
@@ -279,7 +280,7 @@ async function robotsRules(origin, env) {
   let rules;
   try {
     const { res } = await fetchPublic(`${origin}/robots.txt`, env, { headers: { 'user-agent': CRAWLER_UA }, signal: AbortSignal.timeout(2500) });
-    if (res.ok) rules = parseRobots(await readCapped(res)); // at most MAX_BYTES, never the whole body
+    if (res.ok) rules = parseRobots(await readCapped(res, ROBOTS_MAX_BYTES, { wholeLines: true })); // never the whole body
     else if (res.status >= 500) rules = [{ allow: false, path: '/' }]; // RFC 9309: unreachable means disallow
     else rules = [];                                                    // 4xx: no rules
   } catch {
@@ -308,8 +309,9 @@ function remember(url, page, waitUntil) {
   } catch { /* no cache here (Node) */ }
 }
 
-// The body up to MAX_BYTES (cancels the rest), decoded with the charset the server names.
-export async function readCapped(res) {
+// The body up to `max` bytes (cancels the rest), decoded with the charset the server names.
+// With `wholeLines`, a line cut off by the limit is dropped: half a robots.txt rule is another rule.
+export async function readCapped(res, max = MAX_BYTES, { wholeLines = false } = {}) {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks = [];
@@ -319,13 +321,16 @@ export async function readCapped(res) {
     if (done) break;
     chunks.push(value);
     size += value.length;
-    if (size >= MAX_BYTES) { reader.cancel().catch(() => {}); break; }
+    if (size > max) { reader.cancel().catch(() => {}); break; }
   }
-  const buf = new Uint8Array(size);
+  const buf = new Uint8Array(Math.min(size, max));
   let at = 0;
-  for (const c of chunks) { buf.set(c.subarray(0, Math.min(c.length, size - at)), at); at += c.length; if (at >= size) break; }
+  for (const c of chunks) { buf.set(c.subarray(0, buf.length - at), at); at += c.length; if (at >= buf.length) break; }
+  let end = buf.length;
+  if (wholeLines && size > max) while (end && buf[end - 1] !== 10 && buf[end - 1] !== 13) end--;
   const charset = (res.headers.get('content-type') || '').match(/charset=["']?([\w-]+)/i)?.[1] || 'utf-8';
-  try { return new TextDecoder(charset).decode(buf); } catch { return new TextDecoder().decode(buf); }
+  const body = buf.subarray(0, end);
+  try { return new TextDecoder(charset).decode(body); } catch { return new TextDecoder().decode(body); }
 }
 
 // Wikipedia articles come as plain text from its API: the polite route, and far

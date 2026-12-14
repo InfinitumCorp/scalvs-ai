@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRobots, robotsAllows } from '../api/_crawl.js';
+import { parseRobots, robotsAllows, fetchPage } from '../api/_crawl.js';
 
 // The path as the crawler asks about it: percent-encoded by URL.
 const allows = (txt, path) => {
@@ -37,4 +37,43 @@ test('robots: a group naming the crawler with a version applies to it', () => {
 test('robots: an empty user-agent line does not replace the "*" group', () => {
   const txt = 'User-agent:\nDisallow:\n\nUser-agent: *\nDisallow: /private';
   assert.equal(allows(txt, '/private/a'), false);
+});
+
+// The text as a network delivers it: in pieces.
+const inPieces = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  let at = 0;
+  return new ReadableStream({ pull(c) { if (at >= bytes.length) c.close(); else c.enqueue(bytes.slice(at, at += 16 * 1024)); } });
+};
+
+// Serves `robots` as every site's robots.txt, and a small page for everything else.
+async function fetchWithRobots(t, origin, robots, path) {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async (url) => (String(url).endsWith('/robots.txt')
+    ? new Response(inPieces(robots), { headers: { 'content-type': 'text/plain' } })
+    : new Response('<title>Page</title><p>A paragraph that is long enough to be kept.</p>', { headers: { 'content-type': 'text/html' } }));
+  return fetchPage(`${origin}${path}`, {});
+}
+
+// Comment lines filling exactly `bytes` bytes.
+const filler = (bytes) => `${'#'.repeat(99)}\n`.repeat(Math.floor(bytes / 100)) + '\n'.repeat(bytes % 100);
+const ROBOTS_CAP = 500 * 1024;
+
+test('robots: at least the first 500 KiB of the file are read', async (t) => {
+  const head = 'User-agent: *\n';
+  const rule = 'Disallow: /private\n';
+  const txt = head + filler(ROBOTS_CAP - head.length - rule.length) + rule;
+  const page = await fetchWithRobots(t, 'https://big-robots.example.com', txt, '/private/a');
+  assert.equal(page.blocked, 'robots');
+});
+
+test('robots: a line cut off by the size limit is ignored, not read as a shorter rule', async (t) => {
+  const head = 'User-agent: *\nDisallow: /private\n';
+  const kept = 'Disallow: /'; // all of "Disallow: /old-archive" that fits under the limit
+  const txt = head + filler(ROBOTS_CAP - head.length - kept.length) + 'Disallow: /old-archive\n';
+  const page = await fetchWithRobots(t, 'https://cut-robots.example.com', txt, '/docs');
+  assert.equal(page.blocked, undefined);
+  assert.equal(page.title, 'Page');
+  assert.equal((await fetchPage('https://cut-robots.example.com/private/a', {})).blocked, 'robots');
 });
