@@ -261,6 +261,7 @@ export function robotsAllows(rules, pathAndQuery) {
 // GET with redirects followed here, one hop at a time: fetch would request a redirect's target
 // before anything could check it, private and plain-http addresses included. Every address passes
 // checkUrl (and `allow`, when given) before it is requested. { res, url }, or { blocked, url }.
+// A redirect we refuse to follow throws with `unfollowed` set, unlike a failure to reach the site.
 async function fetchPublic(url, env, init, allow) {
   let u = checkUrl(url, env);
   for (let hop = 0; ; hop++) {
@@ -269,8 +270,12 @@ async function fetchPublic(url, env, init, allow) {
     const location = REDIRECTS.has(res.status) && res.headers.get('location');
     if (!location) return { res, url: u.toString() };
     res.body?.cancel().catch(() => {});
-    if (hop >= MAX_REDIRECTS) throw new Error('too many redirects');
-    u = checkUrl(new URL(location, u).toString(), env);
+    try {
+      if (hop >= MAX_REDIRECTS) throw new Error('too many redirects');
+      u = checkUrl(new URL(location, u).toString(), env);
+    } catch (err) {
+      throw Object.assign(err, { unfollowed: true });
+    }
   }
 }
 
@@ -279,22 +284,22 @@ async function robotsRules(origin, env) {
   const hit = robotsMem.get(origin);
   if (hit && Date.now() < hit.until) return hit.rules;
   let rules;
-  let ttl = ROBOTS_TTL_MS;
+  let unreachable = false; // RFC 9309: unreachable means disallow
   try {
     const { res } = await fetchPublic(`${origin}/robots.txt`, env, { headers: { 'user-agent': CRAWLER_UA }, signal: AbortSignal.timeout(2500) });
     if (res.ok) rules = parseRobots(await readCapped(res, ROBOTS_MAX_BYTES, { wholeLines: true })); // never the whole body
     else {
       res.body?.cancel().catch(() => {});
-      // RFC 9309: unreachable means disallow. 429 is "not now", not "no rules".
-      const unreachable = res.status >= 500 || res.status === 429;
-      rules = unreachable ? [{ allow: false, path: '/' }] : [];            // other 4xx: no rules
-      if (unreachable) ttl = ROBOTS_RETRY_MS;
+      unreachable = res.status >= 500 || res.status === 429; // 429 is "not now", not "no rules"
+      rules = [];                                            // other 4xx: no rules
     }
-  } catch {
-    rules = []; // timeout or network error: treated like a missing file
+  } catch (err) {
+    unreachable = !err?.unfollowed; // timeout, network error or a body that broke off
+    rules = [];
   }
+  if (unreachable) rules = [{ allow: false, path: '/' }];
   if (robotsMem.size > 500) robotsMem.clear();
-  robotsMem.set(origin, { rules, until: Date.now() + ttl });
+  robotsMem.set(origin, { rules, until: Date.now() + (unreachable ? ROBOTS_RETRY_MS : ROBOTS_TTL_MS) });
   return rules;
 }
 

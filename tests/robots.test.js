@@ -112,3 +112,37 @@ test('robots: a temporary failure is asked about again after a few minutes, not 
   assert.equal((await read()).title, 'Page');
   assert.equal(robots.asked, 2);
 });
+
+// Answers robots.txt with whatever `robots` does at the time, and a small page for everything else.
+function stubRobots(t, robots) {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async (url) => (String(url).endsWith('/robots.txt')
+    ? robots()
+    : new Response('<title>Page</title>', { headers: { 'content-type': 'text/html' } }));
+}
+
+test('robots: a robots.txt that times out or breaks off means the site is not read, for now', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const failures = {
+    timeout: () => { throw new DOMException('timed out', 'TimeoutError'); },
+    network: () => { throw new TypeError('fetch failed'); },
+    'broken-body': () => new Response(new ReadableStream({ pull(c) { c.error(new TypeError('terminated')); } })),
+  };
+  for (const [name, failure] of Object.entries(failures)) {
+    stubRobots(t, failure);
+    const read = () => fetchPage(`https://${name}-robots.example.com/a`, {});
+    assert.equal((await read()).blocked, 'robots', name);
+    stubRobots(t, () => new Response('', { status: 404 }));
+    t.mock.timers.tick(5 * 60_000 + 1);
+    assert.equal((await read()).title, 'Page', name);
+  }
+});
+
+test('robots: a redirect the crawler will not follow counts as no robots.txt', async (t) => {
+  const redirect = (location) => () => new Response(null, { status: 301, headers: { location } });
+  stubRobots(t, redirect('http://plain.example.com/robots.txt'));
+  assert.equal((await fetchPage('https://plain-redirect-robots.example.com/a', {})).title, 'Page');
+  stubRobots(t, redirect('https://loop.example.com/robots.txt'));
+  assert.equal((await fetchPage('https://loop-redirect-robots.example.com/a', {})).title, 'Page');
+});
