@@ -60,7 +60,7 @@ function message(r, st, i) {
       <button class="tool" data-action="copy" data-id="${esc(r.id)}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
       <button class="tool" data-action="speak" data-id="${esc(r.id)}" data-step="${i}" aria-label="Read ${esc(st.name)}'s answer aloud">Read aloud</button>
       ${r.private ? '' : `<button class="tool" data-action="share" data-id="${esc(r.id)}" aria-label="Create a share link for this chat">Share</button>`}
-      <button class="tool" data-action="automate" data-id="${esc(r.id)}" aria-label="Run this task on a schedule">Automate</button>
+      ${r.private ? '' : `<button class="tool" data-action="automate" data-id="${esc(r.id)}" aria-label="Run this task on a schedule">Automate</button>`}
       <button class="tool" data-action="regenerate" data-id="${esc(r.id)}" aria-label="Regenerate this answer">Regenerate</button>
       ${r.private ? '' : `<button class="tool" data-action="remember" data-id="${esc(r.id)}" data-step="${i}" aria-label="Save this answer to memory">Remember</button>`}
       ${st.status === 'done' ? `<button class="tool" data-action="forecast" data-id="${esc(r.id)}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}

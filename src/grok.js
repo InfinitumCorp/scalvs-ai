@@ -165,6 +165,8 @@ export async function shareRun(run) {
 }
 
 export async function createAutomation(run) {
+  // An automation stores the task on the server; a private chat is never saved.
+  if (run.private) { toast('Private chats cannot be automated'); return; }
   const every = window.prompt('Run this task automatically: type hour, day or week', 'day');
   if (!every) return;
   const when = every.trim().toLowerCase();
