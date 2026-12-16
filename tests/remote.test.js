@@ -89,3 +89,22 @@ test('a stored copy that lacks a list keeps the one in this browser', async () =
   assert.deepEqual(getState().agents.map((a) => a.id), ['agt_remote']);
   assert.deepEqual(getState().vault.map((m) => m.id), ['mem_local']);
 });
+
+test('private chats already in the stored copy are removed from it on load', async () => {
+  // Older than this browser's copy and newer than it: the store is cleaned either way.
+  for (const updatedAt of [1, Date.now() + 240_000]) {
+    remote.resetServicesForTests();
+    const state = { ...getState(), updatedAt, vault: [{ id: 'mem_far', text: 'far', products: [] }], runs: [run('run_old_private', { private: true }), run('run_stored')] };
+    const posts = await connect({ updatedAt, state });
+    assert.equal(posts.length, 1);
+    assert.deepEqual(posts[0].state, { ...state, runs: [run('run_stored')] }); // nothing else changes
+    assert.equal(posts[0].updatedAt, updatedAt); // so it wins and loses against other copies as before
+  }
+});
+
+test('a stored copy without private chats is not rewritten on load', async () => {
+  const updatedAt = Date.now() + 300_000;
+  const posts = await connect({ updatedAt, state: { ...getState(), updatedAt, runs: [run('run_stored')] } });
+  await wait();
+  assert.equal(posts.length, 0);
+});

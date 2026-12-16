@@ -66,6 +66,7 @@ export async function startRemoteSync() {
       const local = getState();
       replaceState(keepPrivate(normalizeSaved(remote.state, local), local));
     }
+    if (remote) await scrub(remote);
   } catch { /* keep this browser's copy */ }
   unsub?.();
   unsub = subscribe(() => schedulePush());
@@ -93,6 +94,19 @@ async function pull() {
   return data;
 }
 
+// Older builds uploaded private chats. Take them out of the stored copy now rather than at
+// the next change; the rest and its time stay, so it is no newer than it was.
+async function scrub({ state, updatedAt }) {
+  if (!Array.isArray(state.runs) || !state.runs.some((r) => r?.private)) return;
+  await write({ ...state, runs: saved(state.runs) }, Number(updatedAt) || 0);
+}
+
+const write = (state, updatedAt) => fetch('api/state', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ profile: profileId(), updatedAt, state }),
+});
+
 async function push() {
   const state = getState();
   const updatedAt = Date.now();
@@ -101,11 +115,7 @@ async function push() {
   if (key === lastPushed) return;
   if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > MAX_BYTES) return;
   stamp(updatedAt);
-  const res = await fetch('api/state', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ profile: profileId(), updatedAt, state: payload }),
-  });
+  const res = await write(payload, updatedAt);
   if (res.ok) lastPushed = key;
 }
 
