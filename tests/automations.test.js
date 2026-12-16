@@ -464,3 +464,28 @@ test('a saved list that cannot be opened (wrong or missing master key) is report
   } finally { auto.useCidVerifier(null); }
   assert.equal(env._m.get(`auto:${owner}`), stored);
 });
+
+test('an hourly automation runs every hour on the 15-minute cron, not every 75 minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 2, 10, 7) });
+  const env = makeEnv();
+  const { put } = env.CONNECT;
+  env.CONNECT.put = async (k, v) => { t.mock.timers.tick(1000); return put(k, v); }; // a run takes a while
+  await call(env, '/api/automations', { method: 'POST', cookie: sid('A'), body: { task: 'Hourly check', every: 'hour' } });
+  const ranAt = [];
+  for (let tick = Date.UTC(2026, 11, 2, 10, 15); tick <= Date.UTC(2026, 11, 2, 14, 15); tick += 15 * 60e3) {
+    t.mock.timers.setTime(tick);
+    if (await auto.runDue(env)) ranAt.push(new Date(tick).toISOString().slice(11, 16));
+  }
+  assert.deepEqual(ranAt, ['11:15', '12:15', '13:15', '14:15']);
+});
+
+test('an hourly automation that is long overdue runs once, then waits a full hour (no catch-up burst)', async () => {
+  const env = makeEnv();
+  const list = [{ id: 'late', task: 't', agent: { name: 'A' }, mode: 'auto', every: 'hour', enabled: true, next: Date.now() - 5 * 3600e3, runs: [] }];
+  env._m.set('auto:o1', JSON.stringify(list));
+  env._m.set('auto:index', JSON.stringify(['o1']));
+  const before = Date.now();
+  assert.equal(await auto.runDue(env), 1);
+  assert.ok(JSON.parse(env._m.get('auto:o1'))[0].next >= before + 3600e3);
+  assert.equal(await auto.runDue(env), 0);
+});

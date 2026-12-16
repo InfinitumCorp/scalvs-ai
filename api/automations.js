@@ -137,7 +137,18 @@ async function storeResult(env, owner, a) {
   return cur;
 }
 
+// An hourly run keeps its slot when the cron picked it up on time. Counting from the end of the
+// run would put the next one just after the tick an hour later: every 75 minutes, not 60.
+const SLOT_GRACE = 20 * 60e3; // one cron tick, plus runs started earlier in the same tick
+function followingRun(a, slot, started) {
+  if (a.every !== 'hour') return nextRun(a);
+  const onTime = slot <= started && started - slot < SLOT_GRACE;
+  return nextRun(a, onTime ? slot : started); // overdue or "Run now": a full hour from this start
+}
+
 async function execute(env, a) {
+  const slot = a.next;
+  const started = Date.now();
   // An account's automation runs with that account's connected apps (and their permissions).
   const req = actFor(new Request('https://scalvs.internal/api/run', {
     method: 'POST',
@@ -155,7 +166,7 @@ async function execute(env, a) {
   }
   a.runs = [result, ...(a.runs || []).map(({ shots, ...r }) => r)].slice(0, 10); // screenshots only on the latest run
   a.lastRun = result.at;
-  a.next = nextRun(a);
+  a.next = followingRun(a, slot, started);
   return a;
 }
 
