@@ -64,3 +64,28 @@ test('loading the stored copy keeps open private chats and takes none from the s
   await connect({ updatedAt, state });
   assert.deepEqual(getState().runs.map((r) => r.id), ['run_here', 'run_stored']);
 });
+
+test('a damaged stored copy is repaired before the app uses it', async () => {
+  const updatedAt = Date.now() + 120_000;
+  const state = {
+    ...getState(), updatedAt, wallet: null, plan: 'nope',
+    agents: [null, { id: 'agt_1', name: 'Nova' }],
+    runs: [null, run('run_bad', { task: 7, steps: [null] })],
+  };
+  await connect({ updatedAt, state });
+  const got = getState();
+  assert.equal(Number.isFinite(got.wallet.creditsUsed), true);
+  assert.equal(got.plan in { free: 1, pro: 1, business: 1, enterprise: 1 }, true);
+  assert.deepEqual(got.agents.map((a) => [a.id, a.tools]), [['agt_1', []]]);
+  const pulled = got.runs.find((r) => r.id === 'run_bad');
+  assert.deepEqual([pulled.task, pulled.steps], ['', []]);
+});
+
+test('a stored copy that lacks a list keeps the one in this browser', async () => {
+  update((s) => { s.vault = [{ id: 'mem_local', text: 'kept', products: [] }]; });
+  const updatedAt = Date.now() + 180_000;
+  const { vault, ...state } = getState();
+  await connect({ updatedAt, state: { ...state, updatedAt, agents: [{ id: 'agt_remote', name: 'Far', tools: [] }] } });
+  assert.deepEqual(getState().agents.map((a) => a.id), ['agt_remote']);
+  assert.deepEqual(getState().vault.map((m) => m.id), ['mem_local']);
+});

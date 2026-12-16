@@ -1,7 +1,7 @@
 // Optional cross-device state. localStorage stays the default.
 // Sync turns on only after the server reports state: true (DynamoDB configured).
 
-import { getState, replaceState, stamp, subscribe } from './store.js';
+import { getState, normalizeSaved, replaceState, stamp, subscribe } from './store.js';
 
 const PROFILE = 'scalvs.profile';
 const MAX_BYTES = 20 * 1024;
@@ -62,7 +62,9 @@ export async function startRemoteSync() {
     const remote = await pull();
     if (remote?.state && Number(remote.updatedAt) > Number(getState().updatedAt || 0)) {
       lastPushed = contentKey(remote.state);
-      replaceState(keepPrivate(remote.state, getState()));
+      // Checked like a copy from localStorage; a field it lacks stays as this browser has it.
+      const local = getState();
+      replaceState(keepPrivate(normalizeSaved(remote.state, local), local));
     }
   } catch { /* keep this browser's copy */ }
   unsub?.();
