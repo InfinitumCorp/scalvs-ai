@@ -60,10 +60,10 @@ function message(r, st, i) {
       <button class="tool" data-action="copy" data-id="${esc(r.id)}" data-step="${i}" aria-label="Copy ${esc(st.name)}'s answer">Copy</button>
       <button class="tool" data-action="speak" data-id="${esc(r.id)}" data-step="${i}" aria-label="Read ${esc(st.name)}'s answer aloud">Read aloud</button>
       ${r.private ? '' : `<button class="tool" data-action="share" data-id="${esc(r.id)}" aria-label="Create a share link for this chat">Share</button>`}
-      <button class="tool" data-action="automate" data-id="${esc(r.id)}" aria-label="Run this task on a schedule">Automate</button>
+      ${r.private ? '' : `<button class="tool" data-action="automate" data-id="${esc(r.id)}" aria-label="Run this task on a schedule">Automate</button>`}
       <button class="tool" data-action="regenerate" data-id="${esc(r.id)}" aria-label="Regenerate this answer">Regenerate</button>
       ${r.private ? '' : `<button class="tool" data-action="remember" data-id="${esc(r.id)}" data-step="${i}" aria-label="Save this answer to memory">Remember</button>`}
-      ${st.status === 'done' ? `<button class="tool" data-action="forecast" data-id="${esc(r.id)}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}
+      ${st.status === 'done' && !r.private ? `<button class="tool" data-action="forecast" data-id="${esc(r.id)}" data-step="${i}" aria-label="Forecast reactions to ${esc(st.name)}'s answer">Forecast this</button>` : ''}
     </div>` : '';
   return `
   <div class="msg agent ${esc(st.status)}">
@@ -175,8 +175,13 @@ export function bind(root, rerender) {
     if (!task) return;
     const cidToken = () => (typeof window !== 'undefined' && window.CumulusID?.token?.()) || '';
     const mention = mentionIn(task);
+    const open = selectedRun();
+    // The lock applies to every kind of run; a private chat's follow-ups stay private, even while it is still working.
+    const isPrivate = Boolean(open?.private || attachState.private);
     // "@conjure <question>": Conjure prediction modeling, in Forecasts.
     if (mention === 'conjure') {
+      // A forecast is saved (and synced), so nothing from a private chat goes there.
+      if (isPrivate) { toast('Private chats cannot be forecast'); return; }
       const question = conjureQuestion(task);
       if (!question) { toast('Write a question after @conjure.'); return; }
       setDraft({ seed: '', question, product: 'SCALVS.ai' });
@@ -184,10 +189,8 @@ export function bind(root, rerender) {
       location.hash = '#/forecast';
       return;
     }
-    const open = selectedRun();
     const parent = open && open.status !== 'running' && open.status !== 'awaiting_approval' ? open : null;
-    // The lock applies to every kind of run, @search and @scalvs included; a private chat's follow-ups stay private.
-    const followUp = { parentId: parent?.id, private: parent?.private || attachState.private || undefined };
+    const followUp = { parentId: parent?.id, private: isPrivate || undefined };
     // "@scalvs <task>" or "@scalus <task>": the SCALVS agent on OpenClaw answers.
     if (mention === 'scalvs') {
       const res = startScalvsAgentRun({ task, opts: followUp, token: cidToken() });
@@ -216,7 +219,8 @@ export function bind(root, rerender) {
     const title = kind === 'team' ? s.teams.find((t) => t.id === id)?.name : undefined;
     const opts = takeAttachments();
     if (slash) opts.skill = slash.skill.id;
-    if (followUp.parentId) { opts.parentId = followUp.parentId; if (followUp.private) opts.private = true; }
+    if (followUp.parentId) opts.parentId = followUp.parentId;
+    if (followUp.private) opts.private = true;
     const res = startRun({ task: slash ? slash.task : task, agentIds, title, opts });
     // A refused run (no credits, say) gives the attached images and files back.
     if (res.error) { Object.assign(attachState, { images: opts.images, files: opts.files }); toast(res.error); return; }
@@ -232,6 +236,7 @@ export function bind(root, rerender) {
     else if (action === 'stop') { stopRun(id); toast('Run stopped'); }
     else if (action === 'forecast') {
       const run = getState().runs.find((x) => x.id === id);
+      if (run?.private) { toast('Private chats cannot be forecast'); return; }
       const out = run?.steps[Number(el.dataset.step)]?.output || '';
       setDraft({ seed: out.slice(0, 60000), question: `How will people react to this, and what happens next? (${run.task.slice(0, 160)})`, product: 'SCALVS.ai' });
       location.hash = '#/forecast';
