@@ -328,7 +328,7 @@ export async function handle(request, env) {
     if (action === 'call') {
       const tool = conn.tools.find((t) => t.name === body.tool);
       if (!tool) return json({ error: 'No such tool' }, 404);
-      const args = body.args && typeof body.args === 'object' ? body.args : {};
+      const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? body.args : {}; // tool arguments are a JSON object
       const was = stateOf(conn);
       try {
         const out = await withToken(env, entry, conn, (c) => runTool(entry, c, tool.name, args));

@@ -139,6 +139,10 @@ test('full MCP OAuth flow: discover, register, PKCE, callback, tools, call', asy
   const out = await (await call(`/api/connectors/${custom.id}/call`, { method: 'POST', body: { tool: 'search_notes', args: { q: 'budget' } } })).json();
   assert.equal(out.text, 'found: budget'); // answered over an SSE stream
 
+  // tool arguments must be an object: an array is sent as {}
+  await call(`/api/connectors/${custom.id}/call`, { method: 'POST', body: { tool: 'search_notes', args: ['q', 'x'] } });
+  assert.deepEqual(calls.at(-1).arguments, {});
+
   // agents only get the tools that are switched on
   const { tools } = await agentTools(req('/api/run'), {});
   assert.deepEqual(tools.map((t) => t.label), ['Mock Notes · search_notes']);
