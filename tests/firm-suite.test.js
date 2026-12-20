@@ -11,6 +11,11 @@ test('normaliseWallet: rejects non-wallets and drops malformed asset symbols', (
   assert.deepEqual(normaliseWallet({ address: 'a1' }), { address: 'a1', balances: {} });
 });
 
+test('normaliseWallet: a non-object balances map or a non-string/number amount is dropped', () => {
+  for (const balances of ['USDC', ['USDC'], 7, true, null]) assert.deepEqual(normaliseWallet({ address: 'a1', balances }), { address: 'a1', balances: {} });
+  assert.deepEqual(normaliseWallet({ address: 'a1', balances: { USDC: null, FIRM: {}, ETH: [1], BTC: NaN, DAI: true, OK: '3' } }), { address: 'a1', balances: { OK: '3' } });
+});
+
 test('loadWallet: maps status codes and bad bodies to signin/early, never throws', async () => {
   assert.deepEqual(await loadWallet('', reply(200, {})), { state: 'early' });
   assert.deepEqual(await loadWallet('/w', null), { state: 'early' });

@@ -55,8 +55,11 @@ export function links(product) {
 export function normaliseWallet(data) {
   if (!data || typeof data !== "object" || typeof data.address !== "string" || !data.address) return null;
   const balances = {};
-  for (const [asset, amount] of Object.entries(data.balances ?? {})) {
-    if (/^[A-Z0-9]{2,10}$/.test(asset)) balances[asset] = String(amount);
+  const raw = data.balances && typeof data.balances === "object" && !Array.isArray(data.balances) ? data.balances : {};
+  for (const [asset, amount] of Object.entries(raw)) {
+    // An amount that is not a string or finite number (null, an object) would print as "null" or "[object Object]".
+    const ok = typeof amount === "string" || (typeof amount === "number" && Number.isFinite(amount));
+    if (ok && /^[A-Z0-9]{2,10}$/.test(asset)) balances[asset] = String(amount);
   }
   return { address: data.address, balances };
 }
