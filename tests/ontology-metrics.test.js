@@ -301,3 +301,8 @@ test('aggregateRows: min/max skip +/-Infinity like sum/avg do', () => {
   assert.equal(aggregateRows(rows, 'max', 'a'), 7);
   assert.equal(aggregateRows([Infinity, -Infinity].map((a) => ({ data: { a } })), 'max', 'a'), null);
 });
+
+test('aggregateRows: count_distinct treats NaN as one value, keeps 1 and "1" apart, and ignores null/undefined', () => {
+  const rows = [NaN, NaN, 1, '1', null, undefined, Infinity, Infinity].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 4);
+});
