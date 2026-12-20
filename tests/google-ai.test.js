@@ -193,3 +193,17 @@ test('a null or malformed entry in the model list does not discard the usable mo
   assert.equal(r.model, 'gemini-2.5-flash');
   assert.deepEqual(used, ['gemini-2.5-flash']);
 });
+
+test('a Gemma reply with a null choice entry or non-array choices is passed through, not a crash', async () => {
+  for (const choices of [[null, { message: { content: '<thought>x</thought>Ok' } }], { oops: 1 }]) {
+    resetGoogleAiState();
+    globalThis.fetch = (url) => {
+      if (!String(url).includes('/openai/')) return ok({ models: [{ name: 'models/gemma-4-31b-it', supportedGenerationMethods: ['generateContent'] }] });
+      return ok({ choices });
+    };
+    const j = await googleChat({ body: { messages: [] } });
+    const body = await j.res.json();
+    if (Array.isArray(choices)) assert.equal(body.choices[1].message.content, 'Ok');
+    else assert.deepEqual(body.choices, choices);
+  }
+});

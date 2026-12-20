@@ -105,7 +105,8 @@ async function cleanGemma(res, stream) {
     // A 200 that is not a JSON object is a failed model, not a crash: null lets the caller try the next one.
     const data = await res.json().catch(() => null);
     if (!data || typeof data !== 'object') return null;
-    for (const c of data?.choices || []) if (typeof c.message?.content === 'string') c.message.content = stripThought(c.message.content);
+    const choices = Array.isArray(data.choices) ? data.choices : [];
+    for (const c of choices) if (typeof c?.message?.content === 'string') c.message.content = stripThought(c.message.content);
     return new Response(JSON.stringify(data), { status: 200, headers });
   }
   const enc = new TextEncoder(); const dec = new TextDecoder();
