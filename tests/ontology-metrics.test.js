@@ -177,3 +177,11 @@ test('option and aggregate hardening: bad scope/groupBy shapes, explain:false, u
   assert.equal(typeof r.value, 'number');
   assert.equal(r.groups, undefined);
 });
+
+test('aggregateRows: sum/avg skip non-numeric and non-finite values', () => {
+  const rows = [{ data: { a: 2 } }, { data: { a: '5' } }, { data: { a: NaN } }, { data: { a: Infinity } }, { data: { a: 4 } }];
+  assert.equal(aggregateRows(rows, 'sum', 'a'), 6);
+  assert.equal(aggregateRows(rows, 'avg', 'a'), 3);
+  assert.equal(aggregateRows([{ data: { a: 'x' } }], 'avg', 'a'), null);
+  assert.equal(aggregateRows([{ data: { a: 'x' } }], 'sum', 'a'), 0);
+});

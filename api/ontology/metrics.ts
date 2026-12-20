@@ -72,13 +72,18 @@ function compareKeys(a: GroupKey, b: GroupKey): number {
 }
 
 /** Apply one aggregate to the values of the rows. Missing values are ignored (count counts rows). */
+/** sum/avg ignore non-numeric and non-finite values instead of string-concatenating or propagating NaN. */
+function finiteNumbers(values: unknown[]): number[] {
+  return values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+}
+
 export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?: string): number | string | null {
   if (aggregate === 'count') return rows.length;
   const values = rows.map((r) => r.data[property as string]).filter((v) => v !== undefined && v !== null);
   switch (aggregate) {
     case 'count_distinct': return new Set(values.map(keyOf)).size;
-    case 'sum': return values.reduce((s: number, v) => s + (v as number), 0);
-    case 'avg': return values.length ? values.reduce((s: number, v) => s + (v as number), 0) / values.length : null;
+    case 'sum': return finiteNumbers(values).reduce((s, v) => s + v, 0);
+    case 'avg': { const nums = finiteNumbers(values); return nums.length ? nums.reduce((s, v) => s + v, 0) / nums.length : null; }
     case 'min':
     case 'max': {
       if (!values.length) return null;
