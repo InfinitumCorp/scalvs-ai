@@ -139,6 +139,15 @@ test('a configured queue accepts one step and a tick runs it without Bedrock', a
   ]);
 });
 
+test('enqueue rejects an array payload without sending anything to the queue', async () => {
+  enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({}); };
+  const response = await jobsPost(req('/api/jobs', { method: 'POST', body: { action: 'enqueue', kind: 'run', payload: ['x'] } }));
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});
+
 test('a tick releases a message that belongs to someone else', async () => {
   enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
   const targets = [];

@@ -44,7 +44,7 @@ export async function POST(request, env) {
 
 async function enqueue(body) {
   if (body.kind !== 'run' && body.kind !== 'forecast') return json({ error: 'Unknown job kind' }, 400);
-  if (!body.payload || typeof body.payload !== 'object') return json({ error: 'Missing payload' }, 400);
+  if (!body.payload || typeof body.payload !== 'object' || Array.isArray(body.payload)) return json({ error: 'Missing payload' }, 400);
   const envelope = {
     v: 1,
     jobId: randomId(),
