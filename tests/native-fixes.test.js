@@ -47,6 +47,13 @@ test('an HTML-only email reads as its text, not its stylesheet', async () => {
   assert.doesNotMatch(out, /color:red/);
 });
 
+test('a malformed header entry in an email does not break reading it', async () => {
+  const headers = [null, { value: 'x' }, { name: 'Subject', value: 'Hello' }];
+  const { out } = await withFetch(() => ({ payload: { mimeType: 'text/plain', headers, body: { data: b64('body text') } } }), () => tool('gmail_read').run('t', { id: 'a' }));
+  assert.match(out, /subject: Hello/);
+  assert.match(out, /body text/);
+});
+
 test('a busy Slack channel keeps the newest messages, oldest first', async () => {
   const messages = Array.from({ length: 30 }, (_, i) => ({ ts: String(1000 - i), user: 'u', text: `msg${30 - i} ${'x'.repeat(900)}` }));
   const { out } = await withFetch(() => ({ ok: true, messages }), () => tool('slack_read_channel').run('t', { channel: 'C' }));

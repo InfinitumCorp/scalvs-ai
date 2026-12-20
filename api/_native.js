@@ -102,7 +102,7 @@ const weekFrom = (from, to) => new Date(to || new Date(from || Date.now()).getTi
 
 // ---------- Google ----------
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
-const header = (msg, name) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+const header = (msg, name) => (Array.isArray(msg.payload?.headers) ? msg.payload.headers : []).find((h) => typeof h?.name === 'string' && h.name.toLowerCase() === name.toLowerCase())?.value || '';
 function gmailBody(part) {
   if (!part) return '';
   if (part.mimeType === 'text/plain' && part.body?.data) return fromB64url(part.body.data);
