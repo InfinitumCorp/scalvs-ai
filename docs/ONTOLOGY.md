@@ -170,6 +170,57 @@ deprecated metric and its replacement), `storeRevision` and `computedAt`.
 `dependencies(name)` lists the metrics, object types and `Type.property`
 columns a metric reads (input for lineage and impact analysis).
 
+## Lineage, provenance and impact (`lineage.ts`)
+
+`new LineageGraph(registry)` is a directed, acyclic graph of nodes addressed as
+`<kind>:<name>`:
+
+| Kind | Example | Where it comes from |
+| --- | --- | --- |
+| `source` | `source:hubspot.contacts` | declared |
+| `column` | `column:hubspot.contacts#email` | declared (its source must exist; gets a `contains` edge) |
+| `transform` | `transform:dedupe_contacts` | declared |
+| `object` | `object:Lead` | managed (registry) |
+| `field` | `field:Lead.status` | managed (registry) |
+| `link` | `link:works_at` | managed (registry) |
+| `metric` | `metric:conversion_rate` | managed (registry) |
+| `action` | `action:qualify_lead` | declared |
+| `consumer` | `consumer:agent/sales-copilot` | declared (agents, dashboards, exports) |
+
+Managed nodes and edges (object -> field, object -> link, object/field ->
+metric, metric -> metric for formulas) are rebuilt from the registry by
+`sync()`; call it after definitions change. They cannot be edited or removed
+directly, so ontology lineage never drifts from the definitions. If a property
+is removed, declared edges into it are dropped and returned by `sync()`.
+
+`declareNode(kind, name, { description, owner, tags, by })` and
+`addEdge(from, to, { note, by })` describe what feeds the ontology and what
+reads it. Only sensible directions are allowed: sources/columns are roots,
+consumers are sinks, nothing declared can point into a metric or link (those
+come only from definitions), and an edge that would create a cycle is refused
+(`cycle`). Every node and edge carries `createdAt` (nodes also `updatedAt`) and
+an optional `by`.
+
+Queries accept a node id, `Type` or `Type.property`:
+
+- `upstream(ref, { depth, kinds })` / `downstream(ref, ...)`: nearest first,
+  each with `distance` and the shortest `path`; `truncated` when the depth
+  limit (1-32) cut the walk.
+- `impact(ref)`: every downstream node grouped `byKind`, the
+  `affectedConsumers` (consumers and actions), `deprecated` dependents, and for
+  sources/columns/transforms the `records` whose provenance names them (a
+  source covers its columns; first 100 listed).
+
+Per-record provenance: `recordProvenance(type, id, { source, transform, at,
+by, note })` notes which source/column/transform produced a record;
+`provenanceOf(type, id)` returns it oldest first (newest 50 kept per record).
+
+Persistence: `toJSON()` stores only declared nodes, edges and provenance;
+`LineageGraph.fromJSON(snapshot, registry)` re-syncs from the registry and
+re-validates everything (so a tampered snapshot cannot add a metric, an illegal
+edge or a cycle). `saveLineage` / `loadLineage` keep it in KV under
+`ontology:<scope>:lineage` with the same revision check as `saveStore`.
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.
@@ -194,5 +245,6 @@ governed actions piece.
 
 Add types, links or metrics to `seed.ts` (or register them at runtime) and add a
 test in `tests/ontology-registry.test.js` (or `tests/ontology-store.test.js` for
-instance behaviour, `tests/ontology-metrics.test.js` for metric values). Never redefine an existing metric
+instance behaviour, `tests/ontology-metrics.test.js` for metric values,
+`tests/ontology-lineage.test.js` for lineage and impact). Never redefine an existing metric
 under a new name; update it so the change is versioned.
