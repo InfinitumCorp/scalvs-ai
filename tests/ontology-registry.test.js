@@ -274,3 +274,11 @@ test('matchesFilter: null/undefined fields count as missing and inherited keys a
   assert.equal(matchesFilter(o, { constructor: { exists: false } }), true);
   assert.equal(matchesFilter(o, { n: { lt: 3 } }), false);
 });
+
+test('matchesFilter: in/nin lists with non-primitive members never match', () => {
+  const o = { n: NaN, stage: 'a' };
+  assert.equal(matchesFilter(o, { n: { in: [NaN] } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: ['a', {}] } }), false);
+  assert.equal(matchesFilter(o, { stage: { nin: ['b', []] } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: ['a', null] } }), true);
+});
