@@ -65,6 +65,15 @@ test('durableSyncStore.read drops an invalid record returned by the object', asy
   assert.equal(await durableSyncStore(ns).read('k'), null);
 });
 
+test('durableSyncStore: a null or non-JSON object reply reads as no record and a write as not ok', async () => {
+  for (const reply of [() => Response.json(null), () => new Response('nope')]) {
+    const ns = { idFromName: (n) => n, get: () => ({ fetch: async () => reply() }) };
+    const store = durableSyncStore(ns);
+    assert.equal(await store.read('k'), null);
+    assert.notEqual((await store.write('k', null, {})).ok, true);
+  }
+});
+
 test('kvSyncStore: refuses bad entries and bases, strips unknown fields', async () => {
   const m = new Map();
   const env = { CONNECT: { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } } };

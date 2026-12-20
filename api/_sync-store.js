@@ -64,7 +64,9 @@ export function durableSyncStore(namespace) {
   const call = async (key, body) => {
     const res = await stub(key).fetch('https://sync-record/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(`sync record HTTP ${res.status}`);
-    return res.json();
+    // A body that is not an object (null, a string) is an empty answer: read finds no record, write reports not ok.
+    const out = await res.json().catch(() => null);
+    return out && typeof out === 'object' ? out : {};
   };
   return {
     atomic: true,
