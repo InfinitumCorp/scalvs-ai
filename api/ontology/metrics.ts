@@ -107,7 +107,7 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
     case 'count_distinct': return new Set(values.map(keyOf)).size;
     // Summing finite values can still overflow to Infinity; report that as null like formula ops do.
     case 'sum': return safeSum(finiteNumbers(values));
-    case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const t = safeSum(nums); if (t !== null) return divide(t, nums.length); const m = nums.reduce((acc, v) => acc + v / nums.length, 0); return Number.isFinite(m) ? m : null; }
+    case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const t = safeSum(nums); if (t !== null) return divide(t, nums.length); const k = Math.ceil(Math.log2(nums.length)); const m = (nums.reduce((acc, v) => acc + v * 2 ** -k, 0) / nums.length) * 2 ** k; return Number.isFinite(m) ? m : null; }
     case 'min':
     case 'max': {
       // NaN never compares true, so it would stick as the result; skip it.

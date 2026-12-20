@@ -286,3 +286,11 @@ test('groupBy honours scope: groups come only from rows the scope keeps, and unr
   const same = engine.evaluate('pipeline_value', { scope: { Campaign: { channel: 'ads' } } });
   assert.equal(same.value, engine.evaluate('pipeline_value').value);
 });
+
+test('aggregateRows: avg of several MAX_VALUE inputs stays representable while sum is null', () => {
+  const rows = [1, 2, 3].map(() => ({ data: { a: Number.MAX_VALUE } }));
+  assert.equal(aggregateRows(rows, 'sum', 'a'), null);
+  assert.ok(Math.abs(aggregateRows(rows, 'avg', 'a') / Number.MAX_VALUE - 1) < 1e-12);
+  const neg = [-Number.MAX_VALUE, -Number.MAX_VALUE].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(neg, 'avg', 'a'), -Number.MAX_VALUE);
+});
