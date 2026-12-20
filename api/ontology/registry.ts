@@ -167,7 +167,7 @@ function checkTags(tags: unknown, errors: string[]) {
   }
 }
 
-function checkPropertyDef(name: string, def: unknown, errors: string[]) {
+export function checkPropertyDef(name: string, def: unknown, errors: string[]) {
   if (!MEMBER_NAME.test(name)) { errors.push(`property "${name}": name must match ${MEMBER_NAME}`); return; }
   if (!isPlainObject(def)) { errors.push(`property "${name}": definition must be an object`); return; }
   const p = def as unknown as PropertyDef;
@@ -191,7 +191,7 @@ function checkPropertyDef(name: string, def: unknown, errors: string[]) {
   for (const k of Object.keys(p)) if (!allowed.includes(k)) errors.push(`property "${name}": unknown field "${k}"`);
 }
 
-function checkValue(prop: string, def: PropertyDef, value: unknown, errors: string[]): unknown {
+export function checkValue(prop: string, def: PropertyDef, value: unknown, errors: string[]): unknown {
   switch (def.type) {
     case 'string':
       if (typeof value !== 'string') { errors.push(`${prop}: expected string`); return value; }

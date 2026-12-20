@@ -4,11 +4,11 @@ A Databricks "Unity Ontology"-style semantic layer: define once how SCALVS.ai's
 business data connects and how its metrics are calculated, so AI agents stop
 guessing where to look and how to compute an answer.
 
-Status: the **registry**, the **domain seed** and the **object/link store** (with
-cardinality enforcement and KV persistence) are built and tested. Metric
-evaluation, lineage and impact analysis, governed
-actions with policies and audit log, the query engine and the HTTP / agent
-surface are being added one piece at a time; this document grows with them.
+Status: the **registry**, the **domain seed**, the **object/link store** (with
+cardinality enforcement and KV persistence), **metric evaluation**, **lineage and
+impact analysis**, **governed actions with policies and audit log** and the
+**policy-aware query engine** are built and tested. The HTTP / agent surface is
+being added next; this document grows with it.
 
 Code lives in `api/ontology/` (server-only: `src/` is copied to the public
 `dist/`). It is TypeScript using only erasable syntax, so Node 24 and Wrangler
@@ -19,6 +19,8 @@ run it directly, like `api/_conjure-engine.ts`.
 | `api/ontology/registry.ts` | `OntologyRegistry`: object types, link types, metrics, write validation, versions, snapshots |
 | `api/ontology/seed.ts` | SCALVS.ai's domain registered through the registry |
 | `api/ontology/store.ts` | `OntologyStore`: validated objects and links, cardinality, neighbours, listing, KV persistence |
+| `api/ontology/query.ts` | `QueryEngine`: policy-aware search, multi-hop traversal, path finding, scoped metric aggregation |
+| `tests/ontology-query.test.js` | Query engine tests (part of `npm test`) |
 | `tests/ontology-registry.test.js` | Registry tests (part of `npm test`) |
 | `tests/ontology-store.test.js` | Store and persistence tests (part of `npm test`) |
 
@@ -221,6 +223,96 @@ re-validates everything (so a tampered snapshot cannot add a metric, an illegal
 edge or a cycle). `saveLineage` / `loadLineage` keep it in KV under
 `ontology:<scope>:lineage` with the same revision check as `saveStore`.
 
+## Governed actions, policies and audit (`actions.ts`)
+
+Agents and people change ontology objects only through declared **Action Types**.
+Each action is bound to one object type and declares:
+
+- `parameters`: typed like object properties (`string`, `integer`, `enum`, ...,
+  with `min`/`max`/`values`/`required`). Unknown or missing parameters are refused.
+- `preconditions`: a filter the target object's current values must match.
+- `transition` (optional): a state machine on an enum property, e.g. the deal
+  pipeline only moves forward (`prospecting -> qualification -> proposal ->
+  negotiation -> closed_won`, any open stage may go to `closed_lost`).
+- `set`: target property -> `{ param }` or `{ value }`. The primary key can never
+  be set, and the resulting object is re-validated by the registry.
+
+`ActionCatalog.register` checks all of this against the registry (types must line
+up, enum values must be a subset, filter properties must exist) and bumps the
+action's version on re-registration.
+
+**Policies** (`PolicySet`) combine RBAC and ABAC:
+
+| Field | Meaning |
+| --- | --- |
+| `roles` | principal needs one of these roles |
+| `principal` | principal `kind`/attributes must match (`{ kind: 'agent' }`) |
+| `actions` | action names, `read`, or `*` |
+| `objectTypes` | object types covered |
+| `where` | row filter on the target; `"$principal.id"` / `"$principal.<attr>"` are substituted, an unknown attribute never matches |
+| `denyColumns` | columns this rule forbids writing (actions) or reading (`read`) |
+| `pii` | allow rules only: lets matching principals read `pii` properties |
+
+Deny overrides allow, and with no matching allow rule the answer is no.
+`decide()` returns the decision with matched rule ids and reasons; `redact()`
+applies row- and column-level read rules (and hides PII by default).
+
+**Running** (`ActionRunner`):
+
+- `plan()` / `apply(..., { dryRun: true })`: validates parameters, checks policy,
+  preconditions and transitions, and returns the planned property diff and the
+  object after the change. Nothing is written and nothing is audited. A denied
+  caller gets no object contents back.
+- `apply()`: denied calls are audited as `denied` and thrown as `forbidden`;
+  failed preconditions/transitions are audited as `rejected` and thrown as
+  `precondition_failed`; otherwise the object is patched (checked against its
+  current or the caller's `expectedVersion`) and audited as `committed` with the
+  diff and the new object version.
+- `toolDescriptors()`: one MCP-style tool per action (`ontology_action_<name>`)
+  with a JSON Schema for `objectId`, `params`, `dryRun` and `expectedVersion`.
+
+**Audit log** (`AuditLog`): append-only, entries are deep-frozen, and each one
+stores the SHA-256 of the previous entry (`prevHash`) and its own hash over its
+canonical JSON. `verify()` finds edited, dropped or reordered entries; snapshots
+that fail verification are refused on load. Appends are serialised so concurrent
+calls cannot fork the chain. `saveAudit`/`loadAudit` persist it in KV under
+`ontology:<scope>:audit`; a save only goes through when the stored chain is a
+prefix of the copy being saved, so entries can be added but never removed or
+rewritten, and an unreadable stored log is never overwritten.
+
+## Querying as a principal (`query.ts`)
+
+`new QueryEngine(store, policies)` answers reads for one principal (user,
+service or AI agent). Every object passes through `PolicySet.redact` first, so
+results only contain rows the principal may read, without denied columns and
+without PII unless a matching allow rule grants it.
+
+- `get(principal, type, id)`: the redacted object, or `null`. A missing object and
+  an unreadable one look the same.
+- `search(principal, type, { where, text, orderBy, desc, limit, offset })`: the
+  filter, the case-insensitive `text` match over string properties (1-200 chars)
+  and the ordering all run on the *redacted* row, so hidden columns cannot be
+  probed (filtering an agent's search by `owner` matches nothing). Filters are
+  validated against the object type; `limit` is capped at 500.
+- `neighbours(principal, type, id, { via })`: readable directly linked objects.
+- `traverse(principal, type, id, { via, depth, types, maxNodes })`: breadth-first
+  multi-hop walk (depth 1-6, default 2; up to 2000 objects, default 200) over
+  link names or inverse names in the direction they imply. Each node carries its
+  `depth` and the `path` of link names that reached it; each edge is listed once;
+  `truncated` reports the size cap. `types` filters the result, not the walk.
+- `paths(principal, from, to, { via, maxDepth, maxPaths })`: simple paths (no
+  repeated object), shortest first, by iterative deepening (max 6 hops, 100 paths,
+  20,000 neighbour expansions).
+- `aggregate(principal, metric, { scope, groupBy, explain })`: runs the canonical
+  `MetricEngine` over the principal's readable rows only (a seller's
+  `pipeline_value` is the sum of *their* open deals). If the metric's
+  properties, its filters, the `groupBy` property or a `scope` filter touch a
+  column hidden from the principal on any readable row, the call fails with
+  `forbidden` instead of leaking it through a total.
+
+Traversal and path finding never reveal or pass through an object the principal
+cannot read; an unreadable start or end object is `not_found`.
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.
@@ -238,13 +330,26 @@ Metrics:
 | `customer_lifetime_value` | sum of closed_won `Deal.amount` / distinct companies with a closed_won deal |
 | `cost_per_acquisition` | sum of `Campaign.spend` / sum of `Campaign.acquisitions`, non-draft campaigns |
 
-Actions `qualify_lead`, `assign_owner` and `advance_deal_stage` arrive with the
-governed actions piece.
+Actions:
+
+| Action | Target | Effect | Guard |
+| --- | --- | --- | --- |
+| `qualify_lead` | Lead | `status = qualified`, `score = score` (0-100) | status is `new` or `contacted` |
+| `assign_owner` | Lead | `owner = owner` | lead not converted |
+| `advance_deal_stage` | Deal | `stage = stage` | open deal, forward-only transition |
+
+Default policies (`POLICY_RULES`): admins can do everything and read PII; sellers
+read and act on leads/deals they own; sales managers assign owners; AI agents
+(`kind: 'agent'`) can read leads without PII or the owner column and can qualify
+leads; converted leads are locked for `qualify_lead` and `assign_owner`.
 
 ## Extending
 
 Add types, links or metrics to `seed.ts` (or register them at runtime) and add a
 test in `tests/ontology-registry.test.js` (or `tests/ontology-store.test.js` for
 instance behaviour, `tests/ontology-metrics.test.js` for metric values,
-`tests/ontology-lineage.test.js` for lineage and impact). Never redefine an existing metric
+`tests/ontology-lineage.test.js` for lineage and impact, `tests/ontology-actions.test.js`
+for actions, policies and the audit log, `tests/ontology-query.test.js` for search, traversal
+and scoped aggregation). New actions go in `ACTION_TYPES`, new rules in
+`POLICY_RULES`; prefer a narrow allow rule plus a deny rule over widening an existing one. Never redefine an existing metric
 under a new name; update it so the change is versioned.
