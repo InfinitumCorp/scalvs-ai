@@ -78,7 +78,14 @@ async function api(token, url, init = {}) {
   if (!r.ok) throw new Error(`${new URL(url).hostname} answered ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
   return r;
 }
-const getJson = async (token, url, init) => (await api(token, url, init)).json();
+// A 200 that is not a JSON object (an HTML proxy page, a JSON null) is an unreadable reply, said plainly
+// instead of surfacing as a SyntaxError or "Cannot read properties of null" from the caller.
+const getJson = async (token, url, init) => {
+  const r = await api(token, url, init);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== 'object') throw new Error(`${new URL(url).hostname} sent an unreadable reply (HTTP ${r.status})`);
+  return data;
+};
 
 const b64urlUtf8 = (text) => {
   const bytes = new TextEncoder().encode(text);

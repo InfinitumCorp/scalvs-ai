@@ -66,3 +66,13 @@ test('a non-JSON or null Slack reply is a readable error, not a SyntaxError/Type
     assert.match(String(out?.message ?? out), /Slack: unreadable reply/);
   }
 });
+
+test('a JSON null or non-JSON 200 from a provider reads as an unreadable reply, not a TypeError', async () => {
+  for (const body of ['null', '<html>proxy</html>']) {
+    await assert.rejects(
+      withFetch(() => body, () => tool('gmail_search').run('t', { query: 'x' })),
+      (e) => /gmail\.googleapis\.com sent an unreadable reply \(HTTP 200\)/.test(e.message),
+      body,
+    );
+  }
+});
