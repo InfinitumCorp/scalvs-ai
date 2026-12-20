@@ -75,3 +75,17 @@ test('a redirect loop stops', async () => {
     assert.equal(seen.filter((u) => u.endsWith('/a')).length, 6);
   });
 });
+
+test('a corrupt crawl cache entry is a miss and the page is fetched', async () => {
+  const realCaches = globalThis.caches;
+  Object.defineProperty(globalThis, 'caches', { configurable: true, writable: true, value: { default: { match: async () => new Response('"junk"'), put: async () => {} } } });
+  try {
+    await withWeb({ 'https://corrupt-cache.test/p': page }, async () => {
+      const out = await fetchPage('https://corrupt-cache.test/p', {});
+      assert.notEqual(out.cached, true);
+      assert.equal(out.url, 'https://corrupt-cache.test/p');
+    });
+  } finally {
+    if (realCaches === undefined) delete globalThis.caches; else globalThis.caches = realCaches;
+  }
+});

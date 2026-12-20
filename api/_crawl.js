@@ -309,7 +309,9 @@ const cacheKey = (url) => `https://crawl-cache.scalvs.app/v1?u=${encodeURICompon
 async function cached(url) {
   try {
     const res = await globalThis.caches?.default?.match(cacheKey(url));
-    return res ? await res.json() : null;
+    const page = res ? await res.json() : null;
+    // A corrupt entry (a string, number, array) is a miss, not a page to spread into a result.
+    return page && typeof page === 'object' && !Array.isArray(page) ? page : null;
   } catch { return null; }
 }
 function remember(url, page, waitUntil) {
