@@ -90,8 +90,9 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
   const values = rows.map((r) => r.data[property as string]).filter((v) => v !== undefined && v !== null);
   switch (aggregate) {
     case 'count_distinct': return new Set(values.map(keyOf)).size;
-    case 'sum': return finiteNumbers(values).reduce((s, v) => s + v, 0);
-    case 'avg': { const nums = finiteNumbers(values); return nums.length ? nums.reduce((s, v) => s + v, 0) / nums.length : null; }
+    // Summing finite values can still overflow to Infinity; report that as null like formula ops do.
+    case 'sum': { const t = finiteNumbers(values).reduce((s, v) => s + v, 0); return Number.isFinite(t) ? t : null; }
+    case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const a = nums.reduce((s, v) => s + v, 0) / nums.length; return Number.isFinite(a) ? a : null; }
     case 'min':
     case 'max': {
       // NaN never compares true, so it would stick as the result; skip it.

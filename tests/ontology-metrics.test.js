@@ -211,3 +211,9 @@ test('compareKeys: NaN sorts last among numbers, null after all, 1 vs "1" is det
   assert.equal(compareKeys(1, '1'), -compareKeys('1', 1));
   assert.notEqual(compareKeys(1, '1'), 0);
 });
+
+test('aggregateRows: sum/avg return null when finite inputs overflow', () => {
+  const rows = [{ data: { a: Number.MAX_VALUE } }, { data: { a: Number.MAX_VALUE } }];
+  assert.equal(aggregateRows(rows, 'sum', 'a'), null);
+  assert.equal(aggregateRows(rows, 'avg', 'a'), null);
+});
