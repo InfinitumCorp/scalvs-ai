@@ -34,7 +34,7 @@ export async function postQueued(kind, payload, { signal, token } = {}) {
     });
     const data = await tickRes.json().catch(() => ({}));
     if (data.status === 'pending') {
-      await sleep(200, signal);
+      if (attempt < 4) await sleep(200, signal);
       continue;
     }
     if (data.status === 'done') return { res: new Response(null, { status: 200 }), data: data.result };

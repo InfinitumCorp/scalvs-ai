@@ -78,6 +78,18 @@ test('pending ticks are retried, and five pending ticks give up with null', asyn
   });
 });
 
+test('giving up after the last pending tick does not wait another interval', async () => {
+  await withFetch([json({ jobId: 'j', claim: 'c' }), ...Array.from({ length: 5 }, () => json({ status: 'pending' }))], async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    let waits = 0;
+    globalThis.setTimeout = (fn) => { waits++; return realSetTimeout(fn, 0); };
+    try {
+      assert.equal(await postQueued('k', {}), null);
+    } finally { globalThis.setTimeout = realSetTimeout; }
+    assert.equal(waits, 4, 'waits between the five ticks, none after the last');
+  });
+});
+
 test('an aborted signal stops the pending wait', async () => {
   const ac = new AbortController();
   await withFetch([json({ jobId: 'j', claim: 'c' }), json({ status: 'pending' })], async () => {
