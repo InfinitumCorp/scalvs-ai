@@ -10,7 +10,9 @@ const UA = 'SCALVS.ai-plugins/1.0 (+https://scalvs.app)';
 async function getJson(url) {
   const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  // A null, array or scalar answer reads as an empty object so callers' property reads never throw.
+  const data = await res.json();
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
 }
 
 // ---------- calculator: a small recursive-descent parser (Workers forbid eval) ----------
@@ -79,7 +81,7 @@ export const PLUGINS = [
         for (let n = words.length; n >= 1 && !p; n--) {
           const geo = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=10&name=${encodeURIComponent(words.slice(0, n).join(' '))}`);
           const rest = words.slice(n).join(' ').toLowerCase();
-          const list = geo.results || [];
+          const list = Array.isArray(geo.results) ? geo.results.filter((r) => r && typeof r === 'object') : [];
           p = (rest && list.find((r) => [r.admin1, r.country, r.country_code].some((x) => x && (x.toLowerCase() === rest || x.toLowerCase().startsWith(rest))))) || list[0] || null;
         }
         if (!p) return `No place found for "${place}".`;

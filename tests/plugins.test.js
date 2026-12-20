@@ -127,3 +127,16 @@ test('read_url decodes entities once, in the title and the text', async () => {
   assert.match(out, /^Title: Tom & Jerry — guide\n/);
   assert.match(out, /Write &lt; for a less-than sign\. Café …/);
 });
+
+test('weather and wikipedia answer plainly when the upstream replies null or with a non-array result list', async () => {
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = replyWith(() => null);
+    assert.match(await pluginTools(['weather'])[0].run({ place: 'Oslo' }), /No place found for "Oslo"/);
+    assert.match(await pluginTools(['wikipedia'])[0].run({ topic: 'Oslo' }), /No Wikipedia article found/);
+    globalThis.fetch = replyWith(() => ({ results: 'nope' }));
+    assert.match(await pluginTools(['weather'])[0].run({ place: 'Oslo' }), /No place found for "Oslo"/);
+    globalThis.fetch = replyWith(() => ({ results: [null, 3] }));
+    assert.match(await pluginTools(['weather'])[0].run({ place: 'Oslo' }), /No place found for "Oslo"/);
+  } finally { globalThis.fetch = real; }
+});
