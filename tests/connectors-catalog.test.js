@@ -44,3 +44,8 @@ test('isReadOnlyTool tolerates missing or malformed tools', () => {
   assert.equal(isReadOnlyTool({}), false);
   assert.equal(isReadOnlyTool({ name: 42 }), false);
 });
+
+test('isReadOnlyTool: a read verb must end a word (checkout, listen are not reads; getIssue is)', () => {
+  for (const n of ['checkout', 'listen_to_events', 'showcase', 'getaway', 'askew']) assert.equal(isReadOnlyTool({ name: n }), false, n);
+  for (const n of ['getIssue', 'GetIssue', 'list-repos', 'notion-fetch', 'check']) assert.equal(isReadOnlyTool({ name: n }), true, n);
+});

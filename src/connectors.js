@@ -59,12 +59,14 @@ export const CATALOG = [
 export const findConnector = (id) => CATALOG.find((c) => c.id === id);
 
 // Read-only tools are on for agents by default; anything that writes starts off.
-const READ_VERBS = /^(get|list|search|read|fetch|find|query|retrieve|describe|lookup|view|show|count|resolve|ask|browse|check)/i;
+// The verb must end a word (get_x, getIssue, get-x), so "checkout", "listen" or "showcase" are not read tools.
+const READ_VERBS = /^(?:get|list|search|read|fetch|find|query|retrieve|describe|lookup|view|show|count|resolve|ask|browse|check)(?![a-z])/;
+const isReadName = (n) => READ_VERBS.test(n.charAt(0).toLowerCase() + n.slice(1));
 export function isReadOnlyTool(tool) {
   const a = tool?.annotations || {};
   if (typeof a.readOnlyHint === 'boolean') return a.readOnlyHint;
   if (typeof tool?.readOnly === 'boolean') return tool.readOnly;
   const name = String(tool?.name || '');
   // also matches prefixed names such as "notion-search" or "gmail_read"
-  return READ_VERBS.test(name) || READ_VERBS.test(name.replace(/^[a-z0-9]+[_-]/i, ''));
+  return isReadName(name) || isReadName(name.replace(/^[a-z0-9]+[_-]/i, ''));
 }
