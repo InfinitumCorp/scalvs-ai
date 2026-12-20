@@ -266,3 +266,15 @@ test('aggregateRows: count_distinct separates 1 from "1", true from "true", and 
   const rows = vals.map((a) => ({ data: { a } }));
   assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 5);
 });
+
+test('groupBy on a json property is rejected, and', () => {
+  const now = fixedClock();
+  const reg = seedRegistry(undefined, { now });
+  reg.registerObjectType({ name: 'Doc', primaryKey: 'id', properties: { id: { type: 'string' }, meta: { type: 'json' } } });
+  reg.registerMetric({ name: 'doc_count', description: 'Docs', computation: { kind: 'aggregate', objectType: 'Doc', aggregate: 'count' } });
+  const s = new OntologyStore(reg, { now });
+  s.upsertObject('Doc', { id: 'a', meta: { x: 1 } });
+  const engine = new MetricEngine(s);
+  assert.throws(() => engine.evaluate('doc_count', { groupBy: 'meta' }), code('invalid_query'));
+  assert.equal(engine.evaluate('doc_count').value, 1);
+});
