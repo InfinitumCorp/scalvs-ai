@@ -351,3 +351,15 @@ test('non-string and prototype-named metrics, scope types and groupBy names are 
   assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 'constructor' }), code('invalid_query'));
   assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 'toString' }), code('invalid_query'));
 });
+
+test('dependencies: properties inside $or/$and/$not where clauses are reported, deduplicated and sorted', () => {
+  const { s, engine } = make();
+  s.registry.registerMetric({ name: 'complex_where', description: 'Deals matching a nested filter.',
+    computation: { kind: 'aggregate', objectType: 'Deal', aggregate: 'sum', property: 'amount',
+      where: { $or: [{ stage: 'closed_won' }, { $and: [{ owner: 'ann' }, { $not: { companyId: 'c2' } }] }] } } });
+  assert.deepEqual(engine.dependencies('complex_where'), {
+    metrics: [], objectTypes: ['Deal'], properties: ['Deal.amount', 'Deal.companyId', 'Deal.owner', 'Deal.stage'],
+  });
+  // The nested filter also evaluates: closed_won (10000+2000+6000+700) or ann && not c2 (5000, 9999).
+  assert.equal(engine.evaluate('complex_where').value, 18700 + 5000 + 9999);
+});
