@@ -206,6 +206,7 @@ async function runSearch(thread, turn) {
         if (!line) continue;
         let evt;
         try { evt = JSON.parse(line.slice(5)); } catch { continue; }
+        if (!evt || typeof evt !== 'object') continue; // `data: null` / a bare number is junk, not a failure
         if (evt.type === 'status') turn.stage = ((Object.hasOwn(STAGES, evt.stage) && STAGES[evt.stage]) || (() => ''))(evt);
         else if (evt.type === 'queries') turn.queries = list(evt.queries);
         else if (evt.type === 'sources') turn.sources = sourceList(evt.sources);
