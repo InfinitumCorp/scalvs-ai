@@ -158,7 +158,7 @@ async function execute(env, a) {
   let result;
   try {
     const res = await run.POST(req, env);
-    const data = await res.json();
+    const data = (await res.json().catch(() => null)) || {}; // a non-JSON or null reply is a failed run, not a TypeError message
     result = res.ok && data.output ? { at: Date.now(), ok: true, output: String(data.output).slice(0, 20000), shots: (data.shots || []).slice(-2) }
       : { at: Date.now(), ok: false, error: data.error || `Failed (${res.status})` };
   } catch (e) {
