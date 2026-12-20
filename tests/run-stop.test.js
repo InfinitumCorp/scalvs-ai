@@ -105,3 +105,11 @@ test('generate: a non-JSON Claude reply is a readable error, not a SyntaxError',
     await assert.rejects(generate({ env: {}, key: 'k', system: 's', user: 'u' }), /not valid JSON/);
   }
 });
+
+test('the Claude tool loop: a non-JSON reply is a readable error, not a SyntaxError', async () => {
+  delete process.env.GEMINI_API_KEY; delete process.env.GOOGLE_API_KEY;
+  for (const body of ['<html>bad gateway</html>', 'null']) {
+    globalThis.fetch = async () => new Response(body, { status: 200 });
+    await assert.rejects(runToolLoop({ env: {}, key: 'k', system: 's', user: 'u', tools: [tool({}, { count: 0 })] }), /not valid JSON/);
+  }
+});

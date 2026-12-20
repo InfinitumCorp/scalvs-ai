@@ -333,7 +333,8 @@ async function runTask(request, env) {
 
     if (stream) return relayStream(upstream);
 
-    const data = await upstream.json();
+    const data = await upstream.json().catch(() => null);
+    if (!data || typeof data !== 'object') return json({ error: 'The model returned an unreadable reply. Please retry.' }, 502);
     const output = (Array.isArray(data.content) ? data.content : [])
       .filter((block) => block?.type === 'text' && typeof block.text === 'string')
       .map((block) => block.text)
@@ -462,7 +463,8 @@ async function runOpenWeights(system, user, stream, signal) {
     if (stream) return new Response(relayOpenWeightsStream(upstream.body, model), {
       headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
     });
-    const data = await upstream.json();
+    const data = await upstream.json().catch(() => null);
+    if (!data || typeof data !== 'object') return json({ error: 'The model returned an unreadable reply. Please retry.' }, 502);
     const output = openWeightsResultText(data);
     if (!output) return json({ error: 'The model returned no text. Please retry.' }, 502);
     return json({ mode: 'live', model, output, usage: data.usage || null });
@@ -583,7 +585,8 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal, google = fa
       });
     }
     if (!res.ok) throw new Error(`Model request failed (${res.status})`);
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object') throw new Error('Model reply was not valid JSON');
     const msg = data.choices?.[0]?.message ?? {};
     const calls = (msg.tool_calls ?? [])
       .map((c) => {
@@ -635,7 +638,8 @@ export async function runToolLoop({ env, key, system, user, tools, signal }) {
         body: JSON.stringify({ model, max_tokens: 2000, system, messages, tools: defs, ...(round < MAX_TOOL_ROUNDS ? {} : { tool_choice: { type: 'none' } }) }),
       });
       if (!res.ok) throw new Error(`Model request failed (${res.status})`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data !== 'object') throw new Error('Model reply was not valid JSON');
       const content = Array.isArray(data.content) ? data.content : [];
       const calls = content.filter((b) => b.type === 'tool_use');
       if (data.stop_reason !== 'tool_use' || !calls.length) {
