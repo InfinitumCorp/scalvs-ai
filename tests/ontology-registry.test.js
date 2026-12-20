@@ -299,3 +299,15 @@ test('matchesFilter: nested $or/$and/$not compose and propagate malformed member
   assert.equal(matchesFilter(o, { $or: [{ $and: [{ stage: 'a' }, { amount: { gt: 10 } }] }, { $not: { $and: [] } }] }), false);
   assert.equal(matchesFilter(o, { $and: [{ stage: 'a' }, { $or: ['x'] }] }), false);
 });
+
+test('matchesFilter: empty in/nin lists, ne on missing keys, and infinite/NaN range bounds', () => {
+  const o = { amount: 10, note: null };
+  assert.equal(matchesFilter(o, { amount: { in: [] } }), false);
+  assert.equal(matchesFilter(o, { amount: { nin: [] } }), true);
+  assert.equal(matchesFilter(o, { missing: { ne: 1 } }), true);
+  assert.equal(matchesFilter(o, { note: { eq: null } }), true);
+  assert.equal(matchesFilter(o, { note: { ne: null } }), false);
+  assert.equal(matchesFilter(o, { amount: { lt: Infinity } }), true);
+  assert.equal(matchesFilter(o, { amount: { gt: Infinity } }), false);
+  assert.equal(matchesFilter(o, { amount: { gt: NaN } }), false);
+});
