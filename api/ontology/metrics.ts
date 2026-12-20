@@ -96,7 +96,10 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
     case 'min':
     case 'max': {
       // NaN never compares true, so it would stick as the result; skip it.
-      const cmp = values.filter((v) => !(typeof v === 'number' && Number.isNaN(v)));
+      // Mixed number/string columns: < and > across types are always false (order-dependent), so numbers win.
+      const nonNan = values.filter((v) => !(typeof v === 'number' && Number.isNaN(v)));
+      const nums = nonNan.filter((v) => typeof v === 'number');
+      const cmp = nums.length ? nums : nonNan.filter((v) => typeof v === 'string');
       if (!cmp.length) return null;
       let best = cmp[0] as number | string;
       for (const v of cmp) if (aggregate === 'min' ? (v as number | string) < best : (v as number | string) > best) best = v as number | string;

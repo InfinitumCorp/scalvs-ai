@@ -224,3 +224,13 @@ test('divide: overflowing quotients and zero denominators return null', () => {
   assert.equal(divide('1', 2), null);
   assert.equal(divide(9, 3), 3);
 });
+
+test('aggregateRows: min/max over mixed number/string values are independent of row order', () => {
+  const a = [{ data: { a: 'x' } }, { data: { a: 5 } }, { data: { a: 2 } }];
+  const b = [...a].reverse();
+  for (const rows of [a, b]) {
+    assert.equal(aggregateRows(rows, 'min', 'a'), 2);
+    assert.equal(aggregateRows(rows, 'max', 'a'), 5);
+  }
+  assert.equal(aggregateRows([{ data: { a: 'b' } }, { data: { a: 'a' } }], 'min', 'a'), 'a');
+});
