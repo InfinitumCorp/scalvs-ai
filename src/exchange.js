@@ -104,7 +104,8 @@ export function collect(state, ex, options) {
   ex.seen ??= [];
   const seen = new Set(ex.seen);
   const add = (cat, n) => { ex.points[cat] = (ex.points[cat] || 0) + n; };
-  const credit = (id, kind, fn) => { const k = `${id}:${kind}`; if (!seen.has(k)) { seen.add(k); fn(); } };
+  const live = new Set(); // keys of items still in state: never trimmed, or they would be credited again
+  const credit = (id, kind, fn) => { const k = `${id}:${kind}`; live.add(k); if (!seen.has(k)) { seen.add(k); fn(); } };
   const items = [
     ...(state.runs || []).filter((r) => contributesToExchange(r.product, 'SCALVS.ai'))
       .map((r) => ({ id: r.id, done: r.status === 'completed', text: r.task, usage: 3 })),
@@ -120,7 +121,8 @@ export function collect(state, ex, options) {
   }
   if (items.length) credit('account', 'region', () => add('region', 1));
   if (options?.geoEnabled === true) applyGeoPolicy(ex, options.geo, true);
-  ex.seen = [...seen].slice(-500);
+  // Old keys are trimmed to 500, but keys of runs and forecasts that still exist are always kept.
+  ex.seen = [...[...seen].filter((k) => !live.has(k)).slice(-500), ...live];
   return ex.points;
 }
 

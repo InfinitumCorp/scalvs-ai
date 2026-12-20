@@ -69,6 +69,15 @@ test('activity is credited once, and pruning old runs keeps earned points', () =
   assert.equal(ex.points.usage, 3, 'removing the run does not remove points');
 });
 
+test('a long history is not credited again when the seen list is trimmed', () => {
+  const ex = emptyExchange();
+  const runs = Array.from({ length: 400 }, (_, i) => run(`r${i}`, 'Write a post'));
+  const first = { ...collect(state(runs), ex) };
+  assert.equal(first.usage, 400 * 3);
+  assert.deepEqual(collect(state(runs), ex), first, 'a second pass over the same runs adds nothing');
+  assert.deepEqual(collect(state(runs), ex), first);
+});
+
 test('a military edition run never contributes, even beside a normal run', () => {
   assert.equal(contributesToExchange('SCALVS.ai'), true);
   assert.equal(contributesToExchange(undefined, 'SCALVS.ai'), true);
