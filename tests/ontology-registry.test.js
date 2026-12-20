@@ -242,3 +242,10 @@ test('matchesFilter: malformed sub-filters (null, scalar, array) never match', (
   assert.equal(matchesFilter(o, null), false);
   assert.equal(matchesFilter(o, {}), true);
 });
+
+test('matchesFilter: unknown condition operators (typos) never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { a: { gtt: 0 } }), false);
+  assert.equal(matchesFilter(o, { a: { eq: 1, bogus: true } }), false);
+  assert.equal(matchesFilter(o, { a: { gte: 1 } }), true);
+});
