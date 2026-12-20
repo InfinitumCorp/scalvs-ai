@@ -176,3 +176,15 @@ test('CID_ISSUER can list several issuers: each token checks against its own, an
   assert.equal(await v(await main.sign({ iss: 'https://evil.example/realms/cumulus' })), null);
   assert.equal(await v('not.a.token'), null);
 });
+
+test('the Cumulus://ID verifier answers null, not a crash, when the issuer returns non-JSON or null bodies', async () => {
+  const { jwk, sign } = await issuer();
+  const token = await sign();
+  const certsOk = (url) => url.endsWith('/certs');
+  for (const body of ['<html>502</html>', 'null', '']) {
+    const badCerts = createCidVerifier({ fetch: async () => new Response(body) });
+    assert.equal(await badCerts(token), null, `certs body ${JSON.stringify(body)}`);
+    const badUserinfo = createCidVerifier({ fetch: async (url) => (certsOk(url) ? new Response(JSON.stringify({ keys: [jwk] })) : new Response(body)) });
+    assert.equal(await badUserinfo(token), null, `userinfo body ${JSON.stringify(body)}`);
+  }
+});
