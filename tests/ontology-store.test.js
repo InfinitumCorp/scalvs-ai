@@ -231,3 +231,15 @@ test('saveStore: oversized snapshot is rejected without writing; corrupt stored 
   assert.equal(ok.revision >= 1, true);
   assert.equal((await loadStore(kv, 'corrupt')).count() > 0, true);
 });
+
+test('fromJSON: null/empty/mistyped snapshot entries raise OntologyError, never a raw TypeError', () => {
+  const good = populate(make()).toJSON();
+  const attempt = (mut) => { const s = structuredClone(good); mut(s); return () => OntologyStore.fromJSON(s); };
+  const typed = (e) => e instanceof OntologyError;
+  assert.throws(attempt((s) => { s.objects.push(null); }), typed);
+  assert.throws(attempt((s) => { s.links.push(null); }), typed);
+  assert.throws(attempt((s) => { s.links.push({}); }), typed);
+  assert.throws(attempt((s) => { s.links.push({ link: 'works_at', sourceType: 5, sourceId: {}, targetType: 'Company', targetId: 'c1' }); }), typed);
+  assert.throws(attempt((s) => { s.registry = null; }), code('invalid_snapshot'));
+  assert.throws(() => OntologyStore.fromJSON(null), code('invalid_snapshot'));
+});
