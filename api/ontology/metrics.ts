@@ -61,7 +61,14 @@ export interface MetricResult {
 export const MAX_FORMULA_DEPTH = 16;
 
 const NULL_KEY = '\u0000null';
-const keyOf = (v: unknown): string => (v === undefined || v === null ? NULL_KEY : `${typeof v}:${String(v)}`);
+function keyOf(v: unknown): string {
+  if (v === undefined || v === null) return NULL_KEY;
+  // String(obj) is '[object Object]' for every object, which would collapse distinct values.
+  if (typeof v === 'object') {
+    try { return `object:${JSON.stringify(v)}`; } catch { return `object:${String(v)}`; }
+  }
+  return `${typeof v}:${String(v)}`;
+}
 
 export function compareKeys(a: GroupKey, b: GroupKey): number {
   if (a === b) return 0;

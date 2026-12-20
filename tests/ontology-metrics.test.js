@@ -234,3 +234,8 @@ test('aggregateRows: min/max over mixed number/string values are independent of 
   }
   assert.equal(aggregateRows([{ data: { a: 'b' } }, { data: { a: 'a' } }], 'min', 'a'), 'a');
 });
+
+test('aggregateRows: count_distinct tells distinct object values apart', () => {
+  const rows = [{ data: { a: { x: 1 } } }, { data: { a: { x: 2 } } }, { data: { a: { x: 1 } } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 2);
+});
