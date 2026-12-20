@@ -230,12 +230,13 @@ function checkValue(prop: string, def: PropertyDef, value: unknown, errors: stri
 
 /** Does `object` satisfy `filter`? Missing properties never satisfy comparisons. */
 export function matchesFilter(object: Record<string, unknown>, filter: Filter | undefined): boolean {
-  if (!filter) return true;
+  if (filter === undefined) return true;
+  if (!isPlainObject(filter)) return false; // malformed sub-filter (null, string, array...) never matches
   for (const [key, cond] of Object.entries(filter)) {
     if (cond === undefined) continue;
     if (key === '$or') { if (!Array.isArray(cond) || !cond.some((f: Filter) => matchesFilter(object, f))) return false; continue; }
     if (key === '$and') { if (!Array.isArray(cond) || !cond.every((f: Filter) => matchesFilter(object, f))) return false; continue; }
-    if (key === '$not') { if (matchesFilter(object, cond as Filter)) return false; continue; }
+    if (key === '$not') { if (!isPlainObject(cond) || matchesFilter(object, cond as Filter)) return false; continue; }
     const has = Object.hasOwn(object, key) && object[key] !== undefined && object[key] !== null;
     const value = has ? object[key] : null;
     const c: Condition = isPrimitive(cond) ? { eq: cond } : (cond as Condition);
