@@ -51,3 +51,8 @@ test('connectorMode stays simulated for unknown ids or unconfigured servers', ()
   assert.deepEqual(connectorMode({ configured: true, connectors: {} }, 'slack', true), { mode: 'simulated', on: true });
   assert.deepEqual(connectorMode(null, 'gmail', 0), { mode: 'simulated', on: false });
 });
+
+test('googlePost falls back to the status message when an error body is JSON null', async () => {
+  globalThis.fetch = async () => new Response('null', { status: 502 });
+  await assert.rejects(googlePost('p', {}), /Request failed \(502\)/);
+});
