@@ -77,3 +77,12 @@ test('readUpTo stops reading at the byte limit even when the size was misreporte
   assert.equal(text.length, 2500);
   assert.ok(pulled < 10, `pulled ${pulled} chunks`);
 });
+
+test('a null or non-JSON 200 reply is a readable error, not a crash', async () => {
+  for (const body of ['null', 'not json']) {
+    const fetch = async () => new Response(body, { status: 200 });
+    const [list, read] = driveTools(signedIn, env, { agent, fetch });
+    await assert.rejects(list.run({}), /could not be read/);
+    await assert.rejects(read.run({ fileId: 'f1' }), /could not be read/);
+  }
+});

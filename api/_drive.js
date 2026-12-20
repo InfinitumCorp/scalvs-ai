@@ -49,6 +49,12 @@ export function driveTools(request, env, { agent, fetch: fetchImpl = fetch } = {
     if (!res.ok) throw new Error(`Cumulus://Cloud answered HTTP ${res.status}.`);
     return res;
   };
+  // A 200 with a non-JSON or `null` body is an upstream fault, not a crash.
+  const callJson = async (path) => {
+    const data = await (await call(path)).json().catch(() => null);
+    if (!data || typeof data !== 'object') throw new Error('Cumulus://Cloud sent a reply that could not be read.');
+    return data;
+  };
 
   return [
     {
@@ -57,7 +63,7 @@ export function driveTools(request, env, { agent, fetch: fetchImpl = fetch } = {
       inputSchema: { type: 'object', properties: { folderId: { type: 'string', description: 'Folder id from an earlier listing; omit for the top level.' } } },
       run: async ({ folderId } = {}) => {
         if (folderId && !ID.test(folderId)) return 'That folder id is not valid.';
-        const data = await (await call(`/v1/list?limit=100${folderId ? `&folderId=${encodeURIComponent(folderId)}` : ''}`)).json();
+        const data = await callJson(`/v1/list?limit=100${folderId ? `&folderId=${encodeURIComponent(folderId)}` : ''}`);
         const folders = (data.folders || []).map((f) => `- [folder] ${f.name} (id ${f.id})`);
         const files = (data.files || []).map((f) => `- ${f.name} (id ${f.id}, ${f.mediaType}, ${size(Number(f.size) || 0)}${f.encrypted ? ', end-to-end encrypted' : ''})`);
         const more = data.nextFile || data.nextFolder ? '\n(More items exist; only the first 100 of each are shown.)' : '';
@@ -70,7 +76,7 @@ export function driveTools(request, env, { agent, fetch: fetchImpl = fetch } = {
       inputSchema: { type: 'object', properties: { fileId: { type: 'string' } }, required: ['fileId'] },
       run: async ({ fileId } = {}) => {
         if (!ID.test(String(fileId || ''))) return 'That file id is not valid.';
-        const { file } = await (await call(`/v1/files/${encodeURIComponent(fileId)}`)).json();
+        const { file } = await callJson(`/v1/files/${encodeURIComponent(fileId)}`);
         if (!file) return 'No such file.';
         if (file.encrypted) return `${file.name} is end-to-end encrypted; only the person's own devices can open it.`;
         if (!TEXT_TYPES.test(file.mediaType || '')) return `${file.name} is ${file.mediaType}; only text files can be read here.`;
