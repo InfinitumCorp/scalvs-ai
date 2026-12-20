@@ -341,3 +341,13 @@ test('compareKeys: mixed number/string keys form a total order (numbers first, n
   assert.deepEqual([ '1a', 10, 9, null, '9' ].sort(compareKeys), [9, 10, '1a', '9', null]);
   assert.deepEqual([9, '1a', 10].sort(compareKeys), [10, 9, '1a'].sort(compareKeys));
 });
+
+test('non-string and prototype-named metrics, scope types and groupBy names are rejected as invalid, not resolved', () => {
+  const { engine } = make();
+  for (const n of [undefined, null, 5, {}, '__proto__', 'constructor', 'toString']) {
+    assert.throws(() => engine.evaluate(n), code('not_found'));
+  }
+  assert.throws(() => engine.evaluate('pipeline_value', { scope: { constructor: {} } }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 'constructor' }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 'toString' }), code('invalid_query'));
+});
