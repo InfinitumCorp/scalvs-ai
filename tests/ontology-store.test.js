@@ -219,3 +219,15 @@ test('listObjects: NaN/non-numeric limit and offset fall back to defaults, Infin
   assert.equal(s.listObjects('Lead', { limit: Infinity }).items.length, 3);
   assert.equal(s.listObjects('Lead', { offset: Infinity }).items.length, 0);
 });
+
+test('saveStore: oversized snapshot is rejected without writing; corrupt stored copy is overwritable on first save', async () => {
+  const kv = memKv();
+  const s = populate(make());
+  s.toJSON = () => ({ pad: 'x'.repeat(21 * 1024 * 1024) }); // property caps make a real oversize store impractical
+  await assert.rejects(saveStore(kv, 'huge', s, null), code('too_large'));
+  assert.equal(kv.m.has('ontology:huge'), false);
+  kv.m.set('ontology:corrupt', '{not json');
+  const ok = await saveStore(kv, 'corrupt', populate(make()), null);
+  assert.equal(ok.revision >= 1, true);
+  assert.equal((await loadStore(kv, 'corrupt')).count() > 0, true);
+});
