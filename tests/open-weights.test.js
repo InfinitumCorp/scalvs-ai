@@ -109,6 +109,9 @@ test('result text is read from OpenAI-style choices and <think> is stripped', ()
   assert.equal(openWeightsResultText({ choices: [{ message: { content: 'hello' } }] }), 'hello');
   assert.equal(openWeightsResultText({ choices: [{ message: { content: '<think>x</think>hi' } }] }), 'hi');
   assert.equal(stripThink('<think>a</think>b'), 'b');
+  assert.equal(openWeightsResultText({ choices: [{ message: { content: [{ type: 'text', text: 'a' }, { text: 'b' }, null] } }] }), 'ab');
+  assert.equal(openWeightsResultText({ choices: [{ message: { content: { x: 1 } } }] }), '');
+  assert.equal(openWeightsResultText({ choices: [{ message: { content: null }, text: 'legacy' }] }), 'legacy');
 });
 
 test('the request body carries the model, cap and messages', () => {

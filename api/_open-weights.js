@@ -82,7 +82,16 @@ export const stripThink = (text) => String(text ?? '').replace(/<think>[\s\S]*?<
 // Text out of a non-streaming OpenAI-style result.
 export function openWeightsResultText(result) {
   const choice = result?.choices?.[0];
-  return stripThink(choice?.message?.content ?? choice?.text ?? '');
+  return stripThink(contentText(choice?.message?.content) || contentText(choice?.text));
+}
+
+// Message content is a string, or (OpenAI content parts) an array of strings / { text } parts. Anything
+// else reads as empty instead of "[object Object]" becoming the answer.
+function contentText(c) {
+  if (typeof c === 'string') return c;
+  if (typeof c === 'number') return String(c);
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('');
+  return '';
 }
 
 // One OpenAI-style request body for /chat/completions.
