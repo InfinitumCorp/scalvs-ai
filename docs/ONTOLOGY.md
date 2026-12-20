@@ -4,8 +4,9 @@ A Databricks "Unity Ontology"-style semantic layer: define once how SCALVS.ai's
 business data connects and how its metrics are calculated, so AI agents stop
 guessing where to look and how to compute an answer.
 
-Status: the **registry** and the **domain seed** are built and tested. Object
-storage and link cardinality enforcement, lineage and impact analysis, governed
+Status: the **registry**, the **domain seed** and the **object/link store** (with
+cardinality enforcement and KV persistence) are built and tested. Metric
+evaluation, lineage and impact analysis, governed
 actions with policies and audit log, the query engine and the HTTP / agent
 surface are being added one piece at a time; this document grows with them.
 
@@ -17,7 +18,9 @@ run it directly, like `api/_conjure-engine.ts`.
 | --- | --- |
 | `api/ontology/registry.ts` | `OntologyRegistry`: object types, link types, metrics, write validation, versions, snapshots |
 | `api/ontology/seed.ts` | SCALVS.ai's domain registered through the registry |
+| `api/ontology/store.ts` | `OntologyStore`: validated objects and links, cardinality, neighbours, listing, KV persistence |
 | `tests/ontology-registry.test.js` | Registry tests (part of `npm test`) |
+| `tests/ontology-store.test.js` | Store and persistence tests (part of `npm test`) |
 
 ## Object types
 
@@ -100,6 +103,41 @@ links or metrics.
 metric over a non-numeric property is refused), resolves formula metrics in
 dependency order, and restores versions, history and deprecations exactly.
 
+## Objects and links (`store.ts`)
+
+`new OntologyStore(registry)` holds instances of the registered types.
+
+- `upsertObject(type, data)` validates through `registry.validateObject`, keys the
+  object by its primary key, and keeps `version`, `createdAt`, `updatedAt`. New
+  objects of a deprecated type are refused; existing ones can still be updated.
+- `patchObject(type, id, patch, { expectedVersion })` merges, re-validates the
+  whole object, refuses primary key changes, and rejects stale versions
+  (`version_conflict`). `null` clears an optional property.
+- `link(name, fromType, fromId, toType, toId)` accepts the link name or its
+  inverse name (`employs` is stored as `works_at` the other way round), checks
+  both ends exist and match the declared source/target types, refuses duplicates
+  and enforces cardinality: `many-to-one` allows one target per source,
+  `one-to-many` one source per target, `one-to-one` both. Undirected links are
+  stored once per pair. `unlink` removes one; `deleteObject` removes the object
+  and every link touching it.
+- `neighbours(type, id, { via })` returns linked objects with the name they were
+  reached by (`works_at` outward, `employs` inward) and the direction.
+- `listObjects(type, { where, orderBy, desc, limit, offset })` uses the same
+  filter language as metrics; filters and `orderBy` may only name declared
+  properties (`invalid_query` otherwise). Pages are capped at 500.
+
+`store.toJSON()` is a `scalvs-ontology-store` v1 snapshot holding the registry
+snapshot, every object and every link. `OntologyStore.fromJSON` re-validates all
+of it, including cardinality, so a tampered snapshot is refused.
+
+`saveStore(kv, scope, store, baseRevision)` / `loadStore(kv, scope)` persist the
+snapshot in Workers KV under `ontology:<scope>` (`kv(env)` from `api/_vault.js`:
+the `CONNECT` binding, or the in-memory KV in dev and tests). Saves carry the
+revision the caller loaded; if someone else saved first the write is refused with
+`version_conflict` and the caller reloads. As with `api/_sync-store.js`'s KV path,
+the check and the write are not atomic across regions. Snapshots over 20 MB are
+refused.
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.
@@ -123,5 +161,6 @@ governed actions piece.
 ## Extending
 
 Add types, links or metrics to `seed.ts` (or register them at runtime) and add a
-test in `tests/ontology-registry.test.js`. Never redefine an existing metric
+test in `tests/ontology-registry.test.js` (or `tests/ontology-store.test.js` for
+instance behaviour). Never redefine an existing metric
 under a new name; update it so the change is versioned.
