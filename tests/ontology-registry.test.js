@@ -210,3 +210,11 @@ test('matchesFilter: equality, sets, ranges, existence and boolean combinators',
   assert.ok(!matchesFilter(o, { missing: { lt: 3 } }));
   assert.ok(matchesFilter(o, undefined));
 });
+
+test('matchesFilter: malformed $or/$and (non-array) never match instead of throwing', () => {
+  const o = { stage: 'proposal' };
+  assert.equal(matchesFilter(o, { $or: 'x' }), false);
+  assert.equal(matchesFilter(o, { $and: { stage: 'proposal' } }), false);
+  assert.equal(matchesFilter(o, { $or: [] }), false);
+  assert.equal(matchesFilter(o, { $and: [] }), true);
+});

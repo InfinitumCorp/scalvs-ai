@@ -233,8 +233,8 @@ export function matchesFilter(object: Record<string, unknown>, filter: Filter | 
   if (!filter) return true;
   for (const [key, cond] of Object.entries(filter)) {
     if (cond === undefined) continue;
-    if (key === '$or') { if (!(cond as Filter[]).some((f) => matchesFilter(object, f))) return false; continue; }
-    if (key === '$and') { if (!(cond as Filter[]).every((f) => matchesFilter(object, f))) return false; continue; }
+    if (key === '$or') { if (!Array.isArray(cond) || !cond.some((f: Filter) => matchesFilter(object, f))) return false; continue; }
+    if (key === '$and') { if (!Array.isArray(cond) || !cond.every((f: Filter) => matchesFilter(object, f))) return false; continue; }
     if (key === '$not') { if (matchesFilter(object, cond as Filter)) return false; continue; }
     const has = Object.hasOwn(object, key) && object[key] !== undefined && object[key] !== null;
     const value = has ? object[key] : null;
