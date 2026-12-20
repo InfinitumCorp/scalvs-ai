@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { OntologyError } from '../api/ontology/registry.ts';
 import { seedRegistry } from '../api/ontology/seed.ts';
 import { OntologyStore } from '../api/ontology/store.ts';
-import { MetricEngine, aggregateRows } from '../api/ontology/metrics.ts';
+import { MetricEngine, aggregateRows, applyOp } from '../api/ontology/metrics.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -191,4 +191,14 @@ test('aggregateRows: min/max skip NaN instead of letting it stick', () => {
   assert.equal(aggregateRows(rows, 'min', 'a'), 1);
   assert.equal(aggregateRows(rows, 'max', 'a'), 3);
   assert.equal(aggregateRows([{ data: { a: NaN } }], 'min', 'a'), null);
+});
+
+test('applyOp: non-finite results become null; unknown op still throws', () => {
+  assert.equal(applyOp('add', 1, 2), 3);
+  assert.equal(applyOp('mul', 1e308, 10), null);
+  assert.equal(applyOp('sub', Infinity, Infinity), null);
+  assert.equal(applyOp('add', NaN, 1), null);
+  assert.equal(applyOp('div', 1, 0), null);
+  assert.equal(applyOp('add', '1', 2), null);
+  assert.throws(() => applyOp('pow', 1, 2), code('invalid_definition'));
 });

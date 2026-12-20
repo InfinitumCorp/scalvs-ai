@@ -102,15 +102,18 @@ function divide(a: unknown, b: unknown): number | null {
   return a / b;
 }
 
-function applyOp(op: string, a: unknown, b: unknown): number | null {
+/** Non-finite results (overflow, Infinity - Infinity, NaN inputs) become null rather than leaking NaN/Infinity. */
+export function applyOp(op: string, a: unknown, b: unknown): number | null {
   if (typeof a !== 'number' || typeof b !== 'number') return null;
+  let r: number | null;
   switch (op) {
-    case 'add': return a + b;
-    case 'sub': return a - b;
-    case 'mul': return a * b;
-    case 'div': return divide(a, b);
+    case 'add': r = a + b; break;
+    case 'sub': r = a - b; break;
+    case 'mul': r = a * b; break;
+    case 'div': r = divide(a, b); break;
     default: throw new OntologyError('invalid_definition', `unknown formula op ${op}`);
   }
+  return r !== null && Number.isFinite(r) ? r : null;
 }
 
 type Grouped = Map<string, { key: GroupKey; value: number | string | null }>;
