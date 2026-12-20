@@ -141,3 +141,15 @@ test('tool-call arguments that parse to null, a number or an array reach the too
     assert.deepEqual(seen, [{}]);
   }
 });
+
+test('Workers AI tool-call arguments that are null or an array reach the tool as an empty object', async () => {
+  delete process.env.GEMINI_API_KEY; delete process.env.GOOGLE_API_KEY;
+  const seen = [];
+  let round = 0;
+  const env = { AI: { run: async () => (++round === 1
+    ? { tool_calls: [{ name: 'act', arguments: 'null' }, { name: 'act', arguments: [1] }] }
+    : { response: 'ok' }) } };
+  const t = { ...tool({}, { count: 0 }), run: async (input) => { seen.push(input); return 'done'; } };
+  await runToolLoop({ env, key: '', system: 's', user: 'u', tools: [t] });
+  assert.deepEqual(seen, [{}]); // both normalise to {}, so the second is deduped
+});

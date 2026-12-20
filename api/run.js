@@ -556,7 +556,7 @@ async function runTool(tools, name, input, used) {
   if (!tool) return { text: `Unknown tool ${name}`, isError: true };
   used.push(tool.label);
   if (!tool.readOnly) used.acted = true;
-  try { return { text: await tool.run(input && typeof input === 'object' ? input : {}), isError: false }; }
+  try { return { text: await tool.run(input && typeof input === 'object' && !Array.isArray(input) ? input : {}), isError: false }; }
   catch (e) { return { text: `Error: ${String(e?.message || e).slice(0, 300)}`, isError: true }; }
 }
 
@@ -685,6 +685,7 @@ export async function runToolLoop({ env, key, system, user, tools, signal }) {
     for (const call of calls) {
       let args = call.args;
       if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = {}; } }
+      if (!args || typeof args !== 'object' || Array.isArray(args)) args = {};
       const key = `${call.name}:${JSON.stringify(args)}`;
       if (seen.has(key)) {
         final = true;
