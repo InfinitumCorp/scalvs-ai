@@ -122,3 +122,22 @@ test('a null tool call entry or non-array tool_calls in a Workers AI reply is ig
     assert.equal(result.output, 'plain answer');
   }
 });
+
+test('tool-call arguments that parse to null, a number or an array reach the tool as an empty object', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_SMART_MODEL = 'gemini-2.5-flash';
+  for (const args of ['null', '5', '[1]']) {
+    let n = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/models?')) return new Response('', { status: 500 });
+      return ++n === 1
+        ? ok({ choices: [{ message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'act', arguments: args } }] } }] })
+        : ok({ choices: [{ message: { content: 'finished' } }] });
+    };
+    const seen = [];
+    const t = tool({ run: async (a) => { seen.push(a); return 'done'; } }, { count: 0 });
+    const result = await runToolLoop({ env: {}, key: 'k', system: 's', user: 'u', tools: [t] });
+    assert.equal(result.output, 'finished');
+    assert.deepEqual(seen, [{}]);
+  }
+});

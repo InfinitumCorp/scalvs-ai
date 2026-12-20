@@ -593,6 +593,7 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal, google = fa
       .map((c) => {
         let args = c.function?.arguments ?? {};
         if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { args = {}; } }
+        if (!args || typeof args !== 'object' || Array.isArray(args)) args = {};
         return { id: c.id, name: c.function?.name, args };
       })
       .filter((c) => c.name);
