@@ -260,3 +260,9 @@ test('groupBy puts rows without the property in a trailing null group', () => {
   assert.equal(leads.groups.at(-1).key, null);
   assert.deepEqual(leads.groups.map((g) => g.key), ['ann', 'bob', null]);
 });
+
+test('aggregateRows: count_distinct separates 1 from "1", true from "true", and ignores null/undefined', () => {
+  const vals = [1, '1', true, 'true', 1, null, undefined, [{ b: 1, a: 2 }], [{ a: 2, b: 1 }]];
+  const rows = vals.map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 5);
+});
