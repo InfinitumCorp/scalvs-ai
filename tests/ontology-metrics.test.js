@@ -363,3 +363,14 @@ test('dependencies: properties inside $or/$and/$not where clauses are reported, 
   // The nested filter also evaluates: closed_won (10000+2000+6000+700) or ann && not c2 (5000, 9999).
   assert.equal(engine.evaluate('complex_where').value, 18700 + 5000 + 9999);
 });
+
+test('scope narrows grouped results too: group values sum to the scoped ungrouped value, and evaluateMany shares the scope', () => {
+  const { engine } = make();
+  const opts = { scope: { Deal: { owner: 'ann' } }, groupBy: 'stage' };
+  const r = engine.evaluate('pipeline_value', opts);
+  const total = r.groups.reduce((s, g) => s + (g.value ?? 0), 0);
+  assert.equal(total, r.value);
+  assert.ok(r.groups.every((g) => g.key !== 'negotiation'), 'bob-only stage must not appear under an ann scope');
+  const [many] = engine.evaluateMany(['pipeline_value'], { scope: { Deal: { owner: 'ann' } } });
+  assert.equal(many.value, r.value);
+});
