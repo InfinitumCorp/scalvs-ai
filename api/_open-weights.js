@@ -104,7 +104,7 @@ export async function openWeightsComplete(env, model = openWeightsModel(), opts 
     body: JSON.stringify(openWeightsBody(model, opts.messages ?? [], opts)),
   });
   if (!res.ok) throw new Error(`Open-weight model server error ${res.status}`);
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
   const output = openWeightsResultText(data);
   if (!output) throw new Error('The model returned no text.');
   return { model, output };

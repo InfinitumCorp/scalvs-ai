@@ -7,6 +7,7 @@ import {
   DEFAULT_OPEN_WEIGHTS_MODEL,
   hasOpenWeights,
   openWeightsBody,
+  openWeightsComplete,
   openWeightsHeaders,
   openWeightsModel,
   openWeightsResultText,
@@ -177,4 +178,14 @@ test('GET /api/run reports live when only the open-weight server is configured',
   const res = await GET(new Request('https://scalvs.test/api/run'), {});
   const body = await res.json();
   assert.equal(body.live, true);
+});
+
+test('openWeightsComplete turns a non-JSON or null reply into a readable error', async () => {
+  process.env.OPEN_WEIGHTS_URL = 'http://ow.test/v1';
+  for (const body of ['<html>gateway</html>', 'null']) {
+    globalThis.fetch = async () => new Response(body, { status: 200 });
+    await assert.rejects(openWeightsComplete({}, 'm', { messages: [] }), /returned no text/);
+  }
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] }));
+  assert.deepEqual(await openWeightsComplete({}, 'm', { messages: [] }), { model: 'm', output: 'hi' });
 });
