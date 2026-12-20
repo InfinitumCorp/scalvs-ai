@@ -110,9 +110,10 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
     case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const t = safeSum(nums); if (t !== null) return divide(t, nums.length); const k = Math.ceil(Math.log2(nums.length)); const m = (nums.reduce((acc, v) => acc + v * 2 ** -k, 0) / nums.length) * 2 ** k; return Number.isFinite(m) ? m : null; }
     case 'min':
     case 'max': {
-      // NaN never compares true, so it would stick as the result; skip it.
+      // NaN never compares true, so it would stick as the result; skip it. Infinity is skipped too
+      // (like sum/avg) so a bad value cannot leak as the metric result.
       // Mixed number/string columns: < and > across types are always false (order-dependent), so numbers win.
-      const nonNan = values.filter((v) => !(typeof v === 'number' && Number.isNaN(v)));
+      const nonNan = values.filter((v) => !(typeof v === 'number' && !Number.isFinite(v)));
       const nums = nonNan.filter((v) => typeof v === 'number');
       const cmp = nums.length ? nums : nonNan.filter((v) => typeof v === 'string');
       if (!cmp.length) return null;

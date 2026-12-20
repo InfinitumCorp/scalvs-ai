@@ -294,3 +294,10 @@ test('aggregateRows: avg of several MAX_VALUE inputs stays representable while s
   const neg = [-Number.MAX_VALUE, -Number.MAX_VALUE].map((a) => ({ data: { a } }));
   assert.equal(aggregateRows(neg, 'avg', 'a'), -Number.MAX_VALUE);
 });
+
+test('aggregateRows: min/max skip +/-Infinity like sum/avg do', () => {
+  const rows = [Infinity, 3, -Infinity, 7].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'min', 'a'), 3);
+  assert.equal(aggregateRows(rows, 'max', 'a'), 7);
+  assert.equal(aggregateRows([Infinity, -Infinity].map((a) => ({ data: { a } })), 'max', 'a'), null);
+});
