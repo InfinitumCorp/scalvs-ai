@@ -44,6 +44,7 @@ test('empty, malformed, upstream-error and truncated streams never report succes
     ['data: [DONE]\n\n'],
     [delta('partial')],
     [delta('partial'), 'data: broken\n\n', 'data: [DONE]\n\n'],
+    [delta('partial'), 'data: null\n\n', 'data: [DONE]\n\n'],
     [delta('partial'), 'data: {"error":{"message":"secret"}}\n\n', 'data: [DONE]\n\n'],
     [delta('<think>only reasoning</think>'), 'data: [DONE]\n\n'],
   ]) {
