@@ -251,3 +251,12 @@ test('aggregateRows: sum/avg survive intermediate overflow that cancels out', ()
   assert.equal(aggregateRows(rows, 'avg', 'a'), 1e308 / 3);
   assert.equal(aggregateRows([1e308, 1e308].map((a) => ({ data: { a } })), 'sum', 'a'), null);
 });
+
+test('groupBy puts rows without the property in a trailing null group', () => {
+  const { engine } = make();
+  const r = engine.evaluate('pipeline_value', { groupBy: 'owner' });
+  assert.deepEqual(r.groups.map((g) => g.key), ['ann', 'bob']);
+  const leads = engine.evaluate('conversion_rate', { groupBy: 'owner' });
+  assert.equal(leads.groups.at(-1).key, null);
+  assert.deepEqual(leads.groups.map((g) => g.key), ['ann', 'bob', null]);
+});
