@@ -264,3 +264,13 @@ test('matchesFilter: non-orderable range bounds (object, boolean, null) never ma
   assert.equal(matchesFilter(o, { n: { gte: null } }), false);
   assert.equal(matchesFilter(o, { n: { gte: 5 } }), true);
 });
+
+test('matchesFilter: null/undefined fields count as missing and inherited keys are never present', () => {
+  const o = { n: null, u: undefined, z: 0 };
+  assert.equal(matchesFilter(o, { n: { exists: false } }), true);
+  assert.equal(matchesFilter(o, { u: { exists: false } }), true);
+  assert.equal(matchesFilter(o, { z: { exists: true } }), true);
+  assert.equal(matchesFilter(o, { toString: { exists: true } }), false);
+  assert.equal(matchesFilter(o, { constructor: { exists: false } }), true);
+  assert.equal(matchesFilter(o, { n: { lt: 3 } }), false);
+});
