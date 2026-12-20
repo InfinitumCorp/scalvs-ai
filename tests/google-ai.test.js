@@ -185,7 +185,7 @@ test('a null or malformed entry in the model list does not discard the usable mo
   process.env.GEMINI_SMART_MODEL = 'gemini-2.5-flash';
   const used = [];
   globalThis.fetch = (url, init) => {
-    if (!String(url).includes('/openai/')) return ok({ models: [null, { name: 'models/x', supportedGenerationMethods: 'generateContent' }, { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
+    if (!String(url).includes('/openai/')) return ok({ models: [null, { supportedGenerationMethods: ['generateContent'] }, { name: 'models/x', supportedGenerationMethods: 'generateContent' }, { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
     used.push(JSON.parse(init.body).model);
     return ok(answer);
   };
