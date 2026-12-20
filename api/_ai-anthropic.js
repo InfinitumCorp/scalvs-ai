@@ -1,7 +1,12 @@
 // Anthropic Messages API <-> the repo's neutral (OpenAI chat) message / tool-call format.
 // Used by custom providers of kind "anthropic" in api/_ai-providers.js. Keys never appear here.
 
-const parseArgs = (a) => { if (typeof a !== 'string') return a ?? {}; try { return JSON.parse(a || '{}'); } catch { return {}; } };
+// tool_use.input must be a JSON object: "null", "5" or "[1]" arguments read as no arguments.
+const parseArgs = (a) => {
+  let v = a;
+  if (typeof a === 'string') { try { v = JSON.parse(a || '{}'); } catch { return {}; } }
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+};
 
 /** Neutral request body -> Anthropic Messages request body. */
 export function toAnthropicBody(body, model) {

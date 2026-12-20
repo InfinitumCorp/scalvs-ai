@@ -24,3 +24,13 @@ test('null or non-object content blocks in a reply are skipped, not a TypeError'
   const out = fromAnthropicMessage({ content: [null, 'x', { type: 'text', text: 'hi' }, 7], stop_reason: 'end_turn' }, 'm');
   assert.equal(out.choices[0].message.content, 'hi');
 });
+
+test('tool-call arguments that are not a JSON object are sent as an empty input object', () => {
+  for (const args of ['null', '5', '[1]', '"x"', '{bad', '', undefined, null, [1]]) {
+    const messages = [{ role: 'assistant', content: '', tool_calls: [{ id: '1', function: { name: 't', arguments: args } }] }];
+    const block = toAnthropicBody({ messages }, 'm').messages[0].content[0];
+    assert.deepEqual(block.input, {}, `arguments ${JSON.stringify(args)}`);
+  }
+  const ok = toAnthropicBody({ messages: [{ role: 'assistant', tool_calls: [{ id: '1', function: { name: 't', arguments: '{"a":1}' } }] }] }, 'm');
+  assert.deepEqual(ok.messages[0].content[0].input, { a: 1 });
+});
