@@ -325,3 +325,14 @@ test('aggregateRows: min/max prefer numbers over strings, fall back to strings, 
   assert.equal(aggregateRows(rows(true, false), 'max', 'a'), null);
   assert.throws(() => aggregateRows(rows(1), 'median', 'a'), /unknown aggregate/);
 });
+
+test('aggregateRows: empty row sets give count 0, count_distinct 0, avg/min/max null and a defined sum', () => {
+  assert.equal(aggregateRows([], 'count'), 0);
+  assert.equal(aggregateRows([], 'count_distinct', 'a'), 0);
+  assert.equal(aggregateRows([], 'avg', 'a'), null);
+  assert.equal(aggregateRows([], 'min', 'a'), null);
+  assert.equal(aggregateRows([], 'max', 'a'), null);
+  const s = aggregateRows([], 'sum', 'a');
+  assert.ok(s === 0 || s === null);
+  assert.equal(aggregateRows([{ data: {} }], 'avg', 'a'), null);
+});
