@@ -101,7 +101,10 @@ async function callCustom(p, body, tier, signal, timeoutMs) {
     if (res.ok && body.stream) { clearTimeout(timer); arm(Math.max(timeoutMs, STREAM_BODY_MS)); }
     if (res.ok) {
       if (p.kind !== 'anthropic') return { res, model, provider: p.name };
-      return { res: body.stream ? fromAnthropicStream(res, model) : new Response(JSON.stringify(fromAnthropicMessage(await res.json(), model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
+      if (body.stream) return { res: fromAnthropicStream(res, model), model, provider: p.name };
+      let msg = null; try { msg = await res.json(); } catch { /* not JSON */ }
+      if (!msg || typeof msg !== 'object') { clearTimeout(timer); cool(k, 60000); continue; } // a garbled 200 is this model's failure: try the next one, not a crash
+      return { res: new Response(JSON.stringify(fromAnthropicMessage(msg, model)), { status: 200, headers: { 'content-type': 'application/json' } }), model, provider: p.name };
     }
     let text = ''; try { text = (await res.text()).slice(0, 500); } catch { /* ignore */ }
     if (res.status === 401) { cool(`${p.name}:*`, 600000); throw new AiUnavailable(`${p.name}: key rejected`); }

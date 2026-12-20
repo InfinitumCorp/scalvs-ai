@@ -128,3 +128,16 @@ test('a custom provider\'s streamed answer may outlast the connect timeout', asy
   const { res } = await providerChat({ body: { stream: true, messages: [] }, timeoutMs: 30 });
   assert.match(await res.text(), /DONE/);
 });
+
+test('anthropic provider: a non-JSON 200 falls to the next model instead of throwing', async () => {
+  process.env.AI_PROVIDERS_JSON = JSON.stringify([entry({ name: 'claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKeyEnv: 'ANTH_KEY', smart: ['c1', 'c2'] })]);
+  const models = [];
+  globalThis.fetch = async (url, init) => {
+    const m = JSON.parse(init.body).model; models.push(m);
+    if (m === 'c1') return new Response('<html>gateway</html>', { status: 200 });
+    return json({ id: 'x', content: [{ type: 'text', text: 'hi' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } });
+  };
+  const out = await providerChat({ body: { messages: [{ role: 'user', content: 'yo' }] } });
+  assert.deepEqual(models, ['c1', 'c2']);
+  assert.equal((await out.res.json()).choices[0].message.content, 'hi');
+});
