@@ -226,6 +226,13 @@ test('matchesFilter: malformed in/nin (non-array) never match instead of throwin
   assert.equal(matchesFilter(o, { stage: { in: ['proposal'] } }), true);
 });
 
+test('matchesFilter: non-primitive, non-object field conditions never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { a: [1] }), false);
+  assert.equal(matchesFilter(o, { a: NaN }), false);
+  assert.equal(matchesFilter(o, { a: 1 }), true);
+});
+
 test('matchesFilter: malformed sub-filters (null, scalar, array) never match', () => {
   const o = { a: 1 };
   assert.equal(matchesFilter(o, { $or: [null] }), false);

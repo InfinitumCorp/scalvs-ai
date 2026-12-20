@@ -239,6 +239,7 @@ export function matchesFilter(object: Record<string, unknown>, filter: Filter | 
     if (key === '$not') { if (!isPlainObject(cond) || matchesFilter(object, cond as Filter)) return false; continue; }
     const has = Object.hasOwn(object, key) && object[key] !== undefined && object[key] !== null;
     const value = has ? object[key] : null;
+    if (!isPrimitive(cond) && !isPlainObject(cond)) return false; // arrays, NaN, functions... never match
     const c: Condition = isPrimitive(cond) ? { eq: cond } : (cond as Condition);
     if (c.exists !== undefined && c.exists !== has) return false;
     if (c.eq !== undefined && value !== c.eq) return false;
