@@ -66,7 +66,7 @@ test('durableSyncStore.read drops an invalid record returned by the object', asy
 });
 
 test('durableSyncStore: a null or non-JSON object reply reads as no record and a write as not ok', async () => {
-  for (const reply of [() => Response.json(null), () => new Response('nope')]) {
+  for (const reply of [() => Response.json(null), () => Response.json([1]), () => new Response('nope')]) {
     const ns = { idFromName: (n) => n, get: () => ({ fetch: async () => reply() }) };
     const store = durableSyncStore(ns);
     assert.equal(await store.read('k'), null);
