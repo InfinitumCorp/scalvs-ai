@@ -96,3 +96,12 @@ test('a hung model server trips its breaker, so the next server gets a turn', as
     clearTimeout(keepAlive);
   }
 });
+
+test('generate: a non-JSON Claude reply is a readable error, not a SyntaxError', async () => {
+  const { generate } = await import('../api/run.js');
+  delete process.env.GEMINI_API_KEY;
+  for (const body of ['<html>bad gateway</html>', 'null']) {
+    globalThis.fetch = async () => new Response(body, { status: 200 });
+    await assert.rejects(generate({ env: {}, key: 'k', system: 's', user: 'u' }), /not valid JSON/);
+  }
+});

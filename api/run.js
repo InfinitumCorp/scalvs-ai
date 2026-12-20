@@ -94,7 +94,8 @@ export async function generate({ env, key, system, user, images = [], think = fa
       body: JSON.stringify({ model: process.env.SCALVS_MODEL || DEFAULT_MODEL, max_tokens: think ? 16000 : 4000, system, messages: [{ role: 'user', content }], ...(think ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}) }),
     });
     if (!res.ok) throw new Error(`Model request failed (${res.status})`);
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object') throw new Error('Model reply was not valid JSON');
     const blocks = Array.isArray(data.content) ? data.content : [];
     return {
       model: data.model,
