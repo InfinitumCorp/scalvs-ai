@@ -588,7 +588,8 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal, google = fa
     const data = await res.json().catch(() => null);
     if (!data || typeof data !== 'object') throw new Error('Model reply was not valid JSON');
     const msg = data.choices?.[0]?.message ?? {};
-    const calls = (msg.tool_calls ?? [])
+    const calls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : [])
+      .filter((c) => c && typeof c === 'object')
       .map((c) => {
         let args = c.function?.arguments ?? {};
         if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { args = {}; } }
@@ -673,7 +674,9 @@ export async function runToolLoop({ env, key, system, user, tools, signal }) {
     if (!allowTools) messages.push({ role: 'user', content: 'Now write the final answer from the tool results above. Do not call any more tools.' });
     signal?.throwIfAborted(); // the AI binding takes no signal, so Stop is checked between rounds
     const result = await env.AI.run(model, { messages, max_tokens: 2000, ...(allowTools ? { tools: defs } : {}) });
-    const calls = (result?.tool_calls || result?.choices?.[0]?.message?.tool_calls || [])
+    const rawCalls = result?.tool_calls || result?.choices?.[0]?.message?.tool_calls;
+    const calls = (Array.isArray(rawCalls) ? rawCalls : [])
+      .filter((c) => c && typeof c === 'object')
       .map((c) => ({ name: c.name || c.function?.name, args: c.arguments ?? c.function?.arguments }))
       .filter((c) => c.name);
     if (!calls.length || !allowTools) return { model, used, output: resultText(result).trim() };

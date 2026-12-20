@@ -113,3 +113,12 @@ test('the Claude tool loop: a non-JSON reply is a readable error, not a SyntaxEr
     await assert.rejects(runToolLoop({ env: {}, key: 'k', system: 's', user: 'u', tools: [tool({}, { count: 0 })] }), /not valid JSON/);
   }
 });
+
+test('a null tool call entry or non-array tool_calls in a Workers AI reply is ignored, not thrown on', async () => {
+  delete process.env.GEMINI_API_KEY; delete process.env.GOOGLE_API_KEY;
+  for (const tool_calls of [[null, 'x'], 'oops', { name: 'act' }]) {
+    const env = { AI: { run: async () => ({ tool_calls, response: 'plain answer' }) } };
+    const result = await runToolLoop({ env, key: '', system: 's', user: 'u', tools: [tool({}, { count: 0 })] });
+    assert.equal(result.output, 'plain answer');
+  }
+});
