@@ -54,3 +54,12 @@ test('text that only starts with "data:" is counted character by character', asy
   const url = `data:image/png;base64,AAAA then ${'word '.repeat(20_000)}`;
   assert.ok(cost([{ type: 'image_url', image_url: { url } }]) > cost('summarise this') * 100);
 });
+
+test('worstCase reserves the default reply for a null or non-object input instead of throwing', async () => {
+  const { worstCase } = await import('../api/_ai-budget.js');
+  const model = '@cf/openai/gpt-oss-20b';
+  const base = worstCase(model, {});
+  assert.ok(base > 0);
+  assert.equal(worstCase(model, null), base);
+  assert.equal(worstCase(model, 'hi'), base);
+});

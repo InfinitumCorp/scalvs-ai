@@ -47,6 +47,7 @@ const IMAGE_DATA_URL = /^data:image\/[\w.+-]{1,40};base64,[A-Za-z0-9+/=]*$/;
 
 /** Upper bound for one call: every input character a token (real text runs ~4 per token), plus a full reply. */
 export function worstCase(model, input = {}) {
+  if (!input || typeof input !== "object") input = {}; // a null input still reserves the default reply
   if (isImageModel(model, input)) return IMAGE_NEURONS;
   let images = 0;
   const text = JSON.stringify(input.messages ?? input.prompt ?? "", (k, v) => (k === "url" && typeof v === "string" && IMAGE_DATA_URL.test(v) ? (images++, "") : v));
