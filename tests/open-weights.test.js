@@ -44,7 +44,6 @@ test('empty, malformed, upstream-error and truncated streams never report succes
     ['data: [DONE]\n\n'],
     [delta('partial')],
     [delta('partial'), 'data: broken\n\n', 'data: [DONE]\n\n'],
-    [delta('partial'), 'data: null\n\n', 'data: [DONE]\n\n'],
     [delta('partial'), 'data: {"error":{"message":"secret"}}\n\n', 'data: [DONE]\n\n'],
     [delta('<think>only reasoning</think>'), 'data: [DONE]\n\n'],
   ]) {
@@ -189,4 +188,10 @@ test('openWeightsComplete turns a non-JSON or null reply into a readable error',
   }
   globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] }));
   assert.deepEqual(await openWeightsComplete({}, 'm', { messages: [] }), { model: 'm', output: 'hi' });
+});
+
+test('a null or non-object data event is skipped instead of interrupting the stream', async () => {
+  const events = await relayEvents(['data: null\n\n', 'data: 7\n\n', delta('Hi'), 'data: [DONE]\n\n']);
+  assert.equal(events.filter(e => e.type === 'text').map(e => e.text).join(''), 'Hi');
+  assert.equal(events.at(-1).type, 'done');
 });
