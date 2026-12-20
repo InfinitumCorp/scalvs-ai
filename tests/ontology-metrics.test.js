@@ -239,3 +239,8 @@ test('aggregateRows: count_distinct tells distinct object values apart', () => {
   const rows = [{ data: { a: { x: 1 } } }, { data: { a: { x: 2 } } }, { data: { a: { x: 1 } } }];
   assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 2);
 });
+
+test('aggregateRows: count_distinct ignores object key order', () => {
+  const rows = [{ data: { a: { x: 1, y: { p: 1, q: 2 } } } }, { data: { a: { y: { q: 2, p: 1 }, x: 1 } } }, { data: { a: [1, 2] } }, { data: { a: [2, 1] } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 3);
+});

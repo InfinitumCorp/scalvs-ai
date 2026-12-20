@@ -65,7 +65,7 @@ function keyOf(v: unknown): string {
   if (v === undefined || v === null) return NULL_KEY;
   // String(obj) is '[object Object]' for every object, which would collapse distinct values.
   if (typeof v === 'object') {
-    try { return `object:${JSON.stringify(v)}`; } catch { return `object:${String(v)}`; }
+    try { return `object:${JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))}`; } catch { return `object:${String(v)}`; }
   }
   return `${typeof v}:${String(v)}`;
 }
