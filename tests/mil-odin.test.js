@@ -120,3 +120,12 @@ test('the model engine is optional, and its key is not part of the prompt body',
   assert.equal(rejected.ok, false);
   assert.equal(rejected.status, 422);
 });
+
+test('an ODIN receipt that is null or not an object keeps the draft local instead of throwing', async () => {
+  for (const body of ['null', '42', '"x"', '[]']) {
+    const out = await submitToOdin([product], { ODIN_URL: 'https://odin.example', ODIN_TOKEN: TOKEN }, async () => new Response(body));
+    assert.equal(out.ok, false, body);
+    assert.equal(out.keptLocal, true, body);
+    assert.equal(out.code, 'odin_receipt', body);
+  }
+});

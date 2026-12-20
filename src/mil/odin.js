@@ -108,7 +108,7 @@ export async function submitToOdin(products, env, fetchImpl = globalThis.fetch) 
   try { data = JSON.parse(text); } catch {
     return { ok: false, keptLocal: true, code: 'odin_receipt', error: 'ODIN returned an unreadable receipt. The draft stays local.' };
   }
-  const odinRef = typeof data.id === 'string' ? data.id.trim() : '';
+  const odinRef = typeof data?.id === 'string' ? data.id.trim() : '';
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,120}$/.test(odinRef)) {
     return { ok: false, keptLocal: true, code: 'odin_receipt', error: 'ODIN receipt had no usable id. The draft stays local.' };
   }
