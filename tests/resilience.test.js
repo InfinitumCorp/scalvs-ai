@@ -118,6 +118,10 @@ test('credentials are redacted from prompts, ordinary text is left alone', () =>
   assert.match(m.messages[0].content[0].text, /REDACTED/);
 });
 
+test('redactMessages passes a null or non-array messages value through instead of throwing', () => {
+  for (const v of [null, 'hi', { a: 1 }]) assert.deepEqual(redactMessages(v), { messages: v, count: 0 });
+});
+
 test('openWeightsFetch redacts the prompt, fails over between listed servers, and honours the opt-out', async () => {
   process.env.OPEN_WEIGHTS_URL = 'http://gpu1/v1, http://gpu2/v1';
   process.env.OPEN_WEIGHTS_RETRIES = '0';

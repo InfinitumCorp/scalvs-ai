@@ -182,6 +182,7 @@ export function redactSecrets(text) {
 
 /** Redact every string message body in an OpenAI-style messages array (non-mutating). */
 export function redactMessages(messages = []) {
+  if (!Array.isArray(messages)) return { messages, count: 0 };
   let count = 0;
   const redacted = messages.map((m) => {
     if (typeof m?.content === 'string') {
