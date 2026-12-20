@@ -124,6 +124,8 @@ export function mcpSession(url, headers = {}, { fetchImpl = fetch } = {}) {
   };
 }
 
+const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
 export async function listTools(url, headers, opts) {
   const s = mcpSession(url, headers, opts);
   await s.initialize();
@@ -139,8 +141,8 @@ export async function listTools(url, headers, opts) {
   return tools.map((t) => ({
     name: String(t.name),
     description: String(t.description || '').slice(0, 1000),
-    inputSchema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : { type: 'object', properties: {} },
-    annotations: t.annotations || {},
+    inputSchema: isPlainObject(t.inputSchema) ? t.inputSchema : { type: 'object', properties: {} },
+    annotations: isPlainObject(t.annotations) ? t.annotations : {},
   }));
 }
 

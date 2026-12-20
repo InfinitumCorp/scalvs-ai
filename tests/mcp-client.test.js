@@ -108,3 +108,12 @@ test('toolText joins text, resources and links, notes images, falls back to stru
   assert.equal(toolText({ content: 'not an array' }), '');
   assert.equal(toolText(undefined), '');
 });
+
+test('listTools replaces an array or string inputSchema/annotations with the defaults', async () => {
+  const s = server(() => ({ tools: [{ name: 'a', inputSchema: [], annotations: 'x' }, { name: 'b', inputSchema: 'str', annotations: [1] }] }));
+  const tools = await listTools(URL_, {}, { fetchImpl: s.fetchImpl });
+  for (const t of tools) {
+    assert.deepEqual(t.inputSchema, { type: 'object', properties: {} });
+    assert.deepEqual(t.annotations, {});
+  }
+});
