@@ -35,7 +35,8 @@ export function workersAiComplete(env, model = workersAiModel()) {
 function deltaText(data) {
   if (typeof data?.response === 'string') return data.response;
   const choice = data?.choices?.[0];
-  return choice?.delta?.content ?? choice?.text ?? '';
+  const text = choice?.delta?.content ?? choice?.text;
+  return typeof text === 'string' ? text : '';
 }
 
 // Re-emit a Workers AI SSE stream in the client's minimal format (same as relayStream in run.js):

@@ -28,3 +28,9 @@ test('a `data: null` event is skipped instead of failing the stream', async () =
   assert.equal(out.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'ok');
   assert.equal(out.at(-1).type, 'done');
 });
+
+test('a delta whose content is not a string is skipped instead of failing the stream', async () => {
+  const out = await events(relayWorkersAiStream(streamOf('data: {"choices":[{"delta":{"content":[{"type":"text","text":"x"}]}}]}\n\n', 'data: {"response":"ok"}\n\n', 'data: [DONE]\n\n'), 'm'));
+  assert.equal(out.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'ok');
+  assert.equal(out.at(-1).type, 'done');
+});
