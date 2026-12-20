@@ -73,3 +73,21 @@ test('an agent with "Web search" gets the real web_search tool, not a simulated 
   await POST(new Request('https://scalvs.test/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'Write', agent: { name: 'Quill', tools: [] } }) }), env);
   assert.ok(!offered?.includes('web_search'));
 });
+
+test('a previous output that is not text adds no empty "previous agent" section', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-only';
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], usage: {} }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const post = (previous) => POST(new Request('http://localhost/api/run', { method: 'POST', body: JSON.stringify({ task: 'Draft a memo', previous }) }));
+  await post({ not: 'text' });
+  await post('   ');
+  await post('Earlier draft');
+  const texts = sent.map((b) => JSON.stringify(b.messages));
+  assert.equal(texts.length, 3);
+  assert.equal(texts[0].includes('previous agent'), false);
+  assert.equal(texts[1].includes('previous agent'), false);
+  assert.equal(texts[2].includes('previous agent'), true);
+});

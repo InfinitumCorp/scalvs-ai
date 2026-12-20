@@ -226,8 +226,10 @@ async function runTask(request, env) {
   const history = (Array.isArray(body.history) ? body.history : []).slice(-12)
     .map((m) => `${m?.role === 'assistant' ? 'Assistant' : 'User'}: ${clip(m?.content, 4000)}`).join('\n\n');
   const baseTask = history ? `Conversation so far:\n${history}\n\nThe user's new message:\n${task}` : task;
-  const userContent = body.previous
-    ? `Task:\n${baseTask}\n\nOutput from the previous agent in this team, to build on:\n${clip(body.previous, 8000)}`
+  // A previous output that is not text (or is blank) adds no header over an empty body.
+  const previous = clip(body.previous, 8000).trim();
+  const userContent = previous
+    ? `Task:\n${baseTask}\n\nOutput from the previous agent in this team, to build on:\n${previous}`
     : baseTask;
   const plugTools = pluginTools(body.plugins, env);
 
