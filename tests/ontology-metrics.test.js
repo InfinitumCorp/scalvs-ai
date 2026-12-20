@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { OntologyError } from '../api/ontology/registry.ts';
 import { seedRegistry } from '../api/ontology/seed.ts';
 import { OntologyStore } from '../api/ontology/store.ts';
-import { MetricEngine, aggregateRows, applyOp, compareKeys } from '../api/ontology/metrics.ts';
+import { MetricEngine, aggregateRows, applyOp, compareKeys, divide } from '../api/ontology/metrics.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -216,4 +216,11 @@ test('aggregateRows: sum/avg return null when finite inputs overflow', () => {
   const rows = [{ data: { a: Number.MAX_VALUE } }, { data: { a: Number.MAX_VALUE } }];
   assert.equal(aggregateRows(rows, 'sum', 'a'), null);
   assert.equal(aggregateRows(rows, 'avg', 'a'), null);
+});
+
+test('divide: overflowing quotients and zero denominators return null', () => {
+  assert.equal(divide(Number.MAX_VALUE, 1e-10), null);
+  assert.equal(divide(1, 0), null);
+  assert.equal(divide('1', 2), null);
+  assert.equal(divide(9, 3), 3);
 });

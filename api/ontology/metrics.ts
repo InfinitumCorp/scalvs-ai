@@ -106,9 +106,10 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
   }
 }
 
-function divide(a: unknown, b: unknown): number | null {
+export function divide(a: unknown, b: unknown): number | null {
   if (typeof a !== 'number' || typeof b !== 'number' || b === 0) return null;
-  return a / b;
+  const r = a / b;
+  return Number.isFinite(r) ? r : null;
 }
 
 /** Non-finite results (overflow, Infinity - Infinity, NaN inputs) become null rather than leaking NaN/Infinity. */
