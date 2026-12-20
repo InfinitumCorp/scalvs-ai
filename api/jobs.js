@@ -120,7 +120,7 @@ async function runPayload(envelope, request, env) {
     signal: request.signal,
     body: JSON.stringify(envelope.payload),
   }), env);
-  const result = await response.json().catch(() => ({}));
+  const result = (await response.json().catch(() => null)) || {}; // JSON null reads as empty, not a TypeError on result.error
   if (!response.ok) return { ok: false, status: response.status, error: result.error || 'The queued step failed. Please retry.' };
   return { ok: true, result };
 }
