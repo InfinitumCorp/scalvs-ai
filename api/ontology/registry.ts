@@ -230,24 +230,30 @@ export function checkValue(prop: string, def: PropertyDef, value: unknown, error
 
 /** Does `object` satisfy `filter`? Missing properties never satisfy comparisons. */
 export function matchesFilter(object: Record<string, unknown>, filter: Filter | undefined): boolean {
-  if (!filter) return true;
+  if (filter === undefined) return true;
+  if (!isPlainObject(filter)) return false; // malformed sub-filter (null, string, array...) never matches
   for (const [key, cond] of Object.entries(filter)) {
     if (cond === undefined) continue;
-    if (key === '$or') { if (!(cond as Filter[]).some((f) => matchesFilter(object, f))) return false; continue; }
-    if (key === '$and') { if (!(cond as Filter[]).every((f) => matchesFilter(object, f))) return false; continue; }
-    if (key === '$not') { if (matchesFilter(object, cond as Filter)) return false; continue; }
+    if (key === '$or') { if (!Array.isArray(cond) || !cond.some((f: Filter) => matchesFilter(object, f))) return false; continue; }
+    if (key === '$and') { if (!Array.isArray(cond) || !cond.every((f: Filter) => matchesFilter(object, f))) return false; continue; }
+    if (key === '$not') { if (!isPlainObject(cond) || matchesFilter(object, cond as Filter)) return false; continue; }
     const has = Object.hasOwn(object, key) && object[key] !== undefined && object[key] !== null;
     const value = has ? object[key] : null;
+    if (!isPrimitive(cond) && !isPlainObject(cond)) return false; // arrays, NaN, functions... never match
     const c: Condition = isPrimitive(cond) ? { eq: cond } : (cond as Condition);
+    if (Object.keys(c).some((op) => !CONDITION_OPS.includes(op))) return false; // unknown operator (typo) never matches
+    if ((c.eq !== undefined && !isPrimitive(c.eq)) || (c.ne !== undefined && !isPrimitive(c.ne))) return false; // object/array operand never matches
+    for (const list of [c.in, c.nin]) if (Array.isArray(list) && !list.every(isPrimitive)) return false; // NaN/object members never match
     if (c.exists !== undefined && c.exists !== has) return false;
     if (c.eq !== undefined && value !== c.eq) return false;
     if (c.ne !== undefined && value === c.ne) return false;
-    if (c.in !== undefined && !c.in.includes(value as Primitive)) return false;
-    if (c.nin !== undefined && c.nin.includes(value as Primitive)) return false;
+    if (c.in !== undefined && (!Array.isArray(c.in) || !c.in.includes(value as Primitive))) return false;
+    if (c.nin !== undefined && (!Array.isArray(c.nin) || c.nin.includes(value as Primitive))) return false;
     for (const op of ['gt', 'gte', 'lt', 'lte'] as const) {
       const bound = c[op];
       if (bound === undefined) continue;
       if (!has || typeof value !== typeof bound) return false;
+      if (typeof bound !== 'number' && typeof bound !== 'string') return false; // object/boolean bounds are not orderable
       const v = value as number | string;
       if (op === 'gt' && !(v > bound)) return false;
       if (op === 'gte' && !(v >= bound)) return false;

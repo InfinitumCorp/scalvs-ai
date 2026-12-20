@@ -210,3 +210,104 @@ test('matchesFilter: equality, sets, ranges, existence and boolean combinators',
   assert.ok(!matchesFilter(o, { missing: { lt: 3 } }));
   assert.ok(matchesFilter(o, undefined));
 });
+
+test('matchesFilter: malformed $or/$and (non-array) never match instead of throwing', () => {
+  const o = { stage: 'proposal' };
+  assert.equal(matchesFilter(o, { $or: 'x' }), false);
+  assert.equal(matchesFilter(o, { $and: { stage: 'proposal' } }), false);
+  assert.equal(matchesFilter(o, { $or: [] }), false);
+  assert.equal(matchesFilter(o, { $and: [] }), true);
+});
+
+test('matchesFilter: malformed in/nin (non-array) never match instead of throwing', () => {
+  const o = { stage: 'proposal' };
+  assert.equal(matchesFilter(o, { stage: { in: 'proposal' } }), false);
+  assert.equal(matchesFilter(o, { stage: { nin: 'closed' } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: ['proposal'] } }), true);
+});
+
+test('matchesFilter: non-primitive, non-object field conditions never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { a: [1] }), false);
+  assert.equal(matchesFilter(o, { a: NaN }), false);
+  assert.equal(matchesFilter(o, { a: 1 }), true);
+});
+
+test('matchesFilter: malformed sub-filters (null, scalar, array) never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { $or: [null] }), false);
+  assert.equal(matchesFilter(o, { $and: [5] }), false);
+  assert.equal(matchesFilter(o, { $not: 'x' }), false);
+  assert.equal(matchesFilter(o, { $not: null }), false);
+  assert.equal(matchesFilter(o, null), false);
+  assert.equal(matchesFilter(o, {}), true);
+});
+
+test('matchesFilter: unknown condition operators (typos) never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { a: { gtt: 0 } }), false);
+  assert.equal(matchesFilter(o, { a: { eq: 1, bogus: true } }), false);
+  assert.equal(matchesFilter(o, { a: { gte: 1 } }), true);
+});
+
+test('matchesFilter: non-primitive eq/ne operands never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { a: { ne: [1] } }), false);
+  assert.equal(matchesFilter(o, { a: { eq: { x: 1 } } }), false);
+  assert.equal(matchesFilter(o, { a: { ne: 2 } }), true);
+});
+
+test('matchesFilter: non-orderable range bounds (object, boolean, null) never match', () => {
+  const o = { a: { x: 1 }, b: true, n: 5 };
+  assert.equal(matchesFilter(o, { a: { gte: {} } }), false);
+  assert.equal(matchesFilter(o, { b: { gte: false } }), false);
+  assert.equal(matchesFilter(o, { n: { gte: null } }), false);
+  assert.equal(matchesFilter(o, { n: { gte: 5 } }), true);
+});
+
+test('matchesFilter: null/undefined fields count as missing and inherited keys are never present', () => {
+  const o = { n: null, u: undefined, z: 0 };
+  assert.equal(matchesFilter(o, { n: { exists: false } }), true);
+  assert.equal(matchesFilter(o, { u: { exists: false } }), true);
+  assert.equal(matchesFilter(o, { z: { exists: true } }), true);
+  assert.equal(matchesFilter(o, { toString: { exists: true } }), false);
+  assert.equal(matchesFilter(o, { constructor: { exists: false } }), true);
+  assert.equal(matchesFilter(o, { n: { lt: 3 } }), false);
+});
+
+test('matchesFilter: in/nin lists with non-primitive members never match', () => {
+  const o = { n: NaN, stage: 'a' };
+  assert.equal(matchesFilter(o, { n: { in: [NaN] } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: ['a', {}] } }), false);
+  assert.equal(matchesFilter(o, { stage: { nin: ['b', []] } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: ['a', null] } }), true);
+});
+
+test('matchesFilter: non-boolean exists and non-array in/nin never match', () => {
+  const o = { stage: 'a' };
+  assert.equal(matchesFilter(o, { stage: { exists: 'true' } }), false);
+  assert.equal(matchesFilter(o, { stage: { exists: 1 } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: 'abc' } }), false);
+  assert.equal(matchesFilter(o, { stage: { nin: 'abc' } }), false);
+  assert.equal(matchesFilter(o, { stage: { gte: 'a', lte: 'a' } }), true);
+});
+
+test('matchesFilter: nested $or/$and/$not compose and propagate malformed members', () => {
+  const o = { stage: 'a', amount: 10 };
+  assert.equal(matchesFilter(o, { $and: [{ $or: [{ stage: 'b' }, { amount: { gte: 10 } }] }, { $not: { stage: 'c' } }] }), true);
+  assert.equal(matchesFilter(o, { $not: { $or: [{ stage: 'a' }, { stage: 'b' }] } }), false);
+  assert.equal(matchesFilter(o, { $or: [{ $and: [{ stage: 'a' }, { amount: { gt: 10 } }] }, { $not: { $and: [] } }] }), false);
+  assert.equal(matchesFilter(o, { $and: [{ stage: 'a' }, { $or: ['x'] }] }), false);
+});
+
+test('matchesFilter: empty in/nin lists, ne on missing keys, and infinite/NaN range bounds', () => {
+  const o = { amount: 10, note: null };
+  assert.equal(matchesFilter(o, { amount: { in: [] } }), false);
+  assert.equal(matchesFilter(o, { amount: { nin: [] } }), true);
+  assert.equal(matchesFilter(o, { missing: { ne: 1 } }), true);
+  assert.equal(matchesFilter(o, { note: { eq: null } }), true);
+  assert.equal(matchesFilter(o, { note: { ne: null } }), false);
+  assert.equal(matchesFilter(o, { amount: { lt: Infinity } }), true);
+  assert.equal(matchesFilter(o, { amount: { gt: Infinity } }), false);
+  assert.equal(matchesFilter(o, { amount: { gt: NaN } }), false);
+});

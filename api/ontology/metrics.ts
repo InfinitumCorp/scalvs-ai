@@ -61,14 +61,42 @@ export interface MetricResult {
 export const MAX_FORMULA_DEPTH = 16;
 
 const NULL_KEY = '\u0000null';
-const keyOf = (v: unknown): string => (v === undefined || v === null ? NULL_KEY : `${typeof v}:${String(v)}`);
+function keyOf(v: unknown): string {
+  if (v === undefined || v === null) return NULL_KEY;
+  // String(obj) is '[object Object]' for every object, which would collapse distinct values.
+  if (typeof v === 'object') {
+    try { return `object:${JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))}`; } catch { return `object:${String(v)}`; }
+  }
+  return `${typeof v}:${String(v)}`;
+}
 
-function compareKeys(a: GroupKey, b: GroupKey): number {
+export function compareKeys(a: GroupKey, b: GroupKey): number {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a) < String(b) ? -1 : 1;
+  if (typeof a === 'number' && typeof b === 'number') {
+    // NaN (or equal infinities) would make a - b NaN and break sort consistency; order NaN last.
+    if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) ? (Number.isNaN(b) ? 0 : 1) : -1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  const sa = String(a);
+  const sb = String(b);
+  if (sa !== sb) return sa < sb ? -1 : 1;
+  // 1 and '1' are distinct groups; keep their order deterministic.
+  return typeof a < typeof b ? -1 : typeof a > typeof b ? 1 : 0;
+}
+
+/** sum/avg ignore non-numeric and non-finite values instead of string-concatenating or propagating NaN. */
+function finiteNumbers(values: unknown[]): number[] {
+  return values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+}
+
+/** Sum finite numbers; an intermediate overflow that later cancels out (1e308 + 1e308 - 1e308) is retried at half scale. */
+function safeSum(nums: number[]): number | null {
+  const t = nums.reduce((s, v) => s + v, 0);
+  if (Number.isFinite(t)) return t;
+  const half = nums.reduce((s, v) => s + v / 2, 0) * 2;
+  return Number.isFinite(half) ? half : null;
 }
 
 /** Apply one aggregate to the values of the rows. Missing values are ignored (count counts rows). */
@@ -77,33 +105,44 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
   const values = rows.map((r) => r.data[property as string]).filter((v) => v !== undefined && v !== null);
   switch (aggregate) {
     case 'count_distinct': return new Set(values.map(keyOf)).size;
-    case 'sum': return values.reduce((s: number, v) => s + (v as number), 0);
-    case 'avg': return values.length ? values.reduce((s: number, v) => s + (v as number), 0) / values.length : null;
+    // Summing finite values can still overflow to Infinity; report that as null like formula ops do.
+    case 'sum': return safeSum(finiteNumbers(values));
+    case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const t = safeSum(nums); if (t !== null) return divide(t, nums.length); const k = Math.ceil(Math.log2(nums.length)); const m = (nums.reduce((acc, v) => acc + v * 2 ** -k, 0) / nums.length) * 2 ** k; return Number.isFinite(m) ? m : null; }
     case 'min':
     case 'max': {
-      if (!values.length) return null;
-      let best = values[0] as number | string;
-      for (const v of values) if (aggregate === 'min' ? (v as number | string) < best : (v as number | string) > best) best = v as number | string;
+      // NaN never compares true, so it would stick as the result; skip it. Infinity is skipped too
+      // (like sum/avg) so a bad value cannot leak as the metric result.
+      // Mixed number/string columns: < and > across types are always false (order-dependent), so numbers win.
+      const nonNan = values.filter((v) => !(typeof v === 'number' && !Number.isFinite(v)));
+      const nums = nonNan.filter((v) => typeof v === 'number');
+      const cmp = nums.length ? nums : nonNan.filter((v) => typeof v === 'string');
+      if (!cmp.length) return null;
+      let best = cmp[0] as number | string;
+      for (const v of cmp) if (aggregate === 'min' ? (v as number | string) < best : (v as number | string) > best) best = v as number | string;
       return best;
     }
     default: throw new OntologyError('invalid_definition', `unknown aggregate ${aggregate}`);
   }
 }
 
-function divide(a: unknown, b: unknown): number | null {
+export function divide(a: unknown, b: unknown): number | null {
   if (typeof a !== 'number' || typeof b !== 'number' || b === 0) return null;
-  return a / b;
+  const r = a / b;
+  return Number.isFinite(r) ? r : null;
 }
 
-function applyOp(op: string, a: unknown, b: unknown): number | null {
+/** Non-finite results (overflow, Infinity - Infinity, NaN inputs) become null rather than leaking NaN/Infinity. */
+export function applyOp(op: string, a: unknown, b: unknown): number | null {
   if (typeof a !== 'number' || typeof b !== 'number') return null;
+  let r: number | null;
   switch (op) {
-    case 'add': return a + b;
-    case 'sub': return a - b;
-    case 'mul': return a * b;
-    case 'div': return divide(a, b);
+    case 'add': r = a + b; break;
+    case 'sub': r = a - b; break;
+    case 'mul': r = a * b; break;
+    case 'div': r = divide(a, b); break;
     default: throw new OntologyError('invalid_definition', `unknown formula op ${op}`);
   }
+  return r !== null && Number.isFinite(r) ? r : null;
 }
 
 type Grouped = Map<string, { key: GroupKey; value: number | string | null }>;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { OntologyError } from '../api/ontology/registry.ts';
 import { seedRegistry } from '../api/ontology/seed.ts';
 import { OntologyStore } from '../api/ontology/store.ts';
-import { MetricEngine, aggregateRows } from '../api/ontology/metrics.ts';
+import { MetricEngine, aggregateRows, applyOp, compareKeys, divide } from '../api/ontology/metrics.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -160,4 +160,144 @@ test('results follow store writes and report the store revision; evaluateMany is
   assert.throws(() => engine.evaluateMany([]), code('invalid_query'));
   assert.throws(() => engine.evaluateMany(Array(51).fill('pipeline_value')), code('invalid_query'));
   assert.throws(() => new MetricEngine({}), TypeError);
+});
+
+test('option and aggregate hardening: bad scope/groupBy shapes, explain:false, unknown aggregate, unknown metric', () => {
+  const { engine } = make();
+  assert.throws(() => engine.evaluate('pipeline_value', { scope: [] }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { scope: null }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: '' }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 42 }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 'nope' }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('no_such_metric'), code('not_found'));
+  assert.throws(() => engine.dependencies('no_such_metric'), code('not_found'));
+  assert.throws(() => aggregateRows([{ data: { a: 1 } }], 'median', 'a'), code('invalid_definition'));
+  const r = engine.evaluate('pipeline_value', { explain: false });
+  assert.equal(r.inputs, undefined);
+  assert.equal(typeof r.value, 'number');
+  assert.equal(r.groups, undefined);
+});
+
+test('aggregateRows: sum/avg skip non-numeric and non-finite values', () => {
+  const rows = [{ data: { a: 2 } }, { data: { a: '5' } }, { data: { a: NaN } }, { data: { a: Infinity } }, { data: { a: 4 } }];
+  assert.equal(aggregateRows(rows, 'sum', 'a'), 6);
+  assert.equal(aggregateRows(rows, 'avg', 'a'), 3);
+  assert.equal(aggregateRows([{ data: { a: 'x' } }], 'avg', 'a'), null);
+  assert.equal(aggregateRows([{ data: { a: 'x' } }], 'sum', 'a'), 0);
+});
+
+test('aggregateRows: min/max skip NaN instead of letting it stick', () => {
+  const rows = [{ data: { a: NaN } }, { data: { a: 3 } }, { data: { a: 1 } }];
+  assert.equal(aggregateRows(rows, 'min', 'a'), 1);
+  assert.equal(aggregateRows(rows, 'max', 'a'), 3);
+  assert.equal(aggregateRows([{ data: { a: NaN } }], 'min', 'a'), null);
+});
+
+test('applyOp: non-finite results become null; unknown op still throws', () => {
+  assert.equal(applyOp('add', 1, 2), 3);
+  assert.equal(applyOp('mul', 1e308, 10), null);
+  assert.equal(applyOp('sub', Infinity, Infinity), null);
+  assert.equal(applyOp('add', NaN, 1), null);
+  assert.equal(applyOp('div', 1, 0), null);
+  assert.equal(applyOp('add', '1', 2), null);
+  assert.throws(() => applyOp('pow', 1, 2), code('invalid_definition'));
+});
+
+test('compareKeys: NaN sorts last among numbers, null after all, 1 vs "1" is deterministic', () => {
+  assert.deepEqual([NaN, 3, 1, NaN, 2].sort(compareKeys), [1, 2, 3, NaN, NaN]);
+  assert.deepEqual([null, NaN, 1].sort(compareKeys), [1, NaN, null]);
+  assert.equal(compareKeys(NaN, NaN), 0);
+  assert.equal(compareKeys(1, 1), 0);
+  assert.equal(compareKeys(1, '1'), -compareKeys('1', 1));
+  assert.notEqual(compareKeys(1, '1'), 0);
+});
+
+test('aggregateRows: sum/avg return null when finite inputs overflow', () => {
+  const rows = [{ data: { a: Number.MAX_VALUE } }, { data: { a: Number.MAX_VALUE } }];
+  assert.equal(aggregateRows(rows, 'sum', 'a'), null);
+  assert.equal(aggregateRows(rows, 'avg', 'a'), Number.MAX_VALUE);
+});
+
+test('divide: overflowing quotients and zero denominators return null', () => {
+  assert.equal(divide(Number.MAX_VALUE, 1e-10), null);
+  assert.equal(divide(1, 0), null);
+  assert.equal(divide('1', 2), null);
+  assert.equal(divide(9, 3), 3);
+});
+
+test('aggregateRows: min/max over mixed number/string values are independent of row order', () => {
+  const a = [{ data: { a: 'x' } }, { data: { a: 5 } }, { data: { a: 2 } }];
+  const b = [...a].reverse();
+  for (const rows of [a, b]) {
+    assert.equal(aggregateRows(rows, 'min', 'a'), 2);
+    assert.equal(aggregateRows(rows, 'max', 'a'), 5);
+  }
+  assert.equal(aggregateRows([{ data: { a: 'b' } }, { data: { a: 'a' } }], 'min', 'a'), 'a');
+});
+
+test('aggregateRows: count_distinct tells distinct object values apart', () => {
+  const rows = [{ data: { a: { x: 1 } } }, { data: { a: { x: 2 } } }, { data: { a: { x: 1 } } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 2);
+});
+
+test('aggregateRows: count_distinct ignores object key order', () => {
+  const rows = [{ data: { a: { x: 1, y: { p: 1, q: 2 } } } }, { data: { a: { y: { q: 2, p: 1 }, x: 1 } } }, { data: { a: [1, 2] } }, { data: { a: [2, 1] } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 3);
+});
+
+test('aggregateRows: sum/avg survive intermediate overflow that cancels out', () => {
+  const rows = [1e308, 1e308, -1e308].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'sum', 'a'), 1e308);
+  assert.equal(aggregateRows(rows, 'avg', 'a'), 1e308 / 3);
+  assert.equal(aggregateRows([1e308, 1e308].map((a) => ({ data: { a } })), 'sum', 'a'), null);
+});
+
+test('groupBy puts rows without the property in a trailing null group', () => {
+  const { engine } = make();
+  const r = engine.evaluate('pipeline_value', { groupBy: 'owner' });
+  assert.deepEqual(r.groups.map((g) => g.key), ['ann', 'bob']);
+  const leads = engine.evaluate('conversion_rate', { groupBy: 'owner' });
+  assert.equal(leads.groups.at(-1).key, null);
+  assert.deepEqual(leads.groups.map((g) => g.key), ['ann', 'bob', null]);
+});
+
+test('aggregateRows: count_distinct separates 1 from "1", true from "true", and ignores null/undefined', () => {
+  const vals = [1, '1', true, 'true', 1, null, undefined, [{ b: 1, a: 2 }], [{ a: 2, b: 1 }]];
+  const rows = vals.map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 5);
+});
+
+test('groupBy on a json property is rejected', () => {
+  const now = fixedClock();
+  const reg = seedRegistry(undefined, { now });
+  reg.registerObjectType({ name: 'Doc', primaryKey: 'id', properties: { id: { type: 'string' }, meta: { type: 'json' } } });
+  reg.registerMetric({ name: 'doc_count', description: 'Docs', computation: { kind: 'aggregate', objectType: 'Doc', aggregate: 'count' } });
+  const s = new OntologyStore(reg, { now });
+  s.upsertObject('Doc', { id: 'a', meta: { x: 1 } });
+  const engine = new MetricEngine(s);
+  assert.throws(() => engine.evaluate('doc_count', { groupBy: 'meta' }), code('invalid_query'));
+  assert.equal(engine.evaluate('doc_count').value, 1);
+});
+
+test('groupBy honours scope: groups come only from rows the scope keeps, and unrelated scope types are inert', () => {
+  const { engine } = make();
+  const r = engine.evaluate('pipeline_value', { groupBy: 'owner', scope: { Deal: { owner: 'ann' } } });
+  assert.deepEqual(r.groups, [{ key: 'ann', value: 5000 }]);
+  const same = engine.evaluate('pipeline_value', { scope: { Campaign: { channel: 'ads' } } });
+  assert.equal(same.value, engine.evaluate('pipeline_value').value);
+});
+
+test('aggregateRows: avg of several MAX_VALUE inputs stays representable while sum is null', () => {
+  const rows = [1, 2, 3].map(() => ({ data: { a: Number.MAX_VALUE } }));
+  assert.equal(aggregateRows(rows, 'sum', 'a'), null);
+  assert.ok(Math.abs(aggregateRows(rows, 'avg', 'a') / Number.MAX_VALUE - 1) < 1e-12);
+  const neg = [-Number.MAX_VALUE, -Number.MAX_VALUE].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(neg, 'avg', 'a'), -Number.MAX_VALUE);
+});
+
+test('aggregateRows: min/max skip +/-Infinity like sum/avg do', () => {
+  const rows = [Infinity, 3, -Infinity, 7].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'min', 'a'), 3);
+  assert.equal(aggregateRows(rows, 'max', 'a'), 7);
+  assert.equal(aggregateRows([Infinity, -Infinity].map((a) => ({ data: { a } })), 'max', 'a'), null);
 });

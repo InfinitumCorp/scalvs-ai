@@ -175,8 +175,10 @@ export class OntologyStore {
   /** Filtered, ordered, paginated listing of one object type. */
   listObjects(type: string, options: ListOptions = {}): { total: number; items: ObjectRecord[] } {
     const def = this.#requireType(type);
-    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 100), 0), MAX_LIST_LIMIT);
-    const offset = Math.max(Math.trunc(options.offset ?? 0), 0);
+    // Non-numeric / NaN paging inputs fall back to defaults instead of yielding an empty page.
+    const num = (v: unknown, d: number) => (typeof v === 'number' && !Number.isNaN(v) ? v : d);
+    const limit = Math.min(Math.max(Math.trunc(num(options.limit, 100)), 0), MAX_LIST_LIMIT);
+    const offset = Math.min(Math.max(Math.trunc(num(options.offset, 0)), 0), Number.MAX_SAFE_INTEGER);
     if (options.orderBy !== undefined && !Object.hasOwn(def.properties, options.orderBy)) {
       throw new OntologyError('invalid_query', `orderBy: ${options.orderBy} is not a property of ${type}`);
     }

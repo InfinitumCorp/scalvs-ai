@@ -211,3 +211,35 @@ test('persists through the repo KV used by dev and tests (api/_vault.js)', async
   assert.equal(back.count(), s.count());
   assert.equal(back.listLinks().length, 4);
 });
+
+test('listObjects: NaN/non-numeric limit and offset fall back to defaults, Infinity offset yields empty page', () => {
+  const s = populate(make());
+  assert.equal(s.listObjects('Lead', { limit: NaN, offset: NaN }).items.length, 3);
+  assert.equal(s.listObjects('Lead', { limit: '2', offset: 'x' }).items.length, 3);
+  assert.equal(s.listObjects('Lead', { limit: Infinity }).items.length, 3);
+  assert.equal(s.listObjects('Lead', { offset: Infinity }).items.length, 0);
+});
+
+test('saveStore: oversized snapshot is rejected without writing; corrupt stored copy is overwritable on first save', async () => {
+  const kv = memKv();
+  const s = populate(make());
+  s.toJSON = () => ({ pad: 'x'.repeat(21 * 1024 * 1024) }); // property caps make a real oversize store impractical
+  await assert.rejects(saveStore(kv, 'huge', s, null), code('too_large'));
+  assert.equal(kv.m.has('ontology:huge'), false);
+  kv.m.set('ontology:corrupt', '{not json');
+  const ok = await saveStore(kv, 'corrupt', populate(make()), null);
+  assert.equal(ok.revision >= 1, true);
+  assert.equal((await loadStore(kv, 'corrupt')).count() > 0, true);
+});
+
+test('fromJSON: null/empty/mistyped snapshot entries raise OntologyError, never a raw TypeError', () => {
+  const good = populate(make()).toJSON();
+  const attempt = (mut) => { const s = structuredClone(good); mut(s); return () => OntologyStore.fromJSON(s); };
+  const typed = (e) => e instanceof OntologyError;
+  assert.throws(attempt((s) => { s.objects.push(null); }), typed);
+  assert.throws(attempt((s) => { s.links.push(null); }), typed);
+  assert.throws(attempt((s) => { s.links.push({}); }), typed);
+  assert.throws(attempt((s) => { s.links.push({ link: 'works_at', sourceType: 5, sourceId: {}, targetType: 'Company', targetId: 'c1' }); }), typed);
+  assert.throws(attempt((s) => { s.registry = null; }), code('invalid_snapshot'));
+  assert.throws(() => OntologyStore.fromJSON(null), code('invalid_snapshot'));
+});
