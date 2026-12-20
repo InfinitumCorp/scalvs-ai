@@ -306,3 +306,12 @@ test('aggregateRows: count_distinct treats NaN as one value, keeps 1 and "1" apa
   const rows = [NaN, NaN, 1, '1', null, undefined, Infinity, Infinity].map((a) => ({ data: { a } }));
   assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 4);
 });
+
+test('grouped ratio: a group with no numerator rows is 0 (not null) and groups from either term are kept', () => {
+  const { s, engine } = make();
+  s.upsertObject('Lead', { id: 'l6', name: 'Gus', status: 'new', owner: 'cat' });
+  const cr = engine.evaluate('conversion_rate', { groupBy: 'owner' });
+  assert.deepEqual(cr.groups, [
+    { key: 'ann', value: 0.5 }, { key: 'bob', value: 0.5 }, { key: 'cat', value: 0 }, { key: null, value: 1 },
+  ]);
+});
