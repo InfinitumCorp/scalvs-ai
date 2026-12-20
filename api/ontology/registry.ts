@@ -242,6 +242,7 @@ export function matchesFilter(object: Record<string, unknown>, filter: Filter | 
     if (!isPrimitive(cond) && !isPlainObject(cond)) return false; // arrays, NaN, functions... never match
     const c: Condition = isPrimitive(cond) ? { eq: cond } : (cond as Condition);
     if (Object.keys(c).some((op) => !CONDITION_OPS.includes(op))) return false; // unknown operator (typo) never matches
+    if ((c.eq !== undefined && !isPrimitive(c.eq)) || (c.ne !== undefined && !isPrimitive(c.ne))) return false; // object/array operand never matches
     if (c.exists !== undefined && c.exists !== has) return false;
     if (c.eq !== undefined && value !== c.eq) return false;
     if (c.ne !== undefined && value === c.ne) return false;

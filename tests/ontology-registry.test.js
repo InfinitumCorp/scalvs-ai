@@ -249,3 +249,10 @@ test('matchesFilter: unknown condition operators (typos) never match', () => {
   assert.equal(matchesFilter(o, { a: { eq: 1, bogus: true } }), false);
   assert.equal(matchesFilter(o, { a: { gte: 1 } }), true);
 });
+
+test('matchesFilter: non-primitive eq/ne operands never match', () => {
+  const o = { a: 1 };
+  assert.equal(matchesFilter(o, { a: { ne: [1] } }), false);
+  assert.equal(matchesFilter(o, { a: { eq: { x: 1 } } }), false);
+  assert.equal(matchesFilter(o, { a: { ne: 2 } }), true);
+});
