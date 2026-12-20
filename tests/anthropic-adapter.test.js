@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toAnthropicBody, fromAnthropicMessage } from '../api/_ai-anthropic.js';
+import { toAnthropicBody, fromAnthropicMessage, fromAnthropicStream } from '../api/_ai-anthropic.js';
 
 test('the last tool round declares the tools in the history and forbids calling them', () => {
   const messages = [
@@ -33,4 +33,11 @@ test('tool-call arguments that are not a JSON object are sent as an empty input 
   }
   const ok = toAnthropicBody({ messages: [{ role: 'assistant', tool_calls: [{ id: '1', function: { name: 't', arguments: '{"a":1}' } }] }] }, 'm');
   assert.deepEqual(ok.messages[0].content[0].input, { a: 1 });
+});
+
+test('fromAnthropicStream: a `data: null` event is skipped instead of erroring the stream', async () => {
+  const body = new Response('data: null\n\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}\n\ndata: {"type":"message_stop"}\n\n').body;
+  const out = await new Response(fromAnthropicStream({ body }, 'm').body).text();
+  assert.match(out, /"content":"hi"/);
+  assert.match(out, /\[DONE\]/);
 });

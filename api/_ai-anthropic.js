@@ -69,6 +69,7 @@ export function fromAnthropicStream(res, model) {
       for (const line of lines) {
         if (!line.startsWith('data:')) continue;
         let ev; try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+        if (!ev || typeof ev !== 'object') continue; // `data: null` is not an event
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
           toolIndex += 1;
           ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, id: ev.content_block.id, type: 'function', function: { name: ev.content_block.name, arguments: '' } }] }));
