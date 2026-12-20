@@ -315,3 +315,13 @@ test('grouped ratio: a group with no numerator rows is 0 (not null) and groups f
     { key: 'ann', value: 0.5 }, { key: 'bob', value: 0.5 }, { key: 'cat', value: 0 }, { key: null, value: 1 },
   ]);
 });
+
+test('aggregateRows: min/max prefer numbers over strings, fall back to strings, and ignore booleans', () => {
+  const rows = (...vs) => vs.map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows('z', 5, 'a', 2), 'min', 'a'), 2);
+  assert.equal(aggregateRows(rows('z', 5, 'a', 2), 'max', 'a'), 5);
+  assert.equal(aggregateRows(rows('b', 'a', 'c'), 'min', 'a'), 'a');
+  assert.equal(aggregateRows(rows('b', 'a', 'c'), 'max', 'a'), 'c');
+  assert.equal(aggregateRows(rows(true, false), 'max', 'a'), null);
+  assert.throws(() => aggregateRows(rows(1), 'median', 'a'), /unknown aggregate/);
+});
