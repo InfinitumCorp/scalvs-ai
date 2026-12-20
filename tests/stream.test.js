@@ -190,3 +190,9 @@ test('relayStream: client disconnect cancels the upstream model stream', async (
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(cancelled, true);
 });
+
+test('relay skips null / non-object data events instead of failing the stream', async () => {
+  const out = await events(relayStream(sse([START, 'data: null\n\n', 'data: 5\n\n', delta('Hi'), STOP])));
+  assert.deepEqual(out.filter(e => e.type === 'text').map(e => e.text), ['Hi']);
+  assert.equal(out.at(-1).type, 'done');
+});

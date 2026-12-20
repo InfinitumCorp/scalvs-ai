@@ -401,7 +401,7 @@ export function relayStream(upstream) {
             if (!line) continue;
             let data;
             try { data = JSON.parse(line.slice(5).trim()); } catch { continue; }
-            handle(data);
+            if (data && typeof data === 'object') handle(data);
           }
         }
         if (!failed && !stopped) failed = 'The model stream ended early. Please retry.';
