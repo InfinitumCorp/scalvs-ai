@@ -63,12 +63,20 @@ export const MAX_FORMULA_DEPTH = 16;
 const NULL_KEY = '\u0000null';
 const keyOf = (v: unknown): string => (v === undefined || v === null ? NULL_KEY : `${typeof v}:${String(v)}`);
 
-function compareKeys(a: GroupKey, b: GroupKey): number {
+export function compareKeys(a: GroupKey, b: GroupKey): number {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a) < String(b) ? -1 : 1;
+  if (typeof a === 'number' && typeof b === 'number') {
+    // NaN (or equal infinities) would make a - b NaN and break sort consistency; order NaN last.
+    if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) ? (Number.isNaN(b) ? 0 : 1) : -1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  const sa = String(a);
+  const sb = String(b);
+  if (sa !== sb) return sa < sb ? -1 : 1;
+  // 1 and '1' are distinct groups; keep their order deterministic.
+  return typeof a < typeof b ? -1 : typeof a > typeof b ? 1 : 0;
 }
 
 /** sum/avg ignore non-numeric and non-finite values instead of string-concatenating or propagating NaN. */
