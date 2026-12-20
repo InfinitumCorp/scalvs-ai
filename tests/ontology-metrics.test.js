@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { OntologyError } from '../api/ontology/registry.ts';
 import { seedRegistry } from '../api/ontology/seed.ts';
 import { OntologyStore } from '../api/ontology/store.ts';
-import { MetricEngine, aggregateRows, applyOp, compareKeys, divide } from '../api/ontology/metrics.ts';
+import { MetricEngine, aggregateRows, applyOp, compareKeys, divide, MAX_FORMULA_DEPTH } from '../api/ontology/metrics.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -373,4 +373,25 @@ test('scope narrows grouped results too: group values sum to the scoped ungroupe
   assert.ok(r.groups.every((g) => g.key !== 'negotiation'), 'bob-only stage must not appear under an ann scope');
   const [many] = engine.evaluateMany(['pipeline_value'], { scope: { Deal: { owner: 'ann' } } });
   assert.equal(many.value, r.value);
+});
+
+test('formula chains deeper than MAX_FORMULA_DEPTH are refused by every entry point; the limit itself still evaluates', () => {
+  const build = (links) => {
+    const { s, engine } = make();
+    s.registry.registerMetric({ name: 'm0', description: 'Base.', computation: { kind: 'aggregate', objectType: 'Deal', aggregate: 'count' } });
+    for (let i = 1; i <= links; i++) {
+      s.registry.registerMetric({ name: `m${i}`, description: `Link ${i}.`, computation: { kind: 'formula', op: 'add', left: `m${i - 1}`, right: 'm0' } });
+    }
+    return { engine, top: `m${links}` };
+  };
+  const ok = build(MAX_FORMULA_DEPTH);
+  assert.equal(ok.engine.evaluate(ok.top).value, 7 * (MAX_FORMULA_DEPTH + 1));
+  assert.equal(ok.engine.evaluate(ok.top, { groupBy: 'owner' }).groups.length, 2);
+
+  const deep = build(MAX_FORMULA_DEPTH + 2);
+  const tooDeep = code('invalid_definition');
+  assert.throws(() => deep.engine.evaluate(deep.top), tooDeep);
+  assert.throws(() => deep.engine.terms(deep.top), tooDeep);
+  assert.throws(() => deep.engine.dependencies(deep.top), tooDeep);
+  assert.throws(() => deep.engine.evaluateMany([deep.top]), tooDeep);
 });
