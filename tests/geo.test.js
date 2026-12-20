@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -8,7 +8,7 @@ import {
   lookupCategories, lookupCountry, normalizeDomain, parseIp,
 } from '../src/geo.js';
 import { annotateRequest, resetGeoCache, withGeo } from '../api/geo.js';
-import { applyGeoArgs, readGeoRouting } from '../api/geo-settings.js';
+import { applyGeoArgs, readGeoRouting, settingsPath } from '../api/geo-settings.js';
 import {
   assertChecksum, assertV2flyReleaseUrl, installDatasets, loadLock, parseSha256Sum, sha256,
 } from '../scripts/fetch-geo.mjs';
@@ -331,4 +331,15 @@ test('the options switch defaults off and is persisted in the browser store', as
   assert.equal(runner.agentPayload(agent, 'Task', undefined, true).geoRouting, true);
   const saved = JSON.parse(memory.get('scalvs.state.v1'));
   assert.equal(saved.geoRouting, true);
+});
+
+test('a corrupt or non-object geo settings file reads as off', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'geo-bad-'));
+  mkdirSync(join(dir, 'data'));
+  for (const raw of ['', '{not json', 'null', '42', '[]', '{"geoRouting":"true"}']) {
+    writeFileSync(settingsPath(dir), raw);
+    assert.equal(readGeoRouting(dir), false, raw);
+  }
+  writeFileSync(settingsPath(dir), '{"geoRouting":true}');
+  assert.equal(readGeoRouting(dir), true);
 });
