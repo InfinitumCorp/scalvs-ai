@@ -71,12 +71,12 @@ function compareKeys(a: GroupKey, b: GroupKey): number {
   return String(a) < String(b) ? -1 : 1;
 }
 
-/** Apply one aggregate to the values of the rows. Missing values are ignored (count counts rows). */
 /** sum/avg ignore non-numeric and non-finite values instead of string-concatenating or propagating NaN. */
 function finiteNumbers(values: unknown[]): number[] {
   return values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 }
 
+/** Apply one aggregate to the values of the rows. Missing values are ignored (count counts rows). */
 export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?: string): number | string | null {
   if (aggregate === 'count') return rows.length;
   const values = rows.map((r) => r.data[property as string]).filter((v) => v !== undefined && v !== null);
@@ -86,9 +86,11 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
     case 'avg': { const nums = finiteNumbers(values); return nums.length ? nums.reduce((s, v) => s + v, 0) / nums.length : null; }
     case 'min':
     case 'max': {
-      if (!values.length) return null;
-      let best = values[0] as number | string;
-      for (const v of values) if (aggregate === 'min' ? (v as number | string) < best : (v as number | string) > best) best = v as number | string;
+      // NaN never compares true, so it would stick as the result; skip it.
+      const cmp = values.filter((v) => !(typeof v === 'number' && Number.isNaN(v)));
+      if (!cmp.length) return null;
+      let best = cmp[0] as number | string;
+      for (const v of cmp) if (aggregate === 'min' ? (v as number | string) < best : (v as number | string) > best) best = v as number | string;
       return best;
     }
     default: throw new OntologyError('invalid_definition', `unknown aggregate ${aggregate}`);

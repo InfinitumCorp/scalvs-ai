@@ -185,3 +185,10 @@ test('aggregateRows: sum/avg skip non-numeric and non-finite values', () => {
   assert.equal(aggregateRows([{ data: { a: 'x' } }], 'avg', 'a'), null);
   assert.equal(aggregateRows([{ data: { a: 'x' } }], 'sum', 'a'), 0);
 });
+
+test('aggregateRows: min/max skip NaN instead of letting it stick', () => {
+  const rows = [{ data: { a: NaN } }, { data: { a: 3 } }, { data: { a: 1 } }];
+  assert.equal(aggregateRows(rows, 'min', 'a'), 1);
+  assert.equal(aggregateRows(rows, 'max', 'a'), 3);
+  assert.equal(aggregateRows([{ data: { a: NaN } }], 'min', 'a'), null);
+});
