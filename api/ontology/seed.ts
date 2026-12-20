@@ -4,6 +4,8 @@
 
 import { OntologyRegistry } from './registry.ts';
 import type { ObjectTypeInput, LinkTypeInput, MetricInput, RegistryOptions } from './registry.ts';
+import { ActionCatalog, PolicySet } from './actions.ts';
+import type { ActionTypeInput, PolicyRule } from './actions.ts';
 
 export const DEAL_STAGES = ['prospecting', 'qualification', 'proposal', 'negotiation', 'closed_won', 'closed_lost'];
 export const OPEN_DEAL_STAGES = DEAL_STAGES.filter((s) => !s.startsWith('closed_'));
@@ -156,4 +158,61 @@ export function seedRegistry(registry?: OntologyRegistry, options?: RegistryOpti
   for (const l of LINK_TYPES) reg.registerLinkType(l);
   for (const m of METRICS) reg.registerMetric(m);
   return reg;
+}
+
+/** Forward-only deal pipeline; any open stage may be lost. */
+export const DEAL_TRANSITIONS: Record<string, string[]> = {
+  prospecting: ['qualification', 'closed_lost'],
+  qualification: ['proposal', 'closed_lost'],
+  proposal: ['negotiation', 'closed_lost'],
+  negotiation: ['closed_won', 'closed_lost'],
+};
+
+export const ACTION_TYPES: ActionTypeInput[] = [
+  {
+    name: 'qualify_lead', objectType: 'Lead', tags: ['sales'],
+    description: 'Mark a new or contacted lead as qualified and record its qualification score (0-100).',
+    parameters: { score: { type: 'integer', min: 0, max: 100, required: true, description: 'Qualification score' } },
+    preconditions: { status: { in: ['new', 'contacted'] } },
+    set: { status: { value: 'qualified' }, score: { param: 'score' } },
+  },
+  {
+    name: 'assign_owner', objectType: 'Lead', tags: ['sales'],
+    description: 'Assign a lead that has not been converted yet to a sales owner.',
+    parameters: { owner: { type: 'string', min: 1, max: 128, required: true, description: 'Owner user id' } },
+    preconditions: { status: { ne: 'converted' } },
+    set: { owner: { param: 'owner' } },
+  },
+  {
+    name: 'advance_deal_stage', objectType: 'Deal', tags: ['sales', 'revenue'],
+    description: 'Move a deal one step forward in the pipeline, or mark an open deal as lost.',
+    parameters: { stage: { type: 'enum', values: DEAL_STAGES, required: true, description: 'New stage' } },
+    preconditions: { stage: { in: OPEN_DEAL_STAGES } },
+    transition: { property: 'stage', param: 'stage', allowed: DEAL_TRANSITIONS },
+    set: { stage: { param: 'stage' } },
+  },
+];
+
+/**
+ * Default access model. Admins can do everything (and read PII); sellers act on and read
+ * their own leads/deals; sales managers assign owners; AI agents can read leads without
+ * PII or the owner column and can qualify leads. Converted leads are locked for everyone.
+ */
+export const POLICY_RULES: PolicyRule[] = [
+  { id: 'admin.all', effect: 'allow', roles: ['admin'], pii: true, description: 'Administrators' },
+  { id: 'sales.own_leads', effect: 'allow', roles: ['sales'], actions: ['read', 'qualify_lead'], objectTypes: ['Lead'], where: { owner: '$principal.id' }, pii: true },
+  { id: 'sales.own_deals', effect: 'allow', roles: ['sales'], actions: ['read', 'advance_deal_stage'], objectTypes: ['Deal'], where: { owner: '$principal.id' } },
+  { id: 'manager.assign', effect: 'allow', roles: ['sales_manager'], actions: ['read', 'assign_owner'], objectTypes: ['Lead'], pii: true },
+  { id: 'agent.leads', effect: 'allow', principal: { kind: 'agent' }, actions: ['read', 'qualify_lead'], objectTypes: ['Lead'], denyColumns: ['owner'] },
+  { id: 'lock.converted_leads', effect: 'deny', actions: ['qualify_lead', 'assign_owner'], objectTypes: ['Lead'], where: { status: 'converted' }, description: 'Converted leads are owned by their deal' },
+];
+
+export function seedActions(registry: OntologyRegistry, options?: { now?: () => Date }): ActionCatalog {
+  const catalog = new ActionCatalog(registry, options);
+  for (const a of ACTION_TYPES) catalog.register(a);
+  return catalog;
+}
+
+export function seedPolicies(registry: OntologyRegistry): PolicySet {
+  return new PolicySet(registry, POLICY_RULES);
 }
