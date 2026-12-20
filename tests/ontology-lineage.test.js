@@ -244,3 +244,20 @@ test('snapshot round-trip and KV persistence with a revision check', async () =>
   assert.ok((await loadLineage(kv, 'acct-1', reg)).getNode('consumer:export/warehouse'));
   await assert.rejects(loadLineage(kv, 'bad scope!', reg), code('invalid_key'));
 });
+
+test('lineage persistence: corrupt stored JSON, first-save conflict, and revision bump', async () => {
+  const { reg, g } = make();
+  const kv = memKv();
+  kv.m.set('ontology:acct-2:lineage', '{not json');
+  await assert.rejects(loadLineage(kv, 'acct-2', reg), code('invalid_snapshot'));
+
+  const kv2 = memKv();
+  const first = await saveLineage(kv2, 'acct-3', g, null);
+  // a second "first save" must conflict because a snapshot already exists
+  await assert.rejects(saveLineage(kv2, 'acct-3', g, null), code('version_conflict'));
+  // saving against the stored revision always advances the revision
+  const next = await saveLineage(kv2, 'acct-3', g, first.revision);
+  assert.ok(next.revision > first.revision);
+  // claiming a revision when nothing is stored conflicts
+  await assert.rejects(saveLineage(memKv(), 'acct-4', g, 1), code('version_conflict'));
+});
