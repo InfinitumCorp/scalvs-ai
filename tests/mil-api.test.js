@@ -244,3 +244,12 @@ test('the worker serves MIL without x402 and does not link it from the commercia
   assert.match(readFileSync('scripts/build-assets.mjs', 'utf8'), /dist\/mil/);
   assert.match(readFileSync('docs/MIL.md', 'utf8'), /commander approval/);
 });
+
+test('a non-JSON or null reply from the MIL gate is a readable 502, not a crash', async () => {
+  for (const reply of ['<html>oops</html>', 'null']) {
+    const gate = { idFromName: () => 'id', get: () => ({ fetch: async () => new Response(reply, { status: 200 }) }) };
+    const res = await call('/api/mil/products', { env: enabled({ MIL_GATE: gate }) });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).code, 'gate');
+  }
+});

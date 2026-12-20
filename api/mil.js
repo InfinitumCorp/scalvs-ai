@@ -64,7 +64,8 @@ async function commit(env, action) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(action),
     });
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data !== 'object') return { result: undefined, error: { error: 'The MIL gate returned an unreadable reply.', code: 'gate' }, status: 502 };
     return { result: data.result, error: data.error, status: data.status || response.status };
   }
   const out = reduce(memory, action);
