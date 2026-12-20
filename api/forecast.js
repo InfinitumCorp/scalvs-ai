@@ -58,7 +58,7 @@ export function normalizeJob(raw) {
     ids,
     failures: Math.max(0, Math.min(10, Number(raw.failures) || 0)),
     progress: Math.max(0, Math.min(100, Number(raw.progress) || 0)),
-    stats: raw.stats && typeof raw.stats === 'object'
+    stats: raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)
       ? { rounds: Number.isFinite(raw.stats.rounds) ? raw.stats.rounds : null, actions: Number.isFinite(raw.stats.actions) ? raw.stats.actions : null }
       : undefined,
   };
@@ -71,7 +71,7 @@ function normalizeLocalJob(raw) {
   return {
     ...job,
     engine: 'conjure-local',
-    sim: raw.sim && typeof raw.sim === 'object' ? raw.sim : null,
+    sim: raw.sim && typeof raw.sim === 'object' && !Array.isArray(raw.sim) ? raw.sim : null,
     report: typeof raw.report === 'string' ? raw.report.slice(0, 200000) : null,
     error: typeof raw.error === 'string' ? raw.error.slice(0, 500) : null,
   };

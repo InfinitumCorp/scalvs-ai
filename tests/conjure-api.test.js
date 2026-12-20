@@ -295,3 +295,9 @@ test('getFull turns an error, a non-JSON reply and a JSON null into a ConjureApi
     await assert.rejects(client.getFull('p1'), (e) => e.name === 'ConjureApiError' && e.status === status && e.message === message);
   }
 });
+
+test('normalizeJob drops an array stats instead of reporting empty counters', () => {
+  const base = { step: 'ontology', status: 'running', question: 'Will it land?', seed: 'x'.repeat(60) };
+  assert.equal(api.normalizeJob({ ...base, stats: [1, 2] }).stats, undefined);
+  assert.deepEqual(api.normalizeJob({ ...base, stats: { rounds: 3, actions: 4 } }).stats, { rounds: 3, actions: 4 });
+});
