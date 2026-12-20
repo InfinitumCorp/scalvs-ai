@@ -164,3 +164,19 @@ test('Gemma stream: text the stripper still holds goes out before [DONE], and a 
   const text = lines.filter((l) => l.startsWith('data: {')).map((l) => JSON.parse(l.slice(6)).choices[0].delta.content).join('');
   assert.equal(text, '<');
 });
+
+test('a non-JSON or null 200 from a Gemma model fails over to the next model, not a crash', async () => {
+  for (const bad of ['<html>oops</html>', 'null']) {
+    resetGoogleAiState(); process.env.GEMINI_SMART_MODEL = 'gemma-4-31b-it';
+    const used = [];
+    globalThis.fetch = (url, init) => {
+      if (!String(url).includes('/openai/')) return ok({ models: ['gemma-4-31b-it', 'gemini-2.5-flash'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) });
+      const m = JSON.parse(init.body).model; used.push(m);
+      return /^gemma/.test(m) ? new Response(bad, { status: 200 }) : ok(answer);
+    };
+    const r = await googleChat({ body: { messages: [] } });
+    assert.equal(r.model.startsWith('gemma'), false);
+    assert.equal((await r.res.json()).choices[0].message.content, 'hi');
+    assert.ok(used.some((m) => m.startsWith('gemma')));
+  }
+});

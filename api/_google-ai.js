@@ -102,7 +102,9 @@ export function makeThoughtStripper() {
 async function cleanGemma(res, stream) {
   const headers = new Headers(res.headers); headers.delete('content-length');
   if (!stream) {
-    const data = await res.json();
+    // A 200 that is not a JSON object is a failed model, not a crash: null lets the caller try the next one.
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object') return null;
     for (const c of data?.choices || []) if (typeof c.message?.content === 'string') c.message.content = stripThought(c.message.content);
     return new Response(JSON.stringify(data), { status: 200, headers });
   }
@@ -229,7 +231,12 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
       continue;
     }
     if (res.ok && body.stream) { clearTimeout(timer); timer = arm(Math.max(timeoutMs, STREAM_BODY_MS)); }
-    if (res.ok) return { res: /^gemma/.test(model) ? await cleanGemma(res, Boolean(body.stream)) : res, model };
+    if (res.ok) {
+      const out = /^gemma/.test(model) ? await cleanGemma(res, Boolean(body.stream)) : res;
+      if (out) return { res: out, model };
+      cool(model, 30000);
+      continue;
+    }
     const status = res.status;
     let text = '';
     try { text = (await res.text()).slice(0, 500); } catch { /* ignore */ }
