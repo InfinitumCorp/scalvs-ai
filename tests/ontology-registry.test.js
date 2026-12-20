@@ -291,3 +291,11 @@ test('matchesFilter: non-boolean exists and non-array in/nin never match', () =>
   assert.equal(matchesFilter(o, { stage: { nin: 'abc' } }), false);
   assert.equal(matchesFilter(o, { stage: { gte: 'a', lte: 'a' } }), true);
 });
+
+test('matchesFilter: nested $or/$and/$not compose and propagate malformed members', () => {
+  const o = { stage: 'a', amount: 10 };
+  assert.equal(matchesFilter(o, { $and: [{ $or: [{ stage: 'b' }, { amount: { gte: 10 } }] }, { $not: { stage: 'c' } }] }), true);
+  assert.equal(matchesFilter(o, { $not: { $or: [{ stage: 'a' }, { stage: 'b' }] } }), false);
+  assert.equal(matchesFilter(o, { $or: [{ $and: [{ stage: 'a' }, { amount: { gt: 10 } }] }, { $not: { $and: [] } }] }), false);
+  assert.equal(matchesFilter(o, { $and: [{ stage: 'a' }, { $or: ['x'] }] }), false);
+});
