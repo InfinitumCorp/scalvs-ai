@@ -256,3 +256,11 @@ test('matchesFilter: non-primitive eq/ne operands never match', () => {
   assert.equal(matchesFilter(o, { a: { eq: { x: 1 } } }), false);
   assert.equal(matchesFilter(o, { a: { ne: 2 } }), true);
 });
+
+test('matchesFilter: non-orderable range bounds (object, boolean, null) never match', () => {
+  const o = { a: { x: 1 }, b: true, n: 5 };
+  assert.equal(matchesFilter(o, { a: { gte: {} } }), false);
+  assert.equal(matchesFilter(o, { b: { gte: false } }), false);
+  assert.equal(matchesFilter(o, { n: { gte: null } }), false);
+  assert.equal(matchesFilter(o, { n: { gte: 5 } }), true);
+});

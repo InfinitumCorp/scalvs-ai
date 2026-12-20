@@ -252,6 +252,7 @@ export function matchesFilter(object: Record<string, unknown>, filter: Filter | 
       const bound = c[op];
       if (bound === undefined) continue;
       if (!has || typeof value !== typeof bound) return false;
+      if (typeof bound !== 'number' && typeof bound !== 'string') return false; // object/boolean bounds are not orderable
       const v = value as number | string;
       if (op === 'gt' && !(v > bound)) return false;
       if (op === 'gte' && !(v >= bound)) return false;
