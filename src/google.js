@@ -32,7 +32,9 @@ export async function googlePost(path, body) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body ?? {}),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  // A JSON null (or non-object) body reads as an empty one, like an unreadable body.
+  const parsed = await res.json().catch(() => null);
+  const data = parsed && typeof parsed === 'object' ? parsed : {};
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }

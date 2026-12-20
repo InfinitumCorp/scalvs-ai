@@ -46,6 +46,13 @@ test('googlePost throws the server error, or a status fallback', async () => {
   await assert.rejects(googlePost('p', {}), /Request failed \(500\)/);
 });
 
+test('googlePost reads a JSON null body as empty instead of returning null', async () => {
+  globalThis.fetch = async () => json(null);
+  assert.deepEqual(await googlePost('p', {}), {});
+  globalThis.fetch = async () => json(null, 500);
+  await assert.rejects(googlePost('p', {}), /Request failed \(500\)/);
+});
+
 test('connectorMode stays simulated for unknown ids or unconfigured servers', () => {
   assert.deepEqual(connectorMode({ configured: true, connectors: { gmail: true } }, 'gmail', false), { mode: 'google', on: true });
   assert.deepEqual(connectorMode({ configured: true, connectors: {} }, 'slack', true), { mode: 'simulated', on: true });
