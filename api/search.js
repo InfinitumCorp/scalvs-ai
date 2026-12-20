@@ -117,7 +117,10 @@ export async function readEvents(res, onEvent) {
   const emit = (block) => {
     const line = block.split('\n').find((l) => l.startsWith('data:'));
     if (!line) return;
-    try { onEvent(JSON.parse(line.slice(5))); } catch { /* skip */ }
+    let evt;
+    try { evt = JSON.parse(line.slice(5)); } catch { return; }
+    if (!evt || typeof evt !== 'object') return; // `data: null` / a bare number is not an event
+    try { onEvent(evt); } catch { /* skip */ }
   };
   try {
     for (;;) {
