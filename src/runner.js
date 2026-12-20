@@ -480,7 +480,7 @@ export function parseSse(buffer) {
     const data = buffer.slice(0, cut).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
     buffer = buffer.slice(cut + 2);
     if (!data) continue;
-    try { events.push(JSON.parse(data)); } catch { /* skip a malformed event */ }
+    try { const evt = JSON.parse(data); if (evt && typeof evt === 'object') events.push(evt); } catch { /* skip a malformed event */ }
   }
   return { events, rest: buffer };
 }
