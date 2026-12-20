@@ -267,7 +267,7 @@ test('aggregateRows: count_distinct separates 1 from "1", true from "true", and 
   assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 5);
 });
 
-test('groupBy on a json property is rejected, and', () => {
+test('groupBy on a json property is rejected', () => {
   const now = fixedClock();
   const reg = seedRegistry(undefined, { now });
   reg.registerObjectType({ name: 'Doc', primaryKey: 'id', properties: { id: { type: 'string' }, meta: { type: 'json' } } });
@@ -277,4 +277,12 @@ test('groupBy on a json property is rejected, and', () => {
   const engine = new MetricEngine(s);
   assert.throws(() => engine.evaluate('doc_count', { groupBy: 'meta' }), code('invalid_query'));
   assert.equal(engine.evaluate('doc_count').value, 1);
+});
+
+test('groupBy honours scope: groups come only from rows the scope keeps, and unrelated scope types are inert', () => {
+  const { engine } = make();
+  const r = engine.evaluate('pipeline_value', { groupBy: 'owner', scope: { Deal: { owner: 'ann' } } });
+  assert.deepEqual(r.groups, [{ key: 'ann', value: 5000 }]);
+  const same = engine.evaluate('pipeline_value', { scope: { Campaign: { channel: 'ads' } } });
+  assert.equal(same.value, engine.evaluate('pipeline_value').value);
 });
