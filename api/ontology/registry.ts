@@ -242,8 +242,8 @@ export function matchesFilter(object: Record<string, unknown>, filter: Filter | 
     if (c.exists !== undefined && c.exists !== has) return false;
     if (c.eq !== undefined && value !== c.eq) return false;
     if (c.ne !== undefined && value === c.ne) return false;
-    if (c.in !== undefined && !c.in.includes(value as Primitive)) return false;
-    if (c.nin !== undefined && c.nin.includes(value as Primitive)) return false;
+    if (c.in !== undefined && (!Array.isArray(c.in) || !c.in.includes(value as Primitive))) return false;
+    if (c.nin !== undefined && (!Array.isArray(c.nin) || c.nin.includes(value as Primitive))) return false;
     for (const op of ['gt', 'gte', 'lt', 'lte'] as const) {
       const bound = c[op];
       if (bound === undefined) continue;

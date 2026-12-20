@@ -218,3 +218,10 @@ test('matchesFilter: malformed $or/$and (non-array) never match instead of throw
   assert.equal(matchesFilter(o, { $or: [] }), false);
   assert.equal(matchesFilter(o, { $and: [] }), true);
 });
+
+test('matchesFilter: malformed in/nin (non-array) never match instead of throwing', () => {
+  const o = { stage: 'proposal' };
+  assert.equal(matchesFilter(o, { stage: { in: 'proposal' } }), false);
+  assert.equal(matchesFilter(o, { stage: { nin: 'closed' } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: ['proposal'] } }), true);
+});
