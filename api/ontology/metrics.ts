@@ -91,6 +91,14 @@ function finiteNumbers(values: unknown[]): number[] {
   return values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 }
 
+/** Sum finite numbers; an intermediate overflow that later cancels out (1e308 + 1e308 - 1e308) is retried at half scale. */
+function safeSum(nums: number[]): number | null {
+  const t = nums.reduce((s, v) => s + v, 0);
+  if (Number.isFinite(t)) return t;
+  const half = nums.reduce((s, v) => s + v / 2, 0) * 2;
+  return Number.isFinite(half) ? half : null;
+}
+
 /** Apply one aggregate to the values of the rows. Missing values are ignored (count counts rows). */
 export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?: string): number | string | null {
   if (aggregate === 'count') return rows.length;
@@ -98,8 +106,8 @@ export function aggregateRows(rows: ObjectRecord[], aggregate: string, property?
   switch (aggregate) {
     case 'count_distinct': return new Set(values.map(keyOf)).size;
     // Summing finite values can still overflow to Infinity; report that as null like formula ops do.
-    case 'sum': { const t = finiteNumbers(values).reduce((s, v) => s + v, 0); return Number.isFinite(t) ? t : null; }
-    case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const a = nums.reduce((s, v) => s + v, 0) / nums.length; return Number.isFinite(a) ? a : null; }
+    case 'sum': return safeSum(finiteNumbers(values));
+    case 'avg': { const nums = finiteNumbers(values); if (!nums.length) return null; const t = safeSum(nums); return t === null ? null : divide(t, nums.length); }
     case 'min':
     case 'max': {
       // NaN never compares true, so it would stick as the result; skip it.

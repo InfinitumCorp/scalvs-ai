@@ -244,3 +244,10 @@ test('aggregateRows: count_distinct ignores object key order', () => {
   const rows = [{ data: { a: { x: 1, y: { p: 1, q: 2 } } } }, { data: { a: { y: { q: 2, p: 1 }, x: 1 } } }, { data: { a: [1, 2] } }, { data: { a: [2, 1] } }];
   assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 3);
 });
+
+test('aggregateRows: sum/avg survive intermediate overflow that cancels out', () => {
+  const rows = [1e308, 1e308, -1e308].map((a) => ({ data: { a } }));
+  assert.equal(aggregateRows(rows, 'sum', 'a'), 1e308);
+  assert.equal(aggregateRows(rows, 'avg', 'a'), 1e308 / 3);
+  assert.equal(aggregateRows([1e308, 1e308].map((a) => ({ data: { a } })), 'sum', 'a'), null);
+});
