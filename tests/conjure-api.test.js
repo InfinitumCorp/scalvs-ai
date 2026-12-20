@@ -274,3 +274,24 @@ test('reportMarkdown tolerates sparse reports', () => {
   assert.ok(!md.includes('## Drivers'));
   assert.equal(typeof apiClient({ url: baseUrl, key: KEY }).getFull, 'function');
 });
+
+test('getFull requests the full view with the key and returns the body', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push({ url, init }); return new Response(JSON.stringify({ id: 'p 1', status: 'done' }), { status: 200 }); };
+  const data = await apiClient({ url: 'http://conjure.test/', key: KEY }, fetchImpl).getFull('p 1');
+  assert.deepEqual(data, { id: 'p 1', status: 'done' });
+  assert.equal(seen[0].url, 'http://conjure.test/v1/predictions/p%201?full=1');
+  assert.equal(seen[0].init.headers.authorization, `Bearer ${KEY}`);
+});
+
+test('getFull turns an error, a non-JSON reply and a JSON null into a ConjureApiError', async () => {
+  const cases = [
+    [new Response(JSON.stringify({ error: 'nope' }), { status: 404 }), 404, 'nope'],
+    [new Response('<html>bad gateway</html>', { status: 502 }), 502, 'Conjure API 502'],
+    [new Response('null', { status: 200 }), 200, 'Conjure API 200'],
+  ];
+  for (const [response, status, message] of cases) {
+    const client = apiClient({ url: 'http://conjure.test', key: KEY }, async () => response);
+    await assert.rejects(client.getFull('p1'), (e) => e.name === 'ConjureApiError' && e.status === status && e.message === message);
+  }
+});
