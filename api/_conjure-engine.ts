@@ -127,24 +127,37 @@ const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0
 
 /** Pull the first JSON object or array out of a model reply (tolerates prose and code fences). */
 export function parseJson<T>(text: string): T {
-  const start = text.search(/[[{]/);
-  if (start < 0) throw new ConjureError("The model didn't return JSON");
-  const open = text[start];
-  const close = open === "{" ? "}" : "]";
-  let depth = 0;
-  let inStr = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inStr) {
-      if (ch === "\\") i++;
-      else if (ch === '"') inStr = false;
-      continue;
+  let from = 0;
+  let found = false;
+  let lastErr: unknown;
+  for (;;) {
+    const rel = text.slice(from).search(/[[{]/);
+    if (rel < 0) break;
+    const start = from + rel;
+    found = true;
+    const open = text[start];
+    const close = open === "{" ? "}" : "]";
+    let depth = 0;
+    let inStr = false;
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (inStr) {
+        if (ch === "\\") i++;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === open) depth++;
+      else if (ch === close && --depth === 0) {
+        // Prose such as "[see below]" balances but isn't JSON: try the next bracket instead of throwing a bare SyntaxError.
+        try { return JSON.parse(text.slice(start, i + 1)) as T; } catch (e) { lastErr = e; }
+        break;
+      }
     }
-    if (ch === '"') inStr = true;
-    else if (ch === open) depth++;
-    else if (ch === close && --depth === 0) return JSON.parse(text.slice(start, i + 1)) as T;
+    from = start + 1;
   }
-  throw new ConjureError("The model returned incomplete JSON");
+  if (!found) throw new ConjureError("The model didn't return JSON");
+  throw new ConjureError(lastErr ? "The model returned malformed JSON" : "The model returned incomplete JSON");
 }
 
 /** Deterministic pseudo-random in [0,1) from a string, so runs are reproducible. */
