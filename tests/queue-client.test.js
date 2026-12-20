@@ -98,3 +98,17 @@ test('an aborted signal stops the pending wait', async () => {
     await assert.rejects(p, { name: 'AbortError' });
   });
 });
+
+test('a JSON null enqueue or tick answer reads as empty, not a crash', async () => {
+  noteServiceFlags({ queue: true });
+  await withFetch([json(null, 500)], async () => {
+    const out = await postQueued('k', {});
+    assert.equal(out.res.status, 500);
+    assert.deepEqual(out.data, {});
+  });
+  await withFetch([json({ jobId: 'j', claim: 'c' }), json(null, 502)], async () => {
+    const out = await postQueued('k', {});
+    assert.equal(out.res.status, 502);
+    assert.match(out.data.error, /queued step failed/);
+  });
+});

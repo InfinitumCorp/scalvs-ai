@@ -23,7 +23,7 @@ export async function postQueued(kind, payload, { signal, token } = {}) {
     body: JSON.stringify({ action: 'enqueue', kind, payload }),
   });
   if (enqRes.status === 503 || enqRes.status === 413) return null;
-  const enq = await enqRes.json().catch(() => ({}));
+  const enq = (await enqRes.json().catch(() => null)) || {}; // a JSON null reads as empty too
   if (!enqRes.ok || !enq.jobId) return { res: enqRes, data: enq };
   for (let attempt = 0; attempt < 5; attempt++) {
     const tickRes = await fetch('api/jobs', {
@@ -32,7 +32,7 @@ export async function postQueued(kind, payload, { signal, token } = {}) {
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ action: 'tick', jobId: enq.jobId, claim: enq.claim }),
     });
-    const data = await tickRes.json().catch(() => ({}));
+    const data = (await tickRes.json().catch(() => null)) || {};
     if (data.status === 'pending') {
       if (attempt < 4) await sleep(200, signal);
       continue;
