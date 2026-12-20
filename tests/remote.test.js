@@ -108,3 +108,52 @@ test('a stored copy without private chats is not rewritten on load', async () =>
   await wait();
   assert.equal(posts.length, 0);
 });
+
+test('profileId makes a 32-hex id once, keeps it, and replaces a malformed stored one', () => {
+  memory.delete('scalvs.profile');
+  const id = remote.profileId();
+  assert.match(id, /^[a-f0-9]{32}$/);
+  assert.equal(remote.profileId(), id);
+  memory.set('scalvs.profile', 'not-an-id');
+  const fresh = remote.profileId();
+  assert.match(fresh, /^[a-f0-9]{32}$/);
+  assert.equal(memory.get('scalvs.profile'), fresh);
+});
+
+test('adoptProfile refuses a bad id and leaves the stored profile alone', async () => {
+  const before = remote.profileId();
+  for (const bad of ['', 'abc', 'G'.repeat(32), null, undefined, 'A'.repeat(32)]) {
+    assert.equal(await remote.adoptProfile(bad), false);
+  }
+  assert.equal(remote.profileId(), before);
+});
+
+test('adoptProfile stores a valid id and pulls that profile', async () => {
+  const urls = [];
+  globalThis.fetch = async (url) => { urls.push(String(url)); return Response.json({ ok: true, enabled: false }); };
+  remote.enableRemoteState();
+  const id = 'ab'.repeat(16);
+  assert.equal(await remote.adoptProfile(id), true);
+  assert.equal(remote.profileId(), id);
+  assert.ok(urls.some((u) => u.includes(`profile=${id}`)));
+});
+
+test('noteServiceFlags only turns services on, and ignores non-objects and non-true values', () => {
+  remote.noteServiceFlags(null);
+  remote.noteServiceFlags('x');
+  remote.noteServiceFlags({ queue: 'yes', state: 1 });
+  assert.equal(remote.queueEnabled(), false);
+  assert.equal(remote.remoteStateEnabled(), false);
+  remote.noteServiceFlags({ queue: true });
+  assert.equal(remote.queueEnabled(), true);
+  assert.equal(remote.remoteStateEnabled(), false);
+  remote.noteServiceFlags({ queue: false, state: true });
+  assert.equal(remote.queueEnabled(), true);
+  assert.equal(remote.remoteStateEnabled(), true);
+});
+
+test('a stored copy older than this browser does not replace local state', async () => {
+  update((s) => { s.runs = [run('run_local')]; });
+  await connect({ state: { runs: [run('run_old')] }, updatedAt: 1 });
+  assert.deepEqual(getState().runs.map((r) => r.id), ['run_local']);
+});
