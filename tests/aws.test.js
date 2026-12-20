@@ -401,3 +401,30 @@ test('a queued run gets the tick caller\'s Cumulus ID token and stop signal; the
     useCidVerifier(null);
   }
 });
+
+test('jobs POST refuses cross-origin, bad JSON, unknown actions and malformed enqueue/tick input', async () => {
+  enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
+  globalThis.fetch = async () => { throw new Error('SQS must not be called for invalid input'); };
+  const post = (body, origin) => jobsPost(req('/api/jobs', { method: 'POST', body, origin }));
+  assert.equal((await post({ action: 'enqueue', kind: 'run', payload: {} }, 'https://evil.test')).status, 403);
+  assert.equal((await post({ action: 'enqueue', kind: 'run', payload: {} }, '')).status, 403);
+  const bad = new Request('https://scalvs.test/api/jobs', { method: 'POST', headers: { origin: 'https://scalvs.test' }, body: '{nope' });
+  assert.equal((await jobsPost(bad)).status, 400);
+  assert.equal((await post({ action: 'nope' })).status, 400);
+  assert.equal((await post({ action: 'enqueue', kind: 'other', payload: {} })).status, 400);
+  assert.equal((await post({ action: 'enqueue', kind: 'run' })).status, 400);
+  assert.equal((await post({ action: 'tick', jobId: 'short', claim: 'x' })).status, 400);
+  assert.equal((await post({ action: 'tick', jobId: 'a'.repeat(32) })).status, 400);
+});
+
+test('jobs enqueue reports oversize steps as a fallback and send failures as 502', async () => {
+  enableAws({ AWS_SQS_QUEUE_URL: QUEUE });
+  globalThis.fetch = async () => { throw new Error('SQS must not be called for oversize'); };
+  const big = await jobsPost(req('/api/jobs', { method: 'POST', body: { action: 'enqueue', kind: 'run', payload: { task: 'x'.repeat(250_000) } } }));
+  assert.equal(big.status, 413);
+  assert.equal((await big.json()).fallback, true);
+  globalThis.fetch = async () => new Response('boom', { status: 500 });
+  const failed = await jobsPost(req('/api/jobs', { method: 'POST', body: { action: 'enqueue', kind: 'run', payload: { task: 'Hi' } } }));
+  assert.equal(failed.status, 502);
+  await metricsSettled();
+});
