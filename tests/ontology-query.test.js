@@ -1,0 +1,195 @@
+// Ontology query engine: policy-aware search, multi-hop traversal with depth/size limits,
+// path finding, and governed metric aggregation restricted to readable rows/columns.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { OntologyError } from '../api/ontology/registry.ts';
+import { OntologyStore, saveStore, loadStore } from '../api/ontology/store.ts';
+import { PolicySet } from '../api/ontology/actions.ts';
+import { seedRegistry, seedPolicies, POLICY_RULES } from '../api/ontology/seed.ts';
+import { QueryEngine, MAX_TRAVERSE_DEPTH } from '../api/ontology/query.ts';
+
+const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
+const code = (c) => (e) => e instanceof OntologyError && e.code === c;
+const memKv = () => { const m = new Map(); return { get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, v); } }; };
+
+const admin = { id: 'u-admin', roles: ['admin'] };
+const alice = { id: 'alice', roles: ['sales'] };
+const bob = { id: 'bob', roles: ['sales'] };
+const agent = { id: 'agent/sales-copilot', roles: [], kind: 'agent' };
+const nobody = { id: 'guest', roles: [] };
+
+function make(rules) {
+  const now = fixedClock();
+  const reg = seedRegistry(undefined, { now });
+  const store = new OntologyStore(reg, { now });
+  store.upsertObject('Company', { id: 'C1', name: 'Acme' });
+  store.upsertObject('Company', { id: 'C2', name: 'Globex' });
+  store.upsertObject('Contact', { id: 'P1', name: 'Pat', email: 'pat@acme.test' });
+  store.upsertObject('Contact', { id: 'P2', name: 'Quin' });
+  store.upsertObject('Campaign', { id: 'K1', name: 'Winter', status: 'active', spend: 900, acquisitions: 3 });
+  store.upsertObject('Lead', { id: 'L1', name: 'Ada', email: 'ada@example.com', company: 'Acme', status: 'new', owner: 'alice', score: 80 });
+  store.upsertObject('Lead', { id: 'L2', name: 'Ben', company: 'Globex', status: 'contacted', owner: 'bob', score: 40 });
+  store.upsertObject('Lead', { id: 'L3', name: 'Cy', company: 'Acme Labs', status: 'converted', owner: 'alice', score: 95 });
+  store.upsertObject('Deal', { id: 'D1', name: 'Acme expansion', amount: 1000, stage: 'prospecting', owner: 'alice', companyId: 'C1' });
+  store.upsertObject('Deal', { id: 'D2', name: 'Globex pilot', amount: 500, stage: 'proposal', owner: 'bob', companyId: 'C2' });
+  store.upsertObject('Deal', { id: 'D3', name: 'Acme renewal', amount: 2000, stage: 'closed_won', owner: 'alice', companyId: 'C1' });
+  store.link('works_at', 'Contact', 'P1', 'Company', 'C1');
+  store.link('works_at', 'Contact', 'P2', 'Company', 'C1');
+  store.link('targets', 'Campaign', 'K1', 'Lead', 'L1');
+  store.link('targets', 'Campaign', 'K1', 'Lead', 'L2');
+  store.link('targets', 'Campaign', 'K1', 'Lead', 'L3');
+  store.link('converted_to', 'Lead', 'L3', 'Deal', 'D3');
+  const policies = rules ? new PolicySet(reg, rules) : seedPolicies(reg);
+  return { reg, store, q: new QueryEngine(store, policies, { now }) };
+}
+
+test('constructor requires a store and policies over the same registry', () => {
+  const { store } = make();
+  assert.throws(() => new QueryEngine({}, seedPolicies(store.registry)), TypeError);
+  assert.throws(() => new QueryEngine(store, {}), TypeError);
+  assert.throws(() => new QueryEngine(store, seedPolicies(seedRegistry())), TypeError);
+});
+
+test('search filters, orders and paginates only readable rows, with redaction', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', { orderBy: 'score', desc: true });
+  assert.deepEqual(all.items.map((h) => h.id), ['L3', 'L1', 'L2']);
+  assert.equal(all.items[0].data.email, undefined, 'L3 has no email');
+  assert.equal(all.items[1].data.email, 'ada@example.com', 'admin sees pii');
+
+  const mine = q.search(alice, 'Lead', {});
+  assert.deepEqual(mine.items.map((h) => h.id), ['L1', 'L3'], 'row-level: alice sees only her leads');
+  assert.equal(q.search(bob, 'Lead', { where: { status: 'new' } }).total, 0);
+
+  const page = q.search(admin, 'Lead', { limit: 1, offset: 1 });
+  assert.equal(page.total, 3);
+  assert.deepEqual(page.items.map((h) => h.id), ['L2']);
+
+  const viaAgent = q.search(agent, 'Lead', { where: { status: { in: ['new', 'contacted'] } } });
+  assert.deepEqual(viaAgent.items.map((h) => h.id), ['L1', 'L2']);
+  for (const h of viaAgent.items) {
+    assert.equal(h.data.owner, undefined, 'agent never sees owner');
+    assert.equal(h.data.name, undefined, 'agent never sees pii');
+    assert.equal(h.data.email, undefined);
+  }
+  assert.equal(q.search(nobody, 'Lead').total, 0, 'default deny');
+});
+
+test('hidden columns cannot be probed through filters, ordering or text search', () => {
+  const { q } = make();
+  assert.equal(q.search(agent, 'Lead', { where: { owner: 'alice' } }).total, 0);
+  assert.equal(q.search(agent, 'Lead', { text: 'ada' }).total, 0, 'pii name/email are not searchable for the agent');
+  assert.equal(q.search(admin, 'Lead', { text: 'ADA' }).total, 1);
+  const byOwner = q.search(agent, 'Lead', { orderBy: 'owner' });
+  assert.deepEqual(byOwner.items.map((h) => h.id), ['L1', 'L2', 'L3'], 'hidden orderBy degrades to id order');
+  assert.deepEqual(q.search(admin, 'Lead', { text: 'acme' }).items.map((h) => h.id), ['L1', 'L3']);
+});
+
+test('search and get validate input; unreadable objects look missing', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Nope'), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { where: { bogus: 1 } }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { orderBy: 'bogus' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { limit: 10_000 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: '' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'x'.repeat(201) }), code('invalid_query'));
+  assert.throws(() => q.search({ id: '' }, 'Lead'), code('invalid_principal'));
+  assert.equal(q.get(alice, 'Lead', 'L2'), null, 'exists but unreadable');
+  assert.equal(q.get(alice, 'Lead', 'L404'), null, 'missing');
+  assert.equal(q.get(alice, 'Lead', 'L1').data.name, 'Ada');
+  assert.throws(() => q.traverse(alice, 'Lead', 'L2'), code('not_found'));
+  assert.throws(() => q.traverse(alice, 'Lead', 'L404'), code('not_found'));
+});
+
+test('multi-hop traversal follows links in both directions with depth limits', () => {
+  const { q } = make();
+  const one = q.traverse(admin, 'Lead', 'L1', { depth: 1 });
+  assert.deepEqual(one.nodes.map((n) => `${n.type}:${n.id}@${n.depth}`), ['Campaign:K1@1']);
+  assert.equal(one.nodes[0].path[0], 'targeted_by');
+
+  const two = q.traverse(admin, 'Lead', 'L1', { depth: 2 });
+  assert.deepEqual(two.nodes.map((n) => `${n.type}:${n.id}@${n.depth}`), ['Campaign:K1@1', 'Lead:L2@2', 'Lead:L3@2']);
+  const three = q.traverse(admin, 'Lead', 'L1', { depth: 3 });
+  const d3 = three.nodes.find((n) => n.id === 'D3');
+  assert.deepEqual(d3.path, ['targeted_by', 'targets', 'converted_to']);
+  assert.equal(three.truncated, false);
+  assert.equal(three.edges.length, 4, 'K1->L1, K1->L2, K1->L3, L3->D3, each once');
+
+  const onlyDeals = q.traverse(admin, 'Lead', 'L1', { depth: 3, types: ['Deal'] });
+  assert.deepEqual(onlyDeals.nodes.map((n) => n.id), ['D3'], 'types filters the result but not the walk');
+
+  const viaWorks = q.traverse(admin, 'Company', 'C1', { via: ['employs'] });
+  assert.deepEqual(viaWorks.nodes.map((n) => n.id), ['P1', 'P2']);
+  assert.equal(q.traverse(admin, 'Company', 'C1', { via: ['works_at'] }).nodes.length, 0, 'works_at only goes Contact->Company');
+
+  const capped = q.traverse(admin, 'Lead', 'L1', { depth: 3, maxNodes: 2 });
+  assert.equal(capped.nodes.length, 2);
+  assert.equal(capped.truncated, true);
+
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 0 }), code('invalid_query'));
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), code('invalid_query'));
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { via: ['nope'] }), code('invalid_query'));
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { types: ['Nope'] }), code('invalid_query'));
+});
+
+test('traversal never reveals or passes through unreadable objects', () => {
+  const { q } = make();
+  // alice can read L1, L3, D1, D3 only (no Campaign read): from L3 she reaches D3 but not K1.
+  const t = q.traverse(alice, 'Lead', 'L3', { depth: 4 });
+  assert.deepEqual(t.nodes.map((n) => `${n.type}:${n.id}`), ['Deal:D3']);
+  assert.ok(t.edges.every((e) => e.to.type !== 'Campaign' && e.from.type !== 'Campaign'));
+  assert.deepEqual(q.neighbours(alice, 'Lead', 'L1'), [], 'campaign link hidden');
+  const n = q.neighbours(admin, 'Lead', 'L3');
+  assert.deepEqual(n.map((x) => `${x.via}:${x.object.id}`), ['converted_to:D3', 'targeted_by:K1']);
+});
+
+test('path finding returns simple paths shortest-first within limits', () => {
+  const { q } = make();
+  const r = q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }, { maxDepth: 4 });
+  assert.equal(r.paths.length, 1);
+  assert.deepEqual(r.paths[0].map((h) => `${h.from.id}-${h.via}->${h.to.id}`), ['L1-targeted_by->K1', 'K1-targets->L3', 'L3-converted_to->D3']);
+  assert.deepEqual(q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }, { maxDepth: 2 }).paths, []);
+  assert.deepEqual(q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Lead', id: 'L1' }).paths, [[]]);
+  const leads = q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Lead', id: 'L2' }, { maxPaths: 1 });
+  assert.equal(leads.paths.length, 1);
+  assert.equal(leads.paths[0].length, 2);
+  // Not through unreadable objects: alice cannot read K1, so L1 and L3 are unconnected for her.
+  assert.deepEqual(q.paths(alice, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }).paths, []);
+  assert.throws(() => q.paths(alice, { type: 'Lead', id: 'L1' }, { type: 'Lead', id: 'L2' }), code('not_found'));
+  assert.throws(() => q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }, { maxPaths: 0 }), code('invalid_query'));
+});
+
+test('metric aggregation is scoped to readable rows and refuses hidden columns', () => {
+  const { q } = make();
+  assert.equal(q.aggregate(admin, 'pipeline_value').value, 1500);
+  const mine = q.aggregate(alice, 'pipeline_value');
+  assert.equal(mine.value, 1000, 'alice sums only her open deals');
+  assert.equal(mine.scopedTo, 'alice');
+  assert.equal(q.aggregate(bob, 'pipeline_value').value, 500);
+  const grouped = q.aggregate(admin, 'pipeline_value', { groupBy: 'owner' });
+  assert.deepEqual(grouped.groups, [{ key: 'alice', value: 1000 }, { key: 'bob', value: 500 }]);
+  assert.equal(q.aggregate(admin, 'conversion_rate').value, 1 / 3);
+  assert.equal(q.aggregate(agent, 'conversion_rate').value, 1 / 3, 'agent reads status, which it may see');
+  assert.throws(() => q.aggregate(agent, 'conversion_rate', { groupBy: 'owner' }), code('forbidden'));
+  assert.throws(() => q.aggregate(agent, 'conversion_rate', { scope: { Lead: { owner: 'alice' } } }), code('forbidden'));
+  assert.equal(q.aggregate(nobody, 'pipeline_value').value, 0, 'no readable deals');
+  assert.throws(() => q.aggregate(admin, 'nope'), code('not_found'));
+
+  const { q: q2 } = make([...POLICY_RULES, { id: 'sales.no_amounts', effect: 'deny', roles: ['sales'], actions: ['read'], objectTypes: ['Deal'], denyColumns: ['amount'] }]);
+  // A deny rule with denyColumns denies the whole row; use an allow rule for column-only hiding.
+  assert.equal(q2.aggregate(alice, 'pipeline_value').value, 0);
+  const { q: q3 } = make([{ id: 'deal.read.no_amount', effect: 'allow', roles: ['sales'], actions: ['read'], objectTypes: ['Deal'], denyColumns: ['amount'] }]);
+  assert.throws(() => q3.aggregate(alice, 'pipeline_value'), code('forbidden'));
+  assert.equal(q3.search(alice, 'Deal').items[0].data.amount, undefined);
+});
+
+test('queries run identically on a store persisted to KV and loaded back', async () => {
+  const { store, q } = make();
+  const kv = memKv();
+  await saveStore(kv, 'acct-1', store, null);
+  const loaded = await loadStore(kv, 'acct-1');
+  const q2 = new QueryEngine(loaded, seedPolicies(loaded.registry));
+  assert.deepEqual(q2.search(alice, 'Lead').items.map((h) => h.id), q.search(alice, 'Lead').items.map((h) => h.id));
+  assert.deepEqual(q2.traverse(admin, 'Lead', 'L1', { depth: 3 }).nodes.map((n) => n.id), q.traverse(admin, 'Lead', 'L1', { depth: 3 }).nodes.map((n) => n.id));
+  assert.equal(q2.aggregate(alice, 'pipeline_value').value, 1000);
+});

@@ -4,11 +4,11 @@ A Databricks "Unity Ontology"-style semantic layer: define once how SCALVS.ai's
 business data connects and how its metrics are calculated, so AI agents stop
 guessing where to look and how to compute an answer.
 
-Status: the **registry**, the **domain seed** and the **object/link store** (with
-cardinality enforcement and KV persistence) are built and tested. Metric
-evaluation, lineage and impact analysis, governed
-actions with policies and audit log, the query engine and the HTTP / agent
-surface are being added one piece at a time; this document grows with them.
+Status: the **registry**, the **domain seed**, the **object/link store** (with
+cardinality enforcement and KV persistence), **metric evaluation**, **lineage and
+impact analysis**, **governed actions with policies and audit log** and the
+**policy-aware query engine** are built and tested. The HTTP / agent surface is
+being added next; this document grows with it.
 
 Code lives in `api/ontology/` (server-only: `src/` is copied to the public
 `dist/`). It is TypeScript using only erasable syntax, so Node 24 and Wrangler
@@ -19,6 +19,8 @@ run it directly, like `api/_conjure-engine.ts`.
 | `api/ontology/registry.ts` | `OntologyRegistry`: object types, link types, metrics, write validation, versions, snapshots |
 | `api/ontology/seed.ts` | SCALVS.ai's domain registered through the registry |
 | `api/ontology/store.ts` | `OntologyStore`: validated objects and links, cardinality, neighbours, listing, KV persistence |
+| `api/ontology/query.ts` | `QueryEngine`: policy-aware search, multi-hop traversal, path finding, scoped metric aggregation |
+| `tests/ontology-query.test.js` | Query engine tests (part of `npm test`) |
 | `tests/ontology-registry.test.js` | Registry tests (part of `npm test`) |
 | `tests/ontology-store.test.js` | Store and persistence tests (part of `npm test`) |
 
@@ -278,6 +280,39 @@ calls cannot fork the chain. `saveAudit`/`loadAudit` persist it in KV under
 prefix of the copy being saved, so entries can be added but never removed or
 rewritten, and an unreadable stored log is never overwritten.
 
+## Querying as a principal (`query.ts`)
+
+`new QueryEngine(store, policies)` answers reads for one principal (user,
+service or AI agent). Every object passes through `PolicySet.redact` first, so
+results only contain rows the principal may read, without denied columns and
+without PII unless a matching allow rule grants it.
+
+- `get(principal, type, id)`: the redacted object, or `null`. A missing object and
+  an unreadable one look the same.
+- `search(principal, type, { where, text, orderBy, desc, limit, offset })`: the
+  filter, the case-insensitive `text` match over string properties (1-200 chars)
+  and the ordering all run on the *redacted* row, so hidden columns cannot be
+  probed (filtering an agent's search by `owner` matches nothing). Filters are
+  validated against the object type; `limit` is capped at 500.
+- `neighbours(principal, type, id, { via })`: readable directly linked objects.
+- `traverse(principal, type, id, { via, depth, types, maxNodes })`: breadth-first
+  multi-hop walk (depth 1-6, default 2; up to 2000 objects, default 200) over
+  link names or inverse names in the direction they imply. Each node carries its
+  `depth` and the `path` of link names that reached it; each edge is listed once;
+  `truncated` reports the size cap. `types` filters the result, not the walk.
+- `paths(principal, from, to, { via, maxDepth, maxPaths })`: simple paths (no
+  repeated object), shortest first, by iterative deepening (max 6 hops, 100 paths,
+  20,000 neighbour expansions).
+- `aggregate(principal, metric, { scope, groupBy, explain })`: runs the canonical
+  `MetricEngine` over the principal's readable rows only (a seller's
+  `pipeline_value` is the sum of *their* open deals). If the metric's
+  properties, its filters, the `groupBy` property or a `scope` filter touch a
+  column hidden from the principal on any readable row, the call fails with
+  `forbidden` instead of leaking it through a total.
+
+Traversal and path finding never reveal or pass through an object the principal
+cannot read; an unreadable start or end object is `not_found`.
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.
@@ -314,6 +349,7 @@ Add types, links or metrics to `seed.ts` (or register them at runtime) and add a
 test in `tests/ontology-registry.test.js` (or `tests/ontology-store.test.js` for
 instance behaviour, `tests/ontology-metrics.test.js` for metric values,
 `tests/ontology-lineage.test.js` for lineage and impact, `tests/ontology-actions.test.js`
-for actions, policies and the audit log). New actions go in `ACTION_TYPES`, new rules in
+for actions, policies and the audit log, `tests/ontology-query.test.js` for search, traversal
+and scoped aggregation). New actions go in `ACTION_TYPES`, new rules in
 `POLICY_RULES`; prefer a narrow allow rule plus a deny rule over widening an existing one. Never redefine an existing metric
 under a new name; update it so the change is versioned.
