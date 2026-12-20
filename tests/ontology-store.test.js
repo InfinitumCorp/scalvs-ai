@@ -211,3 +211,11 @@ test('persists through the repo KV used by dev and tests (api/_vault.js)', async
   assert.equal(back.count(), s.count());
   assert.equal(back.listLinks().length, 4);
 });
+
+test('listObjects: NaN/non-numeric limit and offset fall back to defaults, Infinity offset yields empty page', () => {
+  const s = populate(make());
+  assert.equal(s.listObjects('Lead', { limit: NaN, offset: NaN }).items.length, 3);
+  assert.equal(s.listObjects('Lead', { limit: '2', offset: 'x' }).items.length, 3);
+  assert.equal(s.listObjects('Lead', { limit: Infinity }).items.length, 3);
+  assert.equal(s.listObjects('Lead', { offset: Infinity }).items.length, 0);
+});
