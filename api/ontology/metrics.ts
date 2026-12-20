@@ -79,11 +79,12 @@ export function compareKeys(a: GroupKey, b: GroupKey): number {
     if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) ? (Number.isNaN(b) ? 0 : 1) : -1;
     return a < b ? -1 : a > b ? 1 : 0;
   }
+  // Different types: order by type first. Comparing String(a) to String(b) across number/string pairs is not
+  // transitive (9 < 10 numerically, "10" < "1a", "1a" < "9"), which makes Array.sort order unspecified.
+  if (typeof a !== typeof b) return typeof a < typeof b ? -1 : 1;
   const sa = String(a);
   const sb = String(b);
-  if (sa !== sb) return sa < sb ? -1 : 1;
-  // 1 and '1' are distinct groups; keep their order deterministic.
-  return typeof a < typeof b ? -1 : typeof a > typeof b ? 1 : 0;
+  return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
 /** sum/avg ignore non-numeric and non-finite values instead of string-concatenating or propagating NaN. */

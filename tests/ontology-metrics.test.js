@@ -336,3 +336,8 @@ test('aggregateRows: empty row sets give count 0, count_distinct 0, avg/min/max 
   assert.ok(s === 0 || s === null);
   assert.equal(aggregateRows([{ data: {} }], 'avg', 'a'), null);
 });
+
+test('compareKeys: mixed number/string keys form a total order (numbers first, no 9 < 10 < "1a" < 9 cycle)', () => {
+  assert.deepEqual([ '1a', 10, 9, null, '9' ].sort(compareKeys), [9, 10, '1a', '9', null]);
+  assert.deepEqual([9, '1a', 10].sort(compareKeys), [10, 9, '1a'].sort(compareKeys));
+});
