@@ -52,7 +52,7 @@ async function discover(p, signal) {
     const res = await globalThis.fetch(`${p.baseUrl}/models`, { headers: headersFor(p), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000) });
     if (!res.ok) return [];
     const data = await res.json();
-    const ids = (data.data || data.models || []).map((m) => String(m.id ?? m.name ?? '').replace(/^models\//, '')).filter((id) => id && !NOT_CHAT.test(id));
+    const ids = (Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : []).filter((m) => m && typeof m === 'object').map((m) => String(m.id ?? m.name ?? '').replace(/^models\//, '')).filter((id) => id && !NOT_CHAT.test(id));
     lists.set(p.name, { at: Date.now(), ids });
     return ids;
   } catch { return []; }

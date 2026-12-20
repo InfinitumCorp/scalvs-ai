@@ -73,6 +73,17 @@ test('openai "auto" discovers models via GET /models', async () => {
   assert.deepEqual(used, ['chat-a']);
 });
 
+test('openai "auto": a null or malformed entry in /models does not discard the list', async () => {
+  process.env.AI_PROVIDERS_JSON = JSON.stringify([entry({ smart: 'auto' })]);
+  const used = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/models')) return json({ data: [null, 'junk', { id: 'chat-a' }] });
+    used.push(JSON.parse(init.body).model); return json({ choices: [{ message: { content: 'ok' } }] });
+  };
+  await providerChat({ body: { messages: [] } });
+  assert.deepEqual(used, ['chat-a']);
+});
+
 test('anthropic adapter maps messages, tools and the reply', async () => {
   process.env.AI_PROVIDERS_JSON = JSON.stringify([entry({ name: 'claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKeyEnv: 'ANTH_KEY', smart: ['c1'] })]);
   let seen;
