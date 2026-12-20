@@ -168,8 +168,8 @@ export async function listModels(signal) {
     });
     if (!res.ok) throw new Error('list failed');
     const data = await res.json();
-    const ids = (data.models || [])
-      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    const ids = (Array.isArray(data?.models) ? data.models : [])
+      .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
       .map((m) => String(m.name).replace(/^models\//, ''));
     if (!ids.length) throw new Error('empty list');
     listCache = { at: Date.now(), ids };

@@ -180,3 +180,16 @@ test('a non-JSON or null 200 from a Gemma model fails over to the next model, no
     assert.ok(used.some((m) => m.startsWith('gemma')));
   }
 });
+
+test('a null or malformed entry in the model list does not discard the usable models', async () => {
+  process.env.GEMINI_SMART_MODEL = 'gemini-2.5-flash';
+  const used = [];
+  globalThis.fetch = (url, init) => {
+    if (!String(url).includes('/openai/')) return ok({ models: [null, { name: 'models/x', supportedGenerationMethods: 'generateContent' }, { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
+    used.push(JSON.parse(init.body).model);
+    return ok(answer);
+  };
+  const r = await googleChat({ body: { messages: [] } });
+  assert.equal(r.model, 'gemini-2.5-flash');
+  assert.deepEqual(used, ['gemini-2.5-flash']);
+});
