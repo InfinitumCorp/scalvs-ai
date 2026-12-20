@@ -93,6 +93,7 @@ export function relayGeminiStream(upstream, model) {
             if (!payload || payload === '[DONE]') continue;
             let data;
             try { data = JSON.parse(payload); } catch { continue; }
+            if (!data || typeof data !== 'object') continue; // `data: null` is not an event
             if (data.error) { failed = 'The model stream failed. Please retry.'; break; }
             if (data.usageMetadata) usage = geminiUsage(data);
             const text = deltaText(data);

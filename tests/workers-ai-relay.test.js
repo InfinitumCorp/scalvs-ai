@@ -22,3 +22,9 @@ test('a CRLF blank line split across chunks ends the event', async () => {
   assert.equal(out.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'ab');
   assert.equal(out.at(-1).type, 'done');
 });
+
+test('a `data: null` event is skipped instead of failing the stream', async () => {
+  const out = await events(relayWorkersAiStream(streamOf('data: null\n\n', 'data: {"response":"ok"}\n\n', 'data: [DONE]\n\n'), 'm'));
+  assert.equal(out.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'ok');
+  assert.equal(out.at(-1).type, 'done');
+});

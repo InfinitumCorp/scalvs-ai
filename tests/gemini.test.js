@@ -147,3 +147,9 @@ test('relayGeminiStream: client cancel cancels the upstream body', async () => {
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(never.cancelledFlag, true);
 });
+
+test('relayGeminiStream: a `data: null` event is skipped like any other junk', async () => {
+  const { response } = upstreamOf(['data: null\n\n', sse(chunk('ok')), 'data: [DONE]\n\n']);
+  const out = await events(relayGeminiStream(response, 'gemini-2.5-flash'));
+  assert.deepEqual(out.map((e) => e.type), ['text', 'done']);
+});
