@@ -146,3 +146,22 @@ test('catalog plans with an odd id, price or interval are dropped or read as Fre
   assert.equal(plans[1].name, 'scalvs_team');
   assert.equal(formatPrice(plans[1]), '$49 / year');
 });
+
+test('network failures and non-JSON errors become BillingErrors; seats and business names are clamped', async () => {
+  const down = async () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(loadCatalog({ fetch: down }), (e) => e instanceof BillingError && e.status === 0 && e.code === 'network');
+  const html = async () => new Response('<html>bad gateway</html>', { status: 502 });
+  await assert.rejects(openPortal({ origin: 'https://scalvs.app', token: 't', fetch: html }), (e) => e.status === 502 && e.code === 'http_error' && /502/.test(e.message));
+
+  const { calls, fetch } = recorder(() => json({ url: 'https://checkout.stripe.com/c/x' }));
+  await startCheckout({ planId: 'scalvs_team', quantity: 99999.9, origin: 'https://o', token: 't', fetch });
+  await startCheckout({ planId: 'scalvs_team', quantity: 1, origin: 'https://o', token: 't', fetch });
+  await startCheckout({ planId: 'scalvs_team', quantity: 2.7, origin: 'https://o', token: 't', fetch });
+  assert.equal(calls[0].body.quantity, 10000);
+  assert.equal('quantity' in calls[1].body, false);
+  assert.equal(calls[2].body.quantity, 2);
+
+  const org = recorder(() => json({}));
+  await switchToBusiness({ name: 'x'.repeat(500), token: 't', fetch: org.fetch });
+  assert.equal(org.calls[0].body.name.length, 200);
+});
