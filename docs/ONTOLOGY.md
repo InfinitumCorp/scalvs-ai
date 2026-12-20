@@ -138,6 +138,38 @@ revision the caller loaded; if someone else saved first the write is refused wit
 the check and the write are not atomic across regions. Snapshots over 20 MB are
 refused.
 
+## Evaluating metrics (`metrics.ts`)
+
+`new MetricEngine(store).evaluate(name, options)` is the one place a governed
+metric becomes a number, so the UI, the API and AI agents always get the same
+answer for the same data.
+
+- `aggregate` terms run `count`, `count_distinct`, `sum`, `avg`, `min`, `max`
+  over the objects matching the metric's `where`. Missing values are ignored
+  (`count` counts objects). Empty `sum` is 0; empty `avg`/`min`/`max` is null.
+- `ratio` divides numerator by denominator; a zero or null denominator gives
+  `null`, never Infinity or NaN.
+- `formula` combines two other metrics (`add`, `sub`, `mul`, `div`); a null
+  operand gives null. Nesting is bounded (`MAX_FORMULA_DEPTH`).
+
+Options (callers can only narrow, never redefine):
+
+- `scope: { Deal: { owner: 'ann' } }` ANDs a filter onto every term over that
+  type. Unknown types or properties are refused (`invalid_query`). A scope
+  cannot bring back rows the metric excludes (e.g. closed deals in
+  `pipeline_value`).
+- `groupBy: 'owner'` splits every term by a property; every type the metric
+  reads must have it. Objects without a value are grouped under `null` (sorted
+  last). For ratios and formulas a group missing on one side uses that side's
+  empty value.
+- `explain: false` drops `inputs` (each leaf term's row count and value).
+
+The result carries the metric `version`, `unit`, `owner`, `warnings` (e.g.
+deprecated metric and its replacement), `storeRevision` and `computedAt`.
+`evaluateMany(names)` evaluates up to 50 metrics on the same state.
+`dependencies(name)` lists the metrics, object types and `Type.property`
+columns a metric reads (input for lineage and impact analysis).
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.
@@ -162,5 +194,5 @@ governed actions piece.
 
 Add types, links or metrics to `seed.ts` (or register them at runtime) and add a
 test in `tests/ontology-registry.test.js` (or `tests/ontology-store.test.js` for
-instance behaviour). Never redefine an existing metric
+instance behaviour, `tests/ontology-metrics.test.js` for metric values). Never redefine an existing metric
 under a new name; update it so the change is versioned.
