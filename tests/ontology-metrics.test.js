@@ -161,3 +161,19 @@ test('results follow store writes and report the store revision; evaluateMany is
   assert.throws(() => engine.evaluateMany(Array(51).fill('pipeline_value')), code('invalid_query'));
   assert.throws(() => new MetricEngine({}), TypeError);
 });
+
+test('option and aggregate hardening: bad scope/groupBy shapes, explain:false, unknown aggregate, unknown metric', () => {
+  const { engine } = make();
+  assert.throws(() => engine.evaluate('pipeline_value', { scope: [] }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { scope: null }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: '' }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 42 }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('pipeline_value', { groupBy: 'nope' }), code('invalid_query'));
+  assert.throws(() => engine.evaluate('no_such_metric'), code('not_found'));
+  assert.throws(() => engine.dependencies('no_such_metric'), code('not_found'));
+  assert.throws(() => aggregateRows([{ data: { a: 1 } }], 'median', 'a'), code('invalid_definition'));
+  const r = engine.evaluate('pipeline_value', { explain: false });
+  assert.equal(r.inputs, undefined);
+  assert.equal(typeof r.value, 'number');
+  assert.equal(r.groups, undefined);
+});
