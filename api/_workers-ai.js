@@ -14,7 +14,8 @@ export function resultText(result) {
   if (typeof result?.response === 'string') return result.response;
   if (result?.response && typeof result.response === 'object') return JSON.stringify(result.response);
   const choice = result?.choices?.[0];
-  return choice?.message?.content ?? choice?.text ?? '';
+  const text = choice?.message?.content ?? choice?.text;
+  return typeof text === 'string' ? text : '';
 }
 
 // A CONJURE `Complete` backed by Workers AI.
