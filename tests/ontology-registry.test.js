@@ -282,3 +282,12 @@ test('matchesFilter: in/nin lists with non-primitive members never match', () =>
   assert.equal(matchesFilter(o, { stage: { nin: ['b', []] } }), false);
   assert.equal(matchesFilter(o, { stage: { in: ['a', null] } }), true);
 });
+
+test('matchesFilter: non-boolean exists and non-array in/nin never match', () => {
+  const o = { stage: 'a' };
+  assert.equal(matchesFilter(o, { stage: { exists: 'true' } }), false);
+  assert.equal(matchesFilter(o, { stage: { exists: 1 } }), false);
+  assert.equal(matchesFilter(o, { stage: { in: 'abc' } }), false);
+  assert.equal(matchesFilter(o, { stage: { nin: 'abc' } }), false);
+  assert.equal(matchesFilter(o, { stage: { gte: 'a', lte: 'a' } }), true);
+});
