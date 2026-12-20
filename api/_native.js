@@ -237,8 +237,8 @@ async function slackApi(t, method, params = {}, post = false) {
   const r = post
     ? await api(t, `https://slack.com/api/${method}`, { method: 'POST', body: JSON.stringify(params), headers: { 'content-type': 'application/json; charset=utf-8' } })
     : await api(t, `https://slack.com/api/${method}?${new URLSearchParams(params)}`);
-  const d = await r.json();
-  if (!d.ok) { const e = new Error(`Slack: ${d.error}`); if (['invalid_auth', 'token_expired', 'token_revoked'].includes(d.error)) e.auth = true; throw e; }
+  const d = await r.json().catch(() => null);
+  if (!d?.ok) { const e = new Error(`Slack: ${d?.error || `unreadable reply (HTTP ${r.status})`}`); if (['invalid_auth', 'token_expired', 'token_revoked'].includes(d?.error)) e.auth = true; throw e; }
   return d;
 }
 const slack = {

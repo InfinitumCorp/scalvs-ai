@@ -59,3 +59,10 @@ test('a busy Slack channel keeps the newest messages, oldest first', async () =>
 test('an x402 authorization outlives a long run', () => {
   assert.ok(paymentRequirements({}, new Request('https://scalvs.app/api/run')).maxTimeoutSeconds >= 300);
 });
+
+test('a non-JSON or null Slack reply is a readable error, not a SyntaxError/TypeError', async () => {
+  for (const reply of ['<html>502</html>', 'null']) {
+    const { out } = await withFetch(() => reply, () => tool('slack_list_channels').run('t', {}).catch((e) => e));
+    assert.match(String(out?.message ?? out), /Slack: unreadable reply/);
+  }
+});
