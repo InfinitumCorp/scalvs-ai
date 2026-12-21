@@ -130,13 +130,20 @@ export async function providerChat({ body, tier = 'smart', signal, timeoutMs = 6
   throw new AiUnavailable('no provider could serve the request');
 }
 
+/** Message content as text: a string as-is, an array of parts joined, anything else empty (never "[object Object]"). */
+function completionText(c) {
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('');
+  return '';
+}
+
 /** CONJURE-style `Complete`: configured providers first, then `fallback`. */
 export function aiFirstComplete(fallback, tier = 'smart') {
   return async (system, user, opts = {}) => {
     if (hasAiProviders()) {
       try {
         const { res } = await providerChat({ tier, body: { max_tokens: opts.maxTokens ?? 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } });
-        const text = String((await res.json())?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        const text = completionText((await res.json())?.choices?.[0]?.message?.content).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
         if (text) return text;
       } catch { /* fall through */ }
     }

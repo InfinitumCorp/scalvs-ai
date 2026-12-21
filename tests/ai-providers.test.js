@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProviders, validateEntry, resetRegistryWarnings } from '../api/_ai-registry.js';
-import { providerChat, orderedProviders, hasAiProviders, resetProviderState, AiUnavailable } from '../api/_ai-providers.js';
+import { aiFirstComplete, providerChat, orderedProviders, hasAiProviders, resetProviderState, AiUnavailable } from '../api/_ai-providers.js';
 import { toAnthropicBody, fromAnthropicMessage } from '../api/_ai-anthropic.js';
 import { resetGoogleAiState } from '../api/_google-ai.js';
 
@@ -151,4 +151,12 @@ test('anthropic provider: a non-JSON 200 falls to the next model instead of thro
   const out = await providerChat({ body: { messages: [{ role: 'user', content: 'yo' }] } });
   assert.deepEqual(models, ['c1', 'c2']);
   assert.equal((await out.res.json()).choices[0].message.content, 'hi');
+});
+
+test('aiFirstComplete: array content yields its text parts, object content falls to the fallback (never "[object Object]")', async () => {
+  process.env.AI_PROVIDERS_JSON = JSON.stringify([entry()]);
+  globalThis.fetch = async () => json({ choices: [{ message: { content: [{ type: 'text', text: 'he' }, { type: 'text', text: 'llo' }] } }] });
+  assert.equal(await aiFirstComplete(async () => 'fb')('s', 'u'), 'hello');
+  globalThis.fetch = async () => json({ choices: [{ message: { content: { a: 1 } } }] });
+  assert.equal(await aiFirstComplete(async () => 'fb')('s', 'u'), 'fb');
 });

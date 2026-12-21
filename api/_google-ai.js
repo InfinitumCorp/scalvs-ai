@@ -257,6 +257,13 @@ export async function googleChat({ body, tier = 'smart', signal, timeoutMs = 600
   throw new GoogleUnavailable('all models failed');
 }
 
+/** Message content as text: a string as-is, an array of parts joined, anything else empty (never "[object Object]"). */
+function completionText(c) {
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('');
+  return '';
+}
+
 /** A CONJURE-style `Complete` on Google first, then `fallback` (e.g. Workers AI) when Google cannot serve it. */
 export function googleFirstComplete(fallback, tier = 'smart') {
   return async (system, user, opts = {}) => {
@@ -264,7 +271,7 @@ export function googleFirstComplete(fallback, tier = 'smart') {
       try {
         const { res } = await googleChat({ tier, body: { max_tokens: opts.maxTokens ?? 2000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } });
         const data = await res.json();
-        const text = String(data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        const text = completionText(data?.choices?.[0]?.message?.content).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
         if (text) return text;
       } catch { /* fall through */ }
     }
