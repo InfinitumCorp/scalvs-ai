@@ -80,6 +80,15 @@ test('/api/run sends the agent step to OpenClaw even when a Claude key is set', 
   assert.equal(seen[0].body.messages[0].role, 'system');
 });
 
+test('an OpenClaw reply with array-of-parts content (strings or text parts) yields its text', async () => {
+  for (const k of VARS) delete process.env[k];
+  process.env.OPENCLAW_URL = 'http://claw:18789/v1';
+  process.env.OPENCLAW_TOKEN = 'tok';
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: ['Memo ', { type: 'text', text: 'from ' }, { type: 'image' }, 'OpenClaw'] } }] });
+  const body = await (await POST(runRequest())).json();
+  assert.equal(body.output, 'Memo from OpenClaw');
+});
+
 test('a streamed step from OpenClaw is an SSE Response the Worker can forward', async () => {
   for (const k of VARS) delete process.env[k];
   process.env.OPENCLAW_URL = 'http://claw:18789/v1';
