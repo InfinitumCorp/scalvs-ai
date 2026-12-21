@@ -46,3 +46,18 @@ test('a text block whose text is not a string is dropped instead of becoming "[o
   const out = fromAnthropicMessage({ content: [{ type: 'text', text: { a: 1 } }, { type: 'text', text: ['x'] }, { type: 'text', text: 'ok' }] }, 'm');
   assert.equal(out.choices[0].message.content, 'ok');
 });
+
+test('array-of-parts content keeps its text and object content is empty, never "[object Object]"', () => {
+  const out = toAnthropicBody({ messages: [
+    { role: 'system', content: [{ type: 'text', text: 'sys' }] },
+    { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'image_url' }, 'b'] },
+    { role: 'assistant', content: { x: 1 } },
+    { role: 'user', content: 'q' },
+    { role: 'tool', tool_call_id: '1', content: 7 },
+  ] }, 'm');
+  assert.equal(out.system, 'sys');
+  assert.equal(JSON.stringify(out).includes('[object Object]'), false);
+  assert.equal(out.messages[0].content[0].text, 'a\nb');
+  assert.equal(out.messages[0].content[1].content, undefined);
+  assert.equal(out.messages[0].content.at(-1).content, '7');
+});

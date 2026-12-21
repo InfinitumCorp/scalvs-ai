@@ -8,6 +8,15 @@ const parseArgs = (a) => {
   return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 };
 
+// Message content as plain text: strings pass through, arrays of parts keep their text parts,
+// anything else (objects) reads as empty rather than "[object Object]".
+const textOf = (c) => {
+  if (typeof c === 'string') return c;
+  if (typeof c === 'number' || typeof c === 'boolean') return String(c);
+  if (!Array.isArray(c)) return '';
+  return c.map((p) => (typeof p === 'string' ? p : p && typeof p.text === 'string' ? p.text : '')).filter(Boolean).join('\n');
+};
+
 /** Neutral request body -> Anthropic Messages request body. */
 export function toAnthropicBody(body, model) {
   const system = []; const messages = [];
@@ -16,10 +25,11 @@ export function toAnthropicBody(body, model) {
     if (last && last.role === role) last.content.push(...blocks); else messages.push({ role, content: blocks });
   };
   for (const m of body.messages || []) {
-    if (m.role === 'system') { system.push(String(m.content ?? '')); continue; }
-    if (m.role === 'tool') { push('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: String(m.content ?? ''), ...(m.is_error ? { is_error: true } : {}) }]); continue; }
+    if (m.role === 'system') { system.push(textOf(m.content)); continue; }
+    if (m.role === 'tool') { push('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: textOf(m.content), ...(m.is_error ? { is_error: true } : {}) }]); continue; }
     const blocks = [];
-    if (m.content) blocks.push({ type: 'text', text: String(m.content) });
+    const text = textOf(m.content);
+    if (text) blocks.push({ type: 'text', text });
     for (const c of m.tool_calls || []) blocks.push({ type: 'tool_use', id: c.id, name: c.function?.name, input: parseArgs(c.function?.arguments) });
     if (blocks.length) push(m.role === 'assistant' ? 'assistant' : 'user', blocks);
   }
