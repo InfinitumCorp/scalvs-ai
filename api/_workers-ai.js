@@ -15,6 +15,7 @@ export function resultText(result) {
   if (result?.response && typeof result.response === 'object') return JSON.stringify(result.response);
   const choice = result?.choices?.[0];
   const text = choice?.message?.content ?? choice?.text;
+  if (Array.isArray(text)) return text.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('');
   return typeof text === 'string' ? text : '';
 }
 

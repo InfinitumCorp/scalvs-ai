@@ -134,7 +134,8 @@ test('the browser cannot raise the server-side caps', async () => {
 
 test('resultText returns a string even when a choice carries non-string content', async () => {
   const { resultText } = await import('../api/_workers-ai.js');
-  assert.equal(resultText({ choices: [{ message: { content: [{ type: 'text', text: 'x' }] } }] }), '');
+  assert.equal(resultText({ choices: [{ message: { content: [{ type: 'text', text: 'x' }, 'y', { type: 'image' }] } }] }), 'xy');
+  assert.equal(resultText({ choices: [{ message: { content: { a: 1 } } }] }), '');
   assert.equal(resultText({ choices: [{ message: { content: null }, text: 'hi' }] }), 'hi');
   assert.equal(resultText({ choices: [null] }), '');
   assert.equal(resultText(null), '');
