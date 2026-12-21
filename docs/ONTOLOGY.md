@@ -7,8 +7,9 @@ guessing where to look and how to compute an answer.
 Status: the **registry**, the **domain seed**, the **object/link store** (with
 cardinality enforcement and KV persistence), **metric evaluation**, **lineage and
 impact analysis**, **governed actions with policies and audit log** and the
-**policy-aware query engine** are built and tested. The HTTP / agent surface is
-being added next; this document grows with it.
+**policy-aware query engine**, the **HTTP API**, the **agent tools** and the
+**MCP server endpoint** are built and tested. The whole layer is complete and
+runs on the Worker with per-workspace KV persistence.
 
 Code lives in `api/ontology/` (server-only: `src/` is copied to the public
 `dist/`). It is TypeScript using only erasable syntax, so Node 24 and Wrangler
@@ -20,6 +21,11 @@ run it directly, like `api/_conjure-engine.ts`.
 | `api/ontology/seed.ts` | SCALVS.ai's domain registered through the registry |
 | `api/ontology/store.ts` | `OntologyStore`: validated objects and links, cardinality, neighbours, listing, KV persistence |
 | `api/ontology/query.ts` | `QueryEngine`: policy-aware search, multi-hop traversal, path finding, scoped metric aggregation |
+| `api/ontology/workspace.ts` | KV-persisted workspace (store, policies, audit log) per client id or session cookie |
+| `api/ontology/tools.ts` | MCP-style tool descriptors and `invoke` as principal `agent/scalvs-ontology` |
+| `api/ontology/mcp.ts` | JSON-RPC 2.0 MCP server over the same tools |
+| `api/ontology.js` | HTTP routes under `/api/ontology/*`, wired into `worker.js` |
+| `tests/ontology-api.test.js`, `tests/ontology-mcp.test.js` | Integration tests through the HTTP and MCP surfaces |
 | `tests/ontology-query.test.js` | Query engine tests (part of `npm test`) |
 | `tests/ontology-registry.test.js` | Registry tests (part of `npm test`) |
 | `tests/ontology-store.test.js` | Store and persistence tests (part of `npm test`) |
@@ -366,7 +372,7 @@ Add types, links or metrics to `seed.ts` (or register them at runtime) and add a
 test in `tests/ontology-registry.test.js` (or `tests/ontology-store.test.js` for
 instance behaviour, `tests/ontology-metrics.test.js` for metric values,
 `tests/ontology-lineage.test.js` for lineage and impact, `tests/ontology-actions.test.js`
-for actions, policies and the audit log, `tests/ontology-query.test.js` for search, traversal
+for actions, policies and the audit log, `tests/ontology-api.test.js` and `tests/ontology-mcp.test.js` for the agent surface, `tests/ontology-query.test.js` for search, traversal
 and scoped aggregation). New actions go in `ACTION_TYPES`, new rules in
 `POLICY_RULES`; prefer a narrow allow rule plus a deny rule over widening an existing one. Never redefine an existing metric
 under a new name; update it so the change is versioned.
