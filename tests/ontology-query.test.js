@@ -197,3 +197,11 @@ test('queries run identically on a store persisted to KV and loaded back', async
 test('query limits are positive bounded constants', () => {
   assert.ok(MAX_TRAVERSE_DEPTH >= 1 && MAX_TRAVERSE_DEPTH <= 10);
 });
+
+test('query limit constants are positive and ordered sensibly', async () => {
+  const q = await import('../api/ontology/query.ts');
+  for (const k of ['MAX_TRAVERSE_NODES', 'MAX_PATHS', 'MAX_PATH_EXPANSIONS', 'MAX_TEXT_QUERY']) {
+    assert.ok(Number.isInteger(q[k]) && q[k] > 0, k);
+  }
+  assert.ok(q.MAX_PATHS <= q.MAX_PATH_EXPANSIONS);
+});
