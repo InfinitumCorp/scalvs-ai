@@ -72,7 +72,11 @@ export async function completeStaffDraft(env, { agent, tasking, kind }, fetchImp
   try { data = JSON.parse(text); } catch {
     return { ok: false, code: 'model_refused', error: 'Model engine did not return a draft.', status: 502 };
   }
-  const content = data?.choices?.[0]?.message?.content;
+  const raw = data?.choices?.[0]?.message?.content;
+  // Some OpenAI-compatible engines return content as an array of {type:'text', text} parts.
+  const content = Array.isArray(raw)
+    ? raw.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('')
+    : raw;
   if (typeof content !== 'string' || !content.trim()) {
     return { ok: false, code: 'model_refused', error: 'Model engine returned an empty draft.', status: 502 };
   }

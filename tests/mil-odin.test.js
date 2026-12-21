@@ -129,3 +129,19 @@ test('an ODIN receipt that is null or not an object keeps the draft local instea
     assert.equal(out.code, 'odin_receipt', body);
   }
 });
+
+test('a model draft whose message content is an array of text parts is accepted', async () => {
+  const intelTasking = parseTasking({ mission, products: ['intel'] }).tasking;
+  const template = draftProduct('intel', intelTasking).product;
+  const json = JSON.stringify({ title: template.title, sections: template.sections });
+  const half = Math.floor(json.length / 2);
+  const content = [{ type: 'text', text: json.slice(0, half) }, { type: 'text', text: json.slice(half) }];
+  const built = await draftWithModel(intelTasking, {
+    MIL_MODEL_URL: 'https://model.example/v1', MIL_MODEL_API_KEY: 'k',
+  }, async () => Response.json({ choices: [{ message: { content } }] }));
+  assert.equal(built.ok, true, built.error);
+  const empty = await draftWithModel(intelTasking, {
+    MIL_MODEL_URL: 'https://model.example/v1', MIL_MODEL_API_KEY: 'k',
+  }, async () => Response.json({ choices: [{ message: { content: [{ type: 'image' }] } }] }));
+  assert.equal(empty.status, 502);
+});
