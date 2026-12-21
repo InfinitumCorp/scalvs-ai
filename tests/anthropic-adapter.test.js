@@ -41,3 +41,8 @@ test('fromAnthropicStream: a `data: null` event is skipped instead of erroring t
   assert.match(out, /"content":"hi"/);
   assert.match(out, /\[DONE\]/);
 });
+
+test('a text block whose text is not a string is dropped instead of becoming "[object Object]"', () => {
+  const out = fromAnthropicMessage({ content: [{ type: 'text', text: { a: 1 } }, { type: 'text', text: ['x'] }, { type: 'text', text: 'ok' }] }, 'm');
+  assert.equal(out.choices[0].message.content, 'ok');
+});

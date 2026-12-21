@@ -48,7 +48,7 @@ export function fromAnthropicMessage(data, model) {
   const blocks = Array.isArray(data?.content) ? data.content.filter((b) => b && typeof b === 'object') : [];
   const tool_calls = blocks.filter((b) => b.type === 'tool_use')
     .map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
-  const content = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  const content = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
   return {
     model: data?.model || model,
     choices: [{ index: 0, finish_reason: stopOf(data?.stop_reason), message: { role: 'assistant', content, ...(tool_calls.length ? { tool_calls } : {}) } }],
@@ -74,7 +74,7 @@ export function fromAnthropicStream(res, model) {
           toolIndex += 1;
           ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, id: ev.content_block.id, type: 'function', function: { name: ev.content_block.name, arguments: '' } }] }));
         } else if (ev.type === 'content_block_delta') {
-          if (ev.delta?.type === 'text_delta') ctl.enqueue(sse({ content: ev.delta.text }));
+          if (ev.delta?.type === 'text_delta') { if (typeof ev.delta.text === 'string') ctl.enqueue(sse({ content: ev.delta.text })); }
           else if (ev.delta?.type === 'input_json_delta') ctl.enqueue(sse({ tool_calls: [{ index: toolIndex, function: { arguments: ev.delta.partial_json } }] }));
         } else if (ev.type === 'message_delta') ctl.enqueue(sse({}, stopOf(ev.delta?.stop_reason)));
         else if (ev.type === 'message_stop') ctl.enqueue(enc.encode(`data: [DONE]${NL}${NL}`));
