@@ -328,6 +328,8 @@ Owner: a Cumulus ID bearer token owns a portable workspace; otherwise an HttpOnl
 
 Agents use MCP-style tools: `GET /api/ontology/tools` lists descriptors (`ontology_describe`, `ontology_read_object`, `ontology_search_objects`, `ontology_traverse`, `ontology_get_metric`, `ontology_lineage` and one `ontology_action_<name>` per Action Type); `POST /api/ontology/tools/:name` with `{ args }` invokes one as principal `agent/scalvs-ontology`, so the seeded policies decide what it can see (no PII, no owner column, no Deal rows) and do (`qualify_lead` only).
 
+MCP clients can connect directly: `POST /api/ontology/mcp` is a JSON-RPC 2.0 server (`api/ontology/mcp.ts`) implementing `initialize`, `ping`, `tools/list` and `tools/call` (batches up to 20; notifications get 202). It serves the same tools as the agent principal; policy denials and failed preconditions come back as `isError` tool results, protocol faults as JSON-RPC errors (-32700, -32600, -32601, -32602).
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.

@@ -27,6 +27,7 @@
 //   DELETE /api/ontology/lineage/edges                  { from, to }                     (admin)
 //   POST   /api/ontology/lineage/nodes                  { kind, name, description? }     (admin)
 //   GET    /api/ontology/tools                          MCP-style tool descriptors
+//   POST   /api/ontology/mcp                            MCP JSON-RPC server (initialize, tools/list, tools/call)
 //   POST   /api/ontology/tools/:name                    invoke a tool (agent principal)
 //
 // Owner: with a Cumulus ID access token (Authorization: Bearer) the person's cid, so their
@@ -38,6 +39,9 @@ import { kv, randomId, readSession, sessionCookie, sha256 } from './_vault.js';
 import { createCidVerifier } from './scalvs-agent.js';
 import { OntologyError } from './ontology/registry.ts';
 import { loadWorkspace, persistWorkspace } from './ontology/workspace.ts';
+import { handleMcpMessage } from './ontology/mcp.ts';
+
+const mcpParseError = (code = -32700, message = 'Parse error') => ({ jsonrpc: '2.0', id: null, error: { code, message } });
 import { QueryEngine } from './ontology/query.ts';
 import { ActionRunner } from './ontology/actions.ts';
 import { AGENT_PRINCIPAL, invokeTool, toolDescriptors } from './ontology/tools.ts';
@@ -382,6 +386,25 @@ async function route(request, env) {
     if (direction === 'upstream') return out(ws.lineage.upstream(b, opts));
     if (direction === 'downstream') return out(ws.lineage.downstream(b, opts));
     throw new OntologyError('invalid_query', 'direction must be upstream, downstream or impact');
+  }
+
+  // ---- MCP server (JSON-RPC 2.0), always as the agent principal ----
+  if (a === 'mcp') {
+    if (request.method !== 'POST') return out({ error: 'Method Not Allowed' }, 405);
+    const msg = await request.json().catch(() => undefined);
+    if (msg === undefined) return out(mcpParseError(), 400);
+    const backend = {
+      list: () => toolDescriptors(ws),
+      call: async (name, args) => (await mutate(() => invokeTool(ws, AGENT_PRINCIPAL, name, args))).result,
+    };
+    if (Array.isArray(msg)) {
+      if (!msg.length) return out(mcpParseError(-32600, 'Invalid Request'), 400);
+      const replies = [];
+      for (const m of msg.slice(0, 20)) { const r = await handleMcpMessage(m, backend); if (r) replies.push(r); }
+      return replies.length ? out(replies) : new Response(null, { status: 202, headers: setCookie });
+    }
+    const reply = await handleMcpMessage(msg, backend);
+    return reply ? out(reply) : new Response(null, { status: 202, headers: setCookie });
   }
 
   // ---- agent tools ----
