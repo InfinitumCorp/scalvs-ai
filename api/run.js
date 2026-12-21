@@ -14,7 +14,7 @@
 
 import { dynamoEnabled, emitMetric, sqsEnabled } from './_aws.js';
 import { hasWorkersAi, relayWorkersAiStream, resultText, workersAiModel } from './_workers-ai.js';
-import { hasOpenClaw, hasOpenWeights, openWeightsTimeoutMs, openWeightsComplete, openWeightsFetch, openWeightsHeaders, openWeightsModel, openWeightsResultText, relayOpenWeightsStream, stripThink } from './_open-weights.js';
+import { hasOpenClaw, hasOpenWeights, openWeightsTimeoutMs, openWeightsComplete, openWeightsFetch, openWeightsHeaders, openWeightsModel, openWeightsResultText, relayOpenWeightsStream } from './_open-weights.js';
 import { AiUnavailable as GoogleUnavailable, providerChat as googleChat, hasAiProviders as hasGoogleAi } from './_ai-providers.js';
 import { agentTools } from './connectors.js';
 import { DRIVE_TOOL, driveTools } from './_drive.js';
@@ -599,7 +599,7 @@ async function runOpenWeightsToolLoop({ system, user, tools, signal, google = fa
         return { id: c.id, name: c.function?.name, args };
       })
       .filter((c) => c.name);
-    if (!calls.length || !allowTools) return { model, used, output: stripThink(msg.content).trim() };
+    if (!calls.length || !allowTools) return { model, used, output: openWeightsResultText({ choices: [{ message: msg }] }) };
     messages.push({ role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls });
     for (const call of calls) {
       const key = `${call.name}:${JSON.stringify(call.args)}`;
