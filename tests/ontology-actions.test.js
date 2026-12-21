@@ -7,7 +7,7 @@ import { OntologyError } from '../api/ontology/registry.ts';
 import { OntologyStore } from '../api/ontology/store.ts';
 import { seedRegistry, seedActions, seedPolicies, ACTION_TYPES } from '../api/ontology/seed.ts';
 import {
-  ActionCatalog, ActionRunner, AuditLog, PolicySet, GENESIS_HASH, loadAudit, saveAudit, auditKey, canonicalJson,
+  ActionCatalog, ActionRunner, AuditLog, PolicySet, GENESIS_HASH, loadAudit, saveAudit, auditKey, canonicalJson, entryHash,
 } from '../api/ontology/actions.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
@@ -240,4 +240,14 @@ test('agent tool descriptors expose each action with a JSON Schema input', () =>
   const adv = tools.find((t) => t.name === 'ontology_action_advance_deal_stage');
   assert.ok(adv.inputSchema.properties.params.properties.stage.enum.includes('closed_won'));
   assert.throws(() => new ActionRunner(new OntologyStore(seedRegistry()), runner.catalog, runner.policies, runner.audit), /share one registry/);
+});
+
+test('canonical JSON and entry hash ignore key order, undefined fields and the hash field itself', async () => {
+  assert.equal(canonicalJson({ b: 1, a: { d: [2, { y: 1, x: undefined }], c: null } }), '{"a":{"c":null,"d":[2,{"y":1}]},"b":1}');
+  const e1 = { seq: 1, actor: 'a', prevHash: GENESIS_HASH };
+  const e2 = { prevHash: GENESIS_HASH, actor: 'a', seq: 1, hash: 'ignored' };
+  const h = await entryHash(e1);
+  assert.match(h, /^[0-9a-f]{64}$/);
+  assert.equal(await entryHash(e2), h);
+  assert.notEqual(await entryHash({ ...e1, actor: 'b' }), h);
 });
