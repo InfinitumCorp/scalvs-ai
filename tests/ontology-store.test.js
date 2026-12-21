@@ -243,3 +243,12 @@ test('fromJSON: null/empty/mistyped snapshot entries raise OntologyError, never 
   assert.throws(attempt((s) => { s.registry = null; }), code('invalid_snapshot'));
   assert.throws(() => OntologyStore.fromJSON(null), code('invalid_snapshot'));
 });
+
+test('a deprecated link type refuses new links but existing links stay readable', () => {
+  const s = make();
+  populate(s);
+  s.registry.deprecateLinkType('works_at', 'replaced by employment records');
+  assert.throws(() => s.link('works_at', 'Contact', 'p2', 'Company', 'c2'), code('deprecated'));
+  assert.equal(s.registry.getLinkType('works_at').deprecated.reason, 'replaced by employment records');
+  assert.equal(s.registry.getLinkType('works_at').version, 2);
+});
