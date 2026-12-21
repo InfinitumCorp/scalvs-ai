@@ -45,6 +45,12 @@ test('relay forwards text and ends with a single done event', async () => {
   assert.equal(out.filter(e => e.type === 'done' || e.type === 'error').length, 1);
 });
 
+test('relay ignores a usage that is a string or array instead of spreading its characters', async () => {
+  const bad = ev({ type: 'message_start', message: { model: 'm', usage: 'abc' } });
+  const out = await events(relayStream(sse([bad, delta('Hi'), ev({ type: 'message_delta', usage: [1, 2] }), STOP])));
+  assert.deepEqual(out.at(-1).usage, {});
+});
+
 test('relay handles CRLF framing and events split across chunks', async () => {
   const raw = (START + delta('Split') + STOP).replace(/\n/g, '\r\n');
   const out = await events(relayStream(sse([raw.slice(0, 17), raw.slice(17, 90), raw.slice(90)])));

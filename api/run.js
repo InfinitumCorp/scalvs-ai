@@ -373,15 +373,16 @@ export function relayStream(upstream) {
       let failed = null;
       const usage = {};
 
+      const plainObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       const handle = (data) => {
         if (data.type === 'content_block_delta' && data.delta?.type === 'text_delta' && typeof data.delta.text === 'string') {
           if (data.delta.text.trim()) sawText = true;
           send(controller, { type: 'text', text: data.delta.text });
         } else if (data.type === 'message_start') {
           model = data.message?.model || null;
-          Object.assign(usage, data.message?.usage || {});
+          Object.assign(usage, plainObject(data.message?.usage));
         } else if (data.type === 'message_delta') {
-          Object.assign(usage, data.usage || {});
+          Object.assign(usage, plainObject(data.usage));
         } else if (data.type === 'message_stop') {
           stopped = true;
         } else if (data.type === 'error') {
