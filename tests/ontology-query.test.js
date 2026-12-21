@@ -6,7 +6,7 @@ import { OntologyError } from '../api/ontology/registry.ts';
 import { OntologyStore, saveStore, loadStore } from '../api/ontology/store.ts';
 import { PolicySet } from '../api/ontology/actions.ts';
 import { seedRegistry, seedPolicies, POLICY_RULES } from '../api/ontology/seed.ts';
-import { QueryEngine, MAX_TRAVERSE_DEPTH } from '../api/ontology/query.ts';
+import { QueryEngine, MAX_TRAVERSE_DEPTH, MAX_PATHS, MAX_PATH_EXPANSIONS, MAX_TRAVERSE_NODES } from '../api/ontology/query.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -204,4 +204,11 @@ test('query limit constants are positive and ordered sensibly', async () => {
     assert.ok(Number.isInteger(q[k]) && q[k] > 0, k);
   }
   assert.ok(q.MAX_PATHS <= q.MAX_PATH_EXPANSIONS);
+});
+
+test('query safety limits are positive, finite and ordered sensibly', () => {
+  for (const n of [MAX_TRAVERSE_DEPTH, MAX_PATHS, MAX_PATH_EXPANSIONS, MAX_TRAVERSE_NODES]) {
+    assert.ok(Number.isInteger(n) && n > 0);
+  }
+  assert.ok(MAX_PATH_EXPANSIONS >= MAX_PATHS);
 });
