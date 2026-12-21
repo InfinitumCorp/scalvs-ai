@@ -313,6 +313,21 @@ without PII unless a matching allow rule grants it.
 Traversal and path finding never reveal or pass through an object the principal
 cannot read; an unreadable start or end object is `not_found`.
 
+## HTTP API and agent tools (`api/ontology.js`, `api/ontology/tools.ts`)
+
+Everything above is reachable under `/api/ontology` (routed in `worker.js`, never x402-gated). The full route table is at the top of `api/ontology.js`. Highlights:
+
+- `GET /api/ontology` catalog, viewer, object counts and audit-chain status.
+- `GET|POST /api/ontology/objects/:type[/:id]` search (`where`, `text`, `orderBy`, `limit`, `offset`), upsert, patch (`expectedVersion`), delete; reads are policy-redacted.
+- `POST /api/ontology/links`, `GET .../neighbours`, `.../traverse`, `/paths` for links and multi-hop queries.
+- `GET /api/ontology/metrics/:name?groupBy=&scope=` governed metric evaluation over readable rows only.
+- `POST /api/ontology/actions/:action/:objectId` with `{ params, dryRun }`; denials and commits are audited, dry-runs are not. `GET /api/ontology/audit` lists the hash-chained log.
+- `GET /api/ontology/lineage/:ref?direction=upstream|downstream|impact`; admins declare nodes and edges and record provenance.
+
+Owner: a Cumulus ID bearer token owns a portable workspace; otherwise an HttpOnly session cookie does. Writes need a same-origin request. Errors: 400 invalid input, 403 policy denial, 404 unknown object/route, 409 version conflict.
+
+Agents use MCP-style tools: `GET /api/ontology/tools` lists descriptors (`ontology_describe`, `ontology_read_object`, `ontology_search_objects`, `ontology_traverse`, `ontology_get_metric`, `ontology_lineage` and one `ontology_action_<name>` per Action Type); `POST /api/ontology/tools/:name` with `{ args }` invokes one as principal `agent/scalvs-ontology`, so the seeded policies decide what it can see (no PII, no owner column, no Deal rows) and do (`qualify_lead` only).
+
 ## SCALVS.ai domain (`seed.ts`)
 
 Object types: Lead, Contact, Company, Campaign, Conversation, Deal, ContentAsset.

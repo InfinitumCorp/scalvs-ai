@@ -11,6 +11,7 @@ import * as state from './api/state.js';
 import { bindWaitUntil } from './api/_aws.js';
 import * as connectors from './api/connectors.js';
 import * as automations from './api/automations.js';
+import * as ontology from './api/ontology.js';
 import { imagine, share } from './api/grok.js';
 import * as scalvsAgent from './api/scalvs-agent.js';
 import * as search from './api/search.js';
@@ -114,11 +115,13 @@ export default {
     const isConnectors = pathname.startsWith('/api/connectors') || pathname === '/api/oauth/callback';
     const isGoogle = pathname.startsWith('/api/google');
     const isAutomations = pathname.startsWith('/api/automations');
+    const isOntology = pathname === '/api/ontology' || pathname.startsWith('/api/ontology/');
     const isSync = pathname.replace(/\/$/, '') === '/api/sync';
     const isMil = pathname === '/api/mil' || pathname.startsWith('/api/mil/');
     const api = isGoogle ? { [request.method]: google.handle }
       : isConnectors ? { [request.method]: connectors.handle }
       : isAutomations ? { [request.method]: automations.handle }
+      : isOntology ? { [request.method]: ontology.handle }
       : isMil ? { [request.method]: mil.handle }
       : ROUTES[pathname.replace(/\/$/, '')];
     if (!api) return env.ASSETS.fetch(request);
@@ -161,7 +164,7 @@ export default {
     // scalvs.app stay free. Inert until X402_PAY_TO is set; X402=off disables. Connectors,
     // OAuth, automations and sync are signed-in site features and are never gated.
     // MIL staff drafts are not a paid public API. x402 stays on the commercial routes.
-    const response = isConnectors || isGoogle || isAutomations || isSync || isMil ? await call() : await withX402(bounded, env, call);
+    const response = isConnectors || isGoogle || isAutomations || isSync || isMil || isOntology ? await call() : await withX402(bounded, env, call);
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
     // redirects (OAuth) keep their Location; Response.redirect headers are immutable, so copy
