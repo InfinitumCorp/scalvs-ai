@@ -193,3 +193,7 @@ test('queries run identically on a store persisted to KV and loaded back', async
   assert.deepEqual(q2.traverse(admin, 'Lead', 'L1', { depth: 3 }).nodes.map((n) => n.id), q.traverse(admin, 'Lead', 'L1', { depth: 3 }).nodes.map((n) => n.id));
   assert.equal(q2.aggregate(alice, 'pipeline_value').value, 1000);
 });
+
+test('query limits are positive bounded constants', () => {
+  assert.ok(MAX_TRAVERSE_DEPTH >= 1 && MAX_TRAVERSE_DEPTH <= 10);
+});
