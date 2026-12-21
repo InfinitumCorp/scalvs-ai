@@ -6,7 +6,7 @@ import { OntologyError } from '../api/ontology/registry.ts';
 import { OntologyStore, saveStore, loadStore } from '../api/ontology/store.ts';
 import { PolicySet } from '../api/ontology/actions.ts';
 import { seedRegistry, seedPolicies, POLICY_RULES } from '../api/ontology/seed.ts';
-import { QueryEngine, MAX_TRAVERSE_DEPTH } from '../api/ontology/query.ts';
+import { QueryEngine, MAX_TRAVERSE_DEPTH, MAX_PATHS, MAX_PATH_EXPANSIONS, MAX_TRAVERSE_NODES } from '../api/ontology/query.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -192,4 +192,23 @@ test('queries run identically on a store persisted to KV and loaded back', async
   assert.deepEqual(q2.search(alice, 'Lead').items.map((h) => h.id), q.search(alice, 'Lead').items.map((h) => h.id));
   assert.deepEqual(q2.traverse(admin, 'Lead', 'L1', { depth: 3 }).nodes.map((n) => n.id), q.traverse(admin, 'Lead', 'L1', { depth: 3 }).nodes.map((n) => n.id));
   assert.equal(q2.aggregate(alice, 'pipeline_value').value, 1000);
+});
+
+test('query limits are positive bounded constants', () => {
+  assert.ok(MAX_TRAVERSE_DEPTH >= 1 && MAX_TRAVERSE_DEPTH <= 10);
+});
+
+test('query limit constants are positive and ordered sensibly', async () => {
+  const q = await import('../api/ontology/query.ts');
+  for (const k of ['MAX_TRAVERSE_NODES', 'MAX_PATHS', 'MAX_PATH_EXPANSIONS', 'MAX_TEXT_QUERY']) {
+    assert.ok(Number.isInteger(q[k]) && q[k] > 0, k);
+  }
+  assert.ok(q.MAX_PATHS <= q.MAX_PATH_EXPANSIONS);
+});
+
+test('query safety limits are positive, finite and ordered sensibly', () => {
+  for (const n of [MAX_TRAVERSE_DEPTH, MAX_PATHS, MAX_PATH_EXPANSIONS, MAX_TRAVERSE_NODES]) {
+    assert.ok(Number.isInteger(n) && n > 0);
+  }
+  assert.ok(MAX_PATH_EXPANSIONS >= MAX_PATHS);
 });
