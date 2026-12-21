@@ -153,3 +153,16 @@ test('Workers AI tool-call arguments that are null or an array reach the tool as
   await runToolLoop({ env, key: '', system: 's', user: 'u', tools: [t] });
   assert.deepEqual(seen, [{}]); // both normalise to {}, so the second is deduped
 });
+
+test('a tool-loop final answer whose content is an array of parts yields its text, never "[object Object]"', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_SMART_MODEL = 'gemini-2.5-flash';
+  for (const [content, expected] of [[[{ type: 'text', text: 'fin' }, { text: 'ished' }], 'finished'], [{ x: 1 }, '']]) {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/models?')) return new Response('', { status: 500 });
+      return ok({ choices: [{ message: { content } }] });
+    };
+    const result = await runToolLoop({ env: {}, key: 'k', system: 's', user: 'u', tools: [tool({}, { count: 0 })] });
+    assert.equal(result.output, expected);
+  }
+});
