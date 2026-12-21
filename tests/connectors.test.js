@@ -344,7 +344,8 @@ test('a disconnect made while a tool call is in flight stays disconnected', asyn
   assert.ok(id);
   rpc.slowDone = false;
   const pending = call(`/api/connectors/${id}/call`, { method: 'POST', body: { tool: 'search_notes', args: { q: 'slow' } } });
-  await new Promise((r) => setTimeout(r, 40));
+  for (let i = 0; i < 200 && !rpc.slowDone; i++) await new Promise((r) => setTimeout(r, 5)); // the remote has the call in flight
+  assert.ok(rpc.slowDone);
   assert.equal((await call(`/api/connectors/${id}/disconnect`, { method: 'POST', body: {} })).status, 200);
   assert.equal((await pending).status, 200);
   const after = await (await call('/api/connectors')).json();
