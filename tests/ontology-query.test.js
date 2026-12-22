@@ -225,3 +225,8 @@ test('search rejects negative limit and non-object options', () => {
   assert.throws(() => q.search(admin, 'Lead', { limit: -1 }), code('invalid_query'));
   assert.throws(() => q.search(admin, 'Lead', 'bad'), code('invalid_query'));
 });
+
+test('search: a principal with no roles sees no rows', () => {
+  const { q } = make();
+  assert.equal(q.search(nobody, 'Lead', {}).total, 0);
+});
