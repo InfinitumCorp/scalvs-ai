@@ -262,3 +262,16 @@ test('saveStore treats an unparseable stored value as no revision and a stale ba
   assert.equal(saved.revision, s.revision);
   await assert.rejects(() => saveStore(kv, 'corrupt', s, saved.revision + 5), code('version_conflict'));
 });
+
+test('deleteObject cascades links and a repeat delete is a no-op', () => {
+  const s = make();
+  populate(s);
+  const before = s.listLinks().length;
+  const first = s.deleteObject('Lead', 'l1');
+  assert.equal(first.deleted, true);
+  assert.equal(first.linksRemoved, 1);
+  assert.equal(s.listLinks().length, before - 1);
+  assert.equal(s.getObject('Lead', 'l1'), undefined);
+  const again = s.deleteObject('Lead', 'l1');
+  assert.deepEqual(again, { deleted: false, linksRemoved: 0 });
+});
