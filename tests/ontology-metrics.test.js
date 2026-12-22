@@ -301,3 +301,9 @@ test('aggregateRows: min/max skip +/-Infinity like sum/avg do', () => {
   assert.equal(aggregateRows(rows, 'max', 'a'), 7);
   assert.equal(aggregateRows([Infinity, -Infinity].map((a) => ({ data: { a } })), 'max', 'a'), null);
 });
+
+test('aggregateRows: empty input yields count 0 and null for numeric aggregates', () => {
+  assert.equal(aggregateRows([], 'count'), 0);
+  assert.equal(aggregateRows([], 'min', 'value'), null);
+  assert.equal(aggregateRows([], 'avg', 'value'), null);
+});
