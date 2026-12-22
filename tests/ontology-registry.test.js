@@ -318,3 +318,8 @@ test('seeded registry exposes every required domain object type and link', () =>
   for (const n of ['Lead', 'Contact', 'Company', 'Campaign', 'Conversation', 'Deal', 'ContentAsset']) assert.ok(r.getObjectType(n), n);
   assert.ok(OBJECT_TYPES.length >= 7 && LINK_TYPES.length >= 4 && METRICS.length >= 4);
 });
+
+test('matchesFilter treats an empty filter as match-all and unknown fields as non-matching', () => {
+  assert.equal(matchesFilter({ a: 1 }, {}), true);
+  assert.equal(matchesFilter({ a: 1 }, { missing: { eq: 1 } }), false);
+});

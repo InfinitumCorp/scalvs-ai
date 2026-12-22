@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OntologyError } from '../api/ontology/registry.ts';
 import { seedRegistry } from '../api/ontology/seed.ts';
-import { LineageGraph, loadLineage, saveLineage, parseNodeId, MAX_PROVENANCE_PER_RECORD } from '../api/ontology/lineage.ts';
+import { LineageGraph, loadLineage, saveLineage, parseNodeId, nodeId, MAX_PROVENANCE_PER_RECORD } from '../api/ontology/lineage.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -268,4 +268,11 @@ test('lineage safety limits are positive and consistent', async () => {
   assert.ok(m.MAX_DECLARED_NODES > 0);
   assert.ok(m.MAX_DECLARED_EDGES >= m.MAX_DECLARED_NODES);
   assert.ok(m.MAX_PROVENANCE_PER_RECORD > 0);
+});
+
+test('nodeId and parseNodeId round-trip, keeping colons in the name', () => {
+  assert.deepEqual(parseNodeId(nodeId('object', 'Lead')), { kind: 'object', name: 'Lead' });
+  assert.deepEqual(parseNodeId('source:crm:leads'), { kind: 'source', name: 'crm:leads' });
+  assert.throws(() => parseNodeId('object:'), code('invalid_lineage'));
+  assert.throws(() => parseNodeId(5), code('invalid_lineage'));
 });
