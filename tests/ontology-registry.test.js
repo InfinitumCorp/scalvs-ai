@@ -311,3 +311,10 @@ test('matchesFilter: empty in/nin lists, ne on missing keys, and infinite/NaN ra
   assert.equal(matchesFilter(o, { amount: { gt: Infinity } }), false);
   assert.equal(matchesFilter(o, { amount: { gt: NaN } }), false);
 });
+
+test('seeded registry exposes every required domain object type and link', () => {
+  const r = reg();
+  seedRegistry(r);
+  for (const n of ['Lead', 'Contact', 'Company', 'Campaign', 'Conversation', 'Deal', 'ContentAsset']) assert.ok(r.getObjectType(n), n);
+  assert.ok(OBJECT_TYPES.length >= 7 && LINK_TYPES.length >= 4 && METRICS.length >= 4);
+});
