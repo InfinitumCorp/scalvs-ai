@@ -275,3 +275,8 @@ test('deleteObject cascades links and a repeat delete is a no-op', () => {
   const again = s.deleteObject('Lead', 'l1');
   assert.deepEqual(again, { deleted: false, linksRemoved: 0 });
 });
+
+test('loadStore returns null for a scope that was never saved', async () => {
+  const kv = memKv();
+  assert.equal(await loadStore(kv, 'never-saved'), null);
+});
