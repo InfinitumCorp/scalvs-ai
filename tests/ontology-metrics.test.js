@@ -301,3 +301,18 @@ test('aggregateRows: min/max skip +/-Infinity like sum/avg do', () => {
   assert.equal(aggregateRows(rows, 'max', 'a'), 7);
   assert.equal(aggregateRows([Infinity, -Infinity].map((a) => ({ data: { a } })), 'max', 'a'), null);
 });
+
+test('aggregateRows: empty input yields count 0 and null for numeric aggregates', () => {
+  assert.equal(aggregateRows([], 'count'), 0);
+  assert.equal(aggregateRows([], 'min', 'value'), null);
+  assert.equal(aggregateRows([], 'avg', 'value'), null);
+});
+
+test('applyOp/divide: non-numbers, zero divisors and overflow give null; unknown op throws', () => {
+  assert.equal(divide(1, 0), null);
+  assert.equal(divide('1', 2), null);
+  assert.equal(applyOp('mul', Number.MAX_VALUE, 2), null);
+  assert.equal(applyOp('add', 2, 3), 5);
+  assert.equal(applyOp('sub', null, 3), null);
+  assert.throws(() => applyOp('pow', 1, 2), OntologyError);
+});

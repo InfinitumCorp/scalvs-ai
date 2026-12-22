@@ -219,3 +219,9 @@ test('a principal with no roles gets no rows from search', () => {
   const hits = Array.isArray(res) ? res : (res.hits ?? res.items ?? []);
   assert.equal(hits.length, 0);
 });
+
+test('search rejects negative limit and non-object options', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { limit: -1 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', 'bad'), code('invalid_query'));
+});

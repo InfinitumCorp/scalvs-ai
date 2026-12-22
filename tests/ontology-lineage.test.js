@@ -261,3 +261,11 @@ test('lineage persistence: corrupt stored JSON, first-save conflict, and revisio
   // claiming a revision when nothing is stored conflicts
   await assert.rejects(saveLineage(memKv(), 'acct-4', g, 1), code('version_conflict'));
 });
+
+test('lineage safety limits are positive and consistent', async () => {
+  const m = await import('../api/ontology/lineage.ts');
+  assert.ok(m.MAX_DEPTH > 0);
+  assert.ok(m.MAX_DECLARED_NODES > 0);
+  assert.ok(m.MAX_DECLARED_EDGES >= m.MAX_DECLARED_NODES);
+  assert.ok(m.MAX_PROVENANCE_PER_RECORD > 0);
+});
