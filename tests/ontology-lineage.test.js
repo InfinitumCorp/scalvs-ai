@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OntologyError } from '../api/ontology/registry.ts';
 import { seedRegistry } from '../api/ontology/seed.ts';
-import { LineageGraph, loadLineage, saveLineage, parseNodeId, nodeId, MAX_PROVENANCE_PER_RECORD } from '../api/ontology/lineage.ts';
+import { LineageGraph, loadLineage, saveLineage, parseNodeId, nodeId, MAX_PROVENANCE_PER_RECORD, NODE_KINDS } from '../api/ontology/lineage.ts';
 
 const fixedClock = () => { let t = Date.UTC(2026, 11, 20, 12, 0, 0); return () => new Date((t += 1000)); };
 const code = (c) => (e) => e instanceof OntologyError && e.code === c;
@@ -275,4 +275,9 @@ test('nodeId and parseNodeId round-trip, keeping colons in the name', () => {
   assert.deepEqual(parseNodeId('source:crm:leads'), { kind: 'source', name: 'crm:leads' });
   assert.throws(() => parseNodeId('object:'), code('invalid_lineage'));
   assert.throws(() => parseNodeId(5), code('invalid_lineage'));
+});
+
+test('every NODE_KIND round-trips through nodeId/parseNodeId', () => {
+  assert.equal(new Set(NODE_KINDS).size, NODE_KINDS.length);
+  for (const k of NODE_KINDS) assert.deepEqual(parseNodeId(nodeId(k, 'x')), { kind: k, name: 'x' });
 });
