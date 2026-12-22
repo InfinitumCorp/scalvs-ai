@@ -212,3 +212,10 @@ test('query safety limits are positive, finite and ordered sensibly', () => {
   }
   assert.ok(MAX_PATH_EXPANSIONS >= MAX_PATHS);
 });
+
+test('a principal with no roles gets no rows from search', () => {
+  const { q } = make();
+  const res = q.search(nobody, 'Lead', {});
+  const hits = Array.isArray(res) ? res : (res.hits ?? res.items ?? []);
+  assert.equal(hits.length, 0);
+});
