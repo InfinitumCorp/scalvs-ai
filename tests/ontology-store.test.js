@@ -252,3 +252,13 @@ test('a deprecated link type refuses new links but existing links stay readable'
   assert.equal(s.registry.getLinkType('works_at').deprecated.reason, 'replaced by employment records');
   assert.equal(s.registry.getLinkType('works_at').version, 2);
 });
+
+test('saveStore treats an unparseable stored value as no revision and a stale base is rejected', async () => {
+  const kv = memKv();
+  const s = make();
+  populate(s);
+  kv.m.set(ontologyKey('corrupt'), '{not json');
+  const saved = await saveStore(kv, 'corrupt', s, null);
+  assert.equal(saved.revision, s.revision);
+  await assert.rejects(() => saveStore(kv, 'corrupt', s, saved.revision + 5), code('version_conflict'));
+});
