@@ -364,3 +364,10 @@ test('admin search filtered by owner returns only that owner\'s leads', () => {
   assert.equal(rows.length, 2);
   assert.ok(rows.every((x) => x.data.owner === 'alice'));
 });
+
+test('search results do not exceed a requested limit', () => {
+  const { q } = make();
+  const r = q.search(admin, 'Lead', { limit: 1 });
+  const rows = Array.isArray(r) ? r : (r.rows ?? r.items ?? r.results ?? []);
+  assert.ok(rows.length <= 1);
+});
