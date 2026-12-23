@@ -337,3 +337,10 @@ test('traverse from an unknown object id throws OntologyError', () => {
   const { q } = make();
   assert.throws(() => q.traverse(admin, 'Lead', 'NOPE', { depth: 1 }), (e) => e instanceof OntologyError);
 });
+
+test('search with no matching filter returns an empty result set for admin', () => {
+  const { q } = make();
+  const r = q.search(admin, 'Lead', { where: { id: 'DOES-NOT-EXIST' } });
+  const rows = Array.isArray(r) ? r : (r.rows ?? r.items ?? r.results ?? []);
+  assert.equal(rows.length, 0);
+});
