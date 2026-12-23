@@ -371,3 +371,10 @@ test('search results do not exceed a requested limit', () => {
   const rows = Array.isArray(r) ? r : (r.rows ?? r.items ?? r.results ?? []);
   assert.ok(rows.length <= 1);
 });
+
+test('search offset past the end returns no items but the true total', () => {
+  const { q } = make();
+  const r = q.search(admin, 'Lead', { offset: 50 });
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.items, []);
+});
