@@ -318,3 +318,9 @@ test('search rejects a limit above the cap', () => {
   const { q } = make();
   assert.throws(() => q.search(admin, 'Lead', { limit: 501 }), (e) => e instanceof OntologyError);
 });
+
+test('traverse rejects depth above MAX_TRAVERSE_DEPTH and depth below 1', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 0 }), (e) => e instanceof OntologyError);
+});
