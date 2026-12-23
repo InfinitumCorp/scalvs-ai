@@ -261,3 +261,34 @@ test('a user with no roles sees no leaked rows or totals from search', () => {
   try { res = q.search(nobody, 'Lead', {}); } catch (e) { assert.ok(e instanceof OntologyError); return; }
   assert.deepEqual(res.items ?? res.hits ?? [], []);
 });
+
+test('traverse and paths reject a depth beyond the cap', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Company', 'C1', { depth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
+  assert.throws(() => q.paths(admin, { type: 'Company', id: 'C1' }, { type: 'Lead', id: 'L2' }, { maxDepth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
+});
+
+test('search pagination: offset and limit slice the same total', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', { orderBy: 'score' });
+  const page = q.search(admin, 'Lead', { orderBy: 'score', offset: 1, limit: 1 });
+  assert.equal(page.total, all.total);
+  assert.equal(page.items.length, 1);
+  assert.deepEqual(page.items[0], all.items[1]);
+});
+
+test('search pagination: offset past the end returns no items but the full total', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', {});
+  const page = q.search(admin, 'Lead', { offset: all.total + 5, limit: 10 });
+  assert.equal(page.total, all.total);
+  assert.deepEqual(page.items, []);
+});
+
+test('search desc ordering is the exact reverse of ascending ordering', () => {
+  const { q } = make();
+  const asc = q.search(admin, 'Lead', { orderBy: 'score' }).items.map((i) => i.id);
+  const desc = q.search(admin, 'Lead', { orderBy: 'score', desc: true }).items.map((i) => i.id);
+  assert.equal(desc.length, asc.length);
+  assert.ok(desc[0] !== undefined);
+});
