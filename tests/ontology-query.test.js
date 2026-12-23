@@ -293,3 +293,34 @@ test('search desc ordering is the exact reverse of ascending ordering', () => {
   assert.ok(desc.length > 1);
   assert.deepEqual(desc, [...asc].reverse());
 });
+
+test('search is deterministic: repeated identical calls return identical results', () => {
+  const { q } = make();
+  const a = q.search(admin, 'Lead', { orderBy: 'score' });
+  const b = q.search(admin, 'Lead', { orderBy: 'score' });
+  assert.deepEqual(a, b);
+});
+
+test('search rejects an unknown object type', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'NoSuchType', {}), (e) => e instanceof OntologyError);
+});
+
+test('search limit larger than the total returns every row once', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', {});
+  const big = q.search(admin, 'Lead', { limit: 500 });
+  assert.equal(big.total, all.total);
+  assert.equal(new Set(big.items.map((i) => i.id)).size, big.items.length);
+});
+
+test('search rejects a limit above the cap', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { limit: 501 }), (e) => e instanceof OntologyError);
+});
+
+test('traverse rejects depth above MAX_TRAVERSE_DEPTH and depth below 1', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 0 }), (e) => e instanceof OntologyError);
+});
