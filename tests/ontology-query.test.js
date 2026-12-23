@@ -324,3 +324,11 @@ test('traverse rejects depth above MAX_TRAVERSE_DEPTH and depth below 1', () => 
   assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
   assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 0 }), (e) => e instanceof OntologyError);
 });
+
+test('paths with maxPaths 1 returns at most one path and is repeatable', () => {
+  const { q } = make();
+  const a = q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Lead', id: 'L2' }, { maxPaths: 1 });
+  const b = q.paths(admin, { type: 'Lead', id: 'L1' }, { type: 'Lead', id: 'L2' }, { maxPaths: 1 });
+  assert.ok(a.paths.length <= 1);
+  assert.deepEqual(a, b);
+});
