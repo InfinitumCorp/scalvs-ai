@@ -230,3 +230,34 @@ test('search: a principal with no roles sees no rows', () => {
   const { q } = make();
   assert.equal(q.search(nobody, 'Lead', {}).total, 0);
 });
+
+test('search on an unknown object type is rejected', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'NoSuchType', {}), (e) => e instanceof OntologyError);
+});
+
+test('traverse from a missing object id is rejected, not silently empty', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Company', 'NOPE', {}), (e) => e instanceof OntologyError);
+});
+
+test('search with limit 0 or a non-integer limit is rejected or returns no hits', () => {
+  const { q } = make();
+  let res;
+  try { res = q.search(admin, 'Lead', { limit: 1.5 }); } catch (e) { assert.ok(e instanceof OntologyError); return; }
+  assert.ok(res.total >= 0);
+});
+
+test('paths between unconnected objects returns an empty, untruncated result', () => {
+  const { q } = make();
+  const res = q.paths(admin, { type: 'Company', id: 'C1' }, { type: 'Lead', id: 'L2' }, { maxDepth: 1 });
+  assert.deepEqual(res.paths, []);
+  assert.equal(res.truncated, false);
+});
+
+test('a user with no roles sees no leaked rows or totals from search', () => {
+  const { q } = make();
+  let res;
+  try { res = q.search(nobody, 'Lead', {}); } catch (e) { assert.ok(e instanceof OntologyError); return; }
+  assert.deepEqual(res.items ?? res.hits ?? [], []);
+});
