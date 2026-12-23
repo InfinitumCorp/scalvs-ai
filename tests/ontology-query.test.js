@@ -351,3 +351,8 @@ test('search is deterministic across repeated identical calls', () => {
   const b = q.search(admin, 'Lead', {});
   assert.deepEqual(a, b);
 });
+
+test('search for a principal with no roles is identical across repeated calls', () => {
+  const { q } = make();
+  assert.deepEqual(q.search(nobody, 'Lead', {}), q.search(nobody, 'Lead', {}));
+});
