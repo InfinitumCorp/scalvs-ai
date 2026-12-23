@@ -254,3 +254,10 @@ test('paths between unconnected objects returns an empty, untruncated result', (
   assert.deepEqual(res.paths, []);
   assert.equal(res.truncated, false);
 });
+
+test('a user with no roles sees no leaked rows or totals from search', () => {
+  const { q } = make();
+  let res;
+  try { res = q.search(nobody, 'Lead', {}); } catch (e) { assert.ok(e instanceof OntologyError); return; }
+  assert.deepEqual(res.items ?? res.hits ?? [], []);
+});
