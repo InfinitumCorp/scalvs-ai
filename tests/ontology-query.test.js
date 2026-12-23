@@ -293,3 +293,10 @@ test('search desc ordering is the exact reverse of ascending ordering', () => {
   assert.ok(desc.length > 1);
   assert.deepEqual(desc, [...asc].reverse());
 });
+
+test('search is deterministic: repeated identical calls return identical results', () => {
+  const { q } = make();
+  const a = q.search(admin, 'Lead', { orderBy: 'score' });
+  const b = q.search(admin, 'Lead', { orderBy: 'score' });
+  assert.deepEqual(a, b);
+});
