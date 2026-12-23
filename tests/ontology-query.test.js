@@ -247,3 +247,10 @@ test('search with limit 0 or a non-integer limit is rejected or returns no hits'
   try { res = q.search(admin, 'Lead', { limit: 1.5 }); } catch (e) { assert.ok(e instanceof OntologyError); return; }
   assert.ok(res.total >= 0);
 });
+
+test('paths between unconnected objects returns an empty, untruncated result', () => {
+  const { q } = make();
+  const res = q.paths(admin, { type: 'Company', id: 'C1' }, { type: 'Lead', id: 'L2' }, { maxDepth: 1 });
+  assert.deepEqual(res.paths, []);
+  assert.equal(res.truncated, false);
+});
