@@ -344,3 +344,10 @@ test('search with no matching filter returns an empty result set for admin', () 
   const rows = Array.isArray(r) ? r : (r.rows ?? r.items ?? r.results ?? []);
   assert.equal(rows.length, 0);
 });
+
+test('search is deterministic across repeated identical calls', () => {
+  const { q } = make();
+  const a = q.search(admin, 'Lead', {});
+  const b = q.search(admin, 'Lead', {});
+  assert.deepEqual(a, b);
+});
