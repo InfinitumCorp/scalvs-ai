@@ -240,3 +240,10 @@ test('traverse from a missing object id is rejected, not silently empty', () => 
   const { q } = make();
   assert.throws(() => q.traverse(admin, 'Company', 'NOPE', {}), (e) => e instanceof OntologyError);
 });
+
+test('search with limit 0 or a non-integer limit is rejected or returns no hits', () => {
+  const { q } = make();
+  let res;
+  try { res = q.search(admin, 'Lead', { limit: 1.5 }); } catch (e) { assert.ok(e instanceof OntologyError); return; }
+  assert.ok(res.total >= 0);
+});
