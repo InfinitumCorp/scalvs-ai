@@ -230,3 +230,8 @@ test('search: a principal with no roles sees no rows', () => {
   const { q } = make();
   assert.equal(q.search(nobody, 'Lead', {}).total, 0);
 });
+
+test('search on an unknown object type is rejected', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'NoSuchType', {}), (e) => e instanceof OntologyError);
+});
