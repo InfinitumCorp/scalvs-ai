@@ -276,3 +276,11 @@ test('search pagination: offset and limit slice the same total', () => {
   assert.equal(page.items.length, 1);
   assert.deepEqual(page.items[0], all.items[1]);
 });
+
+test('search pagination: offset past the end returns no items but the full total', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', {});
+  const page = q.search(admin, 'Lead', { offset: all.total + 5, limit: 10 });
+  assert.equal(page.total, all.total);
+  assert.deepEqual(page.items, []);
+});
