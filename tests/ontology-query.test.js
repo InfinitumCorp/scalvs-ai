@@ -261,3 +261,9 @@ test('a user with no roles sees no leaked rows or totals from search', () => {
   try { res = q.search(nobody, 'Lead', {}); } catch (e) { assert.ok(e instanceof OntologyError); return; }
   assert.deepEqual(res.items ?? res.hits ?? [], []);
 });
+
+test('traverse and paths reject a depth beyond the cap', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Company', 'C1', { depth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
+  assert.throws(() => q.paths(admin, { type: 'Company', id: 'C1' }, { type: 'Lead', id: 'L2' }, { maxDepth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
+});
