@@ -267,3 +267,12 @@ test('traverse and paths reject a depth beyond the cap', () => {
   assert.throws(() => q.traverse(admin, 'Company', 'C1', { depth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
   assert.throws(() => q.paths(admin, { type: 'Company', id: 'C1' }, { type: 'Lead', id: 'L2' }, { maxDepth: MAX_TRAVERSE_DEPTH + 1 }), (e) => e instanceof OntologyError);
 });
+
+test('search pagination: offset and limit slice the same total', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', { orderBy: 'score' });
+  const page = q.search(admin, 'Lead', { orderBy: 'score', offset: 1, limit: 1 });
+  assert.equal(page.total, all.total);
+  assert.equal(page.items.length, 1);
+  assert.deepEqual(page.items[0], all.items[1]);
+});
