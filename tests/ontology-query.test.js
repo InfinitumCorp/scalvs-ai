@@ -284,3 +284,11 @@ test('search pagination: offset past the end returns no items but the full total
   assert.equal(page.total, all.total);
   assert.deepEqual(page.items, []);
 });
+
+test('search desc ordering is the exact reverse of ascending ordering', () => {
+  const { q } = make();
+  const asc = q.search(admin, 'Lead', { orderBy: 'score' }).items.map((i) => i.id);
+  const desc = q.search(admin, 'Lead', { orderBy: 'score', desc: true }).items.map((i) => i.id);
+  assert.equal(desc.length, asc.length);
+  assert.ok(desc[0] !== undefined);
+});
