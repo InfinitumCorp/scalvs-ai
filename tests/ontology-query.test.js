@@ -235,3 +235,8 @@ test('search on an unknown object type is rejected', () => {
   const { q } = make();
   assert.throws(() => q.search(admin, 'NoSuchType', {}), (e) => e instanceof OntologyError);
 });
+
+test('traverse from a missing object id is rejected, not silently empty', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Company', 'NOPE', {}), (e) => e instanceof OntologyError);
+});
