@@ -332,3 +332,8 @@ test('paths with maxPaths 1 returns at most one path and is repeatable', () => {
   assert.ok(a.paths.length <= 1);
   assert.deepEqual(a, b);
 });
+
+test('traverse from an unknown object id throws OntologyError', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Lead', 'NOPE', { depth: 1 }), (e) => e instanceof OntologyError);
+});
