@@ -290,5 +290,6 @@ test('search desc ordering is the exact reverse of ascending ordering', () => {
   const asc = q.search(admin, 'Lead', { orderBy: 'score' }).items.map((i) => i.id);
   const desc = q.search(admin, 'Lead', { orderBy: 'score', desc: true }).items.map((i) => i.id);
   assert.equal(desc.length, asc.length);
-  assert.ok(desc[0] !== undefined);
+  assert.ok(desc.length > 1);
+  assert.deepEqual(desc, [...asc].reverse());
 });
