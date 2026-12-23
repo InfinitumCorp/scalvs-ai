@@ -300,3 +300,21 @@ test('search is deterministic: repeated identical calls return identical results
   const b = q.search(admin, 'Lead', { orderBy: 'score' });
   assert.deepEqual(a, b);
 });
+
+test('search rejects an unknown object type', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'NoSuchType', {}), (e) => e instanceof OntologyError);
+});
+
+test('search limit larger than the total returns every row once', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', {});
+  const big = q.search(admin, 'Lead', { limit: 500 });
+  assert.equal(big.total, all.total);
+  assert.equal(new Set(big.items.map((i) => i.id)).size, big.items.length);
+});
+
+test('search rejects a limit above the cap', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { limit: 501 }), (e) => e instanceof OntologyError);
+});
