@@ -378,3 +378,9 @@ test('search offset past the end returns no items but the true total', () => {
   assert.equal(r.total, 3);
   assert.deepEqual(r.items, []);
 });
+
+test('search rejects negative offset and non-integer limit', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { offset: -1 }));
+  assert.throws(() => q.search(admin, 'Lead', { limit: 1.5 }));
+});
