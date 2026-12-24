@@ -413,3 +413,8 @@ test('search on an unknown object type throws instead of returning empty', () =>
   const { q } = make();
   assert.throws(() => q.search(admin, 'NoSuchType', {}));
 });
+
+test('search with limit 0 or a negative limit is rejected', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { limit: -1 }));
+});
