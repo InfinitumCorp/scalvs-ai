@@ -408,3 +408,8 @@ test('traversal rejects depth above MAX_TRAVERSE_DEPTH and non-integer depth', (
   assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), code('invalid_query'));
   assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 1.5 }), code('invalid_query'));
 });
+
+test('search on an unknown object type throws instead of returning empty', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'NoSuchType', {}));
+});
