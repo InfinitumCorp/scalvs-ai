@@ -384,3 +384,27 @@ test('search rejects negative offset and non-integer limit', () => {
   assert.throws(() => q.search(admin, 'Lead', { offset: -1 }));
   assert.throws(() => q.search(admin, 'Lead', { limit: 1.5 }));
 });
+
+test('search pagination: walking every page of size 1 yields each row exactly once', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', { orderBy: 'score' });
+  const ids = [];
+  for (let o = 0; o < all.total; o++) {
+    ids.push(...q.search(admin, 'Lead', { orderBy: 'score', offset: o, limit: 1 }).items.map((i) => i.id));
+  }
+  assert.deepEqual(ids, all.items.map((i) => i.id));
+  assert.equal(new Set(ids).size, all.total);
+});
+
+test('text search rejects blank and over-long queries but accepts the maximum length', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'a'.repeat(201) }), code('invalid_query'));
+  assert.doesNotThrow(() => q.search(admin, 'Lead', { text: 'a'.repeat(200) }));
+});
+
+test('traversal rejects depth above MAX_TRAVERSE_DEPTH and non-integer depth', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), code('invalid_query'));
+  assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 1.5 }), code('invalid_query'));
+});

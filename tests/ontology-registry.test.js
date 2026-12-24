@@ -323,3 +323,16 @@ test('matchesFilter treats an empty filter as match-all and unknown fields as no
   assert.equal(matchesFilter({ a: 1 }, {}), true);
   assert.equal(matchesFilter({ a: 1 }, { missing: { eq: 1 } }), false);
 });
+
+test('listing can exclude deprecated object types and metrics', () => {
+  const r = reg();
+  seedRegistry(r);
+  r.deprecateObjectType('ContentAsset', 'moved to the content service');
+  r.deprecateMetric('conversion_rate', 'use funnel metrics');
+  const types = r.listObjectTypes({ includeDeprecated: false }).map((t) => t.name);
+  assert.ok(!types.includes('ContentAsset'));
+  assert.ok(types.includes('Lead'));
+  assert.ok(r.listObjectTypes().some((t) => t.name === 'ContentAsset'));
+  assert.ok(!r.listMetrics({ includeDeprecated: false }).some((m) => m.name === 'conversion_rate'));
+  assert.ok(r.listMetrics().some((m) => m.name === 'conversion_rate'));
+});
