@@ -418,3 +418,10 @@ test('search with limit 0 or a negative limit is rejected', () => {
   const { q } = make();
   assert.throws(() => q.search(admin, 'Lead', { limit: -1 }));
 });
+
+test('search with limit 0 returns the total but no items', () => {
+  const { q } = make();
+  const r = q.search(admin, 'Lead', { limit: 0 });
+  assert.deepEqual(r.items, []);
+  assert.ok(r.total > 0);
+});
