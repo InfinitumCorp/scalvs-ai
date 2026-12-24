@@ -395,3 +395,10 @@ test('search pagination: walking every page of size 1 yields each row exactly on
   assert.deepEqual(ids, all.items.map((i) => i.id));
   assert.equal(new Set(ids).size, all.total);
 });
+
+test('text search rejects blank and over-long queries but accepts the maximum length', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'a'.repeat(201) }), code('invalid_query'));
+  assert.doesNotThrow(() => q.search(admin, 'Lead', { text: 'a'.repeat(200) }));
+});
