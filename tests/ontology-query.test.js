@@ -425,3 +425,11 @@ test('search with limit 0 returns the total but no items', () => {
   assert.deepEqual(r.items, []);
   assert.ok(r.total > 0);
 });
+
+test('search with an offset past the end returns no items but keeps the total', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', {});
+  const r = q.search(admin, 'Lead', { offset: all.total + 10 });
+  assert.deepEqual(r.items, []);
+  assert.equal(r.total, all.total);
+});
