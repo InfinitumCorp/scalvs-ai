@@ -408,3 +408,28 @@ test('traversal rejects depth above MAX_TRAVERSE_DEPTH and non-integer depth', (
   assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: MAX_TRAVERSE_DEPTH + 1 }), code('invalid_query'));
   assert.throws(() => q.traverse(admin, 'Lead', 'L1', { depth: 1.5 }), code('invalid_query'));
 });
+
+test('search on an unknown object type throws instead of returning empty', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'NoSuchType', {}));
+});
+
+test('search with limit 0 or a negative limit is rejected', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { limit: -1 }));
+});
+
+test('search with limit 0 returns the total but no items', () => {
+  const { q } = make();
+  const r = q.search(admin, 'Lead', { limit: 0 });
+  assert.deepEqual(r.items, []);
+  assert.ok(r.total > 0);
+});
+
+test('search with an offset past the end returns no items but keeps the total', () => {
+  const { q } = make();
+  const all = q.search(admin, 'Lead', {});
+  const r = q.search(admin, 'Lead', { offset: all.total + 10 });
+  assert.deepEqual(r.items, []);
+  assert.equal(r.total, all.total);
+});

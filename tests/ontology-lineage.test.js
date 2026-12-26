@@ -281,3 +281,7 @@ test('every NODE_KIND round-trips through nodeId/parseNodeId', () => {
   assert.equal(new Set(NODE_KINDS).size, NODE_KINDS.length);
   for (const k of NODE_KINDS) assert.deepEqual(parseNodeId(nodeId(k, 'x')), { kind: k, name: 'x' });
 });
+
+test('parseNodeId rejects an unknown kind', () => {
+  assert.throws(() => parseNodeId('bogus:Lead'), code('invalid_lineage'));
+});
