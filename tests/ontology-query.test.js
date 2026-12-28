@@ -474,3 +474,13 @@ test('a principal with no roles gets not_found from traverse and paths', () => {
   assert.throws(() => q.traverse(nobody, 'Campaign', 'K1', { maxDepth: 2 }), code('not_found'));
   assert.throws(() => q.paths(nobody, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }, { maxDepth: 3 }), code('not_found'));
 });
+
+test('search rejects malformed text, offset, limit and options', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'x'.repeat(201) }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 42 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { offset: -1 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { limit: 1.5 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', null), code('invalid_query'));
+});
