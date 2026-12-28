@@ -455,3 +455,10 @@ test('paths rejects a zero or non-integer maxDepth', () => {
   assert.throws(() => q.paths(admin, from, to, { maxDepth: 0 }), (e) => e instanceof OntologyError);
   assert.throws(() => q.paths(admin, from, to, { maxDepth: 1.5 }), (e) => e instanceof OntologyError);
 });
+
+test('a principal with no roles gets no rows from search', () => {
+  const { q } = make();
+  const res = q.search(nobody, 'Lead', {});
+  assert.equal(res.total, 0);
+  assert.deepEqual(res.items, []);
+});
