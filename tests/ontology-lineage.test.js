@@ -304,3 +304,9 @@ test('parseNodeId rejects a leading colon and empty string', () => {
   assert.throws(() => parseNodeId(':Lead'), code('invalid_lineage'));
   assert.throws(() => parseNodeId(''), code('invalid_lineage'));
 });
+
+test('parseNodeId rejects an empty kind and a missing separator', () => {
+  assert.throws(() => parseNodeId(':Lead'), code('invalid_lineage'));
+  assert.throws(() => parseNodeId('object'), code('invalid_lineage'));
+  assert.throws(() => parseNodeId(''), code('invalid_lineage'));
+});
