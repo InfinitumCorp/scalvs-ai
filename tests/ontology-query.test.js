@@ -462,3 +462,9 @@ test('a principal with no roles gets no rows from search', () => {
   assert.equal(res.total, 0);
   assert.deepEqual(res.items, []);
 });
+
+test('a principal with no roles gets no get() hit and not_found from neighbours', () => {
+  const { q } = make();
+  assert.equal(q.get(nobody, 'Lead', 'L1'), null);
+  assert.throws(() => q.neighbours(nobody, 'Campaign', 'K1'), code('not_found'));
+});
