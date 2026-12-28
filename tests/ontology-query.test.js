@@ -440,3 +440,10 @@ test('search desc reverses ascending order on a unique score column', () => {
   const desc = q.search(admin, 'Lead', { orderBy: 'score', desc: true }).items.map((i) => i.id);
   assert.deepEqual(desc, [...asc].reverse());
 });
+
+test('search text query rejects whitespace-only and over-length input', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'a'.repeat(201) }), code('invalid_query'));
+  assert.doesNotThrow(() => q.search(admin, 'Lead', { text: 'a'.repeat(200) }));
+});
