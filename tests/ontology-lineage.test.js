@@ -314,3 +314,8 @@ test('parseNodeId rejects an empty kind and a missing separator', () => {
 test('parseNodeId keeps the error message bounded for very long invalid ids', () => {
   assert.throws(() => parseNodeId('bogus:' + 'x'.repeat(10_000)), (e) => e instanceof OntologyError && e.code === 'invalid_lineage' && e.message.length < 400);
 });
+
+test('parseNodeId rejects a leading colon and non-string inputs', () => {
+  assert.throws(() => parseNodeId(':x'), code('invalid_lineage'));
+  for (const bad of [null, undefined, {}, [], true]) assert.throws(() => parseNodeId(bad), code('invalid_lineage'));
+});
