@@ -336,3 +336,12 @@ test('listing can exclude deprecated object types and metrics', () => {
   assert.ok(!r.listMetrics({ includeDeprecated: false }).some((m) => m.name === 'conversion_rate'));
   assert.ok(r.listMetrics().some((m) => m.name === 'conversion_rate'));
 });
+
+test('registering the same object type name twice throws and leaves the original untouched', () => {
+  const r = reg();
+  r.registerObjectType(person);
+  assert.throws(() => r.registerObjectType(person), (e) => e instanceof OntologyError);
+  const t = r.getObjectType('Person');
+  assert.equal(t.version, 1);
+  assert.equal(t.history.length, 1);
+});
