@@ -455,3 +455,32 @@ test('paths rejects a zero or non-integer maxDepth', () => {
   assert.throws(() => q.paths(admin, from, to, { maxDepth: 0 }), (e) => e instanceof OntologyError);
   assert.throws(() => q.paths(admin, from, to, { maxDepth: 1.5 }), (e) => e instanceof OntologyError);
 });
+
+test('a principal with no roles gets no rows from search', () => {
+  const { q } = make();
+  const res = q.search(nobody, 'Lead', {});
+  assert.equal(res.total, 0);
+  assert.deepEqual(res.items, []);
+});
+
+test('a principal with no roles gets no get() hit and not_found from neighbours', () => {
+  const { q } = make();
+  assert.equal(q.get(nobody, 'Lead', 'L1'), null);
+  assert.throws(() => q.neighbours(nobody, 'Campaign', 'K1'), code('not_found'));
+});
+
+test('a principal with no roles gets not_found from traverse and paths', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(nobody, 'Campaign', 'K1', { maxDepth: 2 }), code('not_found'));
+  assert.throws(() => q.paths(nobody, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }, { maxDepth: 3 }), code('not_found'));
+});
+
+test('search rejects malformed text, offset, limit and options', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'x'.repeat(201) }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 42 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { offset: -1 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { limit: 1.5 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', null), code('invalid_query'));
+});

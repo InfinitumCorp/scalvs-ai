@@ -84,3 +84,15 @@ test('handleMcpMessage rethrows non-ontology faults', async () => {
   const backend = { list: () => [{ name: 't', description: '', inputSchema: { type: 'object' } }], call: async () => { throw new TypeError('boom'); } };
   await assert.rejects(handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 't' } }, backend), TypeError);
 });
+
+test('ping succeeds, unknown method and empty batch are JSON-RPC errors', async () => {
+  const p = await rpc({ jsonrpc: '2.0', id: 7, method: 'ping' });
+  assert.equal(p.status, 200);
+  assert.equal(p.data.id, 7);
+  assert.ok(p.data.result && !p.data.error);
+  const u = await rpc({ jsonrpc: '2.0', id: 8, method: 'no/such/method' });
+  assert.equal(u.data.error.code, -32601);
+  const e = await rpc([]);
+  assert.ok(e.data.error, 'empty batch must be rejected');
+  assert.equal(e.data.error.code, -32600);
+});

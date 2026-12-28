@@ -114,6 +114,20 @@ test('edges: allowed directions only, endpoints must exist, cycles are refused, 
   assert.equal(g.removeEdge('source:stripe.charges', 'field:Deal.amount'), false);
 });
 
+test('downstream and impact honour depth limits and reject out-of-range depth', () => {
+  const { g } = make();
+  wire(g);
+  const full = g.impact('column:hubspot.contacts#email');
+  const shallow = g.impact('column:hubspot.contacts#email', { depth: 1 });
+  assert.deepEqual(shallow.nodes.map((n) => n.id), ['transform:dedupe_contacts']);
+  assert.equal(shallow.truncated, true);
+  assert.ok(full.total > shallow.total);
+  const down = g.downstream('column:hubspot.contacts#email', { depth: 1 });
+  assert.deepEqual(down.nodes.map((n) => n.id), ['transform:dedupe_contacts']);
+  assert.throws(() => g.impact('Lead.status', { depth: 0 }), code('invalid_query'));
+  assert.throws(() => g.downstream('Lead.status', { depth: 99 }), code('invalid_query'));
+});
+
 test('upstream walks column-level lineage back to the source, with depth limits', () => {
   const { g } = make();
   wire(g);
