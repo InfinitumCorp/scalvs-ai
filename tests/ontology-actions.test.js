@@ -251,3 +251,17 @@ test('canonical JSON and entry hash ignore key order, undefined fields and the h
   assert.equal(await entryHash(e2), h);
   assert.notEqual(await entryHash({ ...e1, actor: 'b' }), h);
 });
+
+test('audit snapshot rejects reordered entries, a dropped tail and a forged head', async () => {
+  const log = new AuditLog({ now: fixedClock() });
+  const base = { actor: 'a', actorKind: 'user', action: 'x', actionVersion: 1, objectType: 'Lead', objectId: 'L1', params: {}, outcome: 'committed', reasons: [], changes: [], objectVersion: 1 };
+  for (let i = 0; i < 3; i += 1) await log.append({ ...base, objectId: `L${i}` });
+  const snap = JSON.parse(JSON.stringify(log.toJSON()));
+  const swapped = { ...snap, entries: [snap.entries[1], snap.entries[0], snap.entries[2]] };
+  assert.equal((await AuditLog.verifyEntries(swapped.entries)).ok, false);
+  await assert.rejects(AuditLog.fromJSON(swapped), code('tampered'));
+  const dropped = { ...snap, entries: snap.entries.slice(0, 2) };
+  await assert.rejects(AuditLog.fromJSON(dropped), code('tampered'));
+  await assert.rejects(AuditLog.fromJSON({ ...snap, head: GENESIS_HASH }), code('tampered'));
+  assert.equal((await AuditLog.fromJSON(snap)).length, 3);
+});
