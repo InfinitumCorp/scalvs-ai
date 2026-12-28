@@ -433,3 +433,25 @@ test('search with an offset past the end returns no items but keeps the total', 
   assert.deepEqual(r.items, []);
   assert.equal(r.total, all.total);
 });
+
+test('search desc reverses ascending order on a unique score column', () => {
+  const { q } = make();
+  const asc = q.search(admin, 'Lead', { orderBy: 'score' }).items.map((i) => i.id);
+  const desc = q.search(admin, 'Lead', { orderBy: 'score', desc: true }).items.map((i) => i.id);
+  assert.deepEqual(desc, [...asc].reverse());
+});
+
+test('search text query rejects whitespace-only and over-length input', () => {
+  const { q } = make();
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 'a'.repeat(201) }), code('invalid_query'));
+  assert.doesNotThrow(() => q.search(admin, 'Lead', { text: 'a'.repeat(200) }));
+});
+
+test('paths rejects a zero or non-integer maxDepth', () => {
+  const { q } = make();
+  const from = { type: 'Lead', id: 'L1' };
+  const to = { type: 'Deal', id: 'D3' };
+  assert.throws(() => q.paths(admin, from, to, { maxDepth: 0 }), (e) => e instanceof OntologyError);
+  assert.throws(() => q.paths(admin, from, to, { maxDepth: 1.5 }), (e) => e instanceof OntologyError);
+});

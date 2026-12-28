@@ -280,3 +280,10 @@ test('loadStore returns null for a scope that was never saved', async () => {
   const kv = memKv();
   assert.equal(await loadStore(kv, 'never-saved'), null);
 });
+
+test('listObjects: negative offset is clamped to the start of the list', () => {
+  const s = populate(make());
+  const all = s.listObjects('Lead', {}).items.map((o) => o.id ?? o.key ?? JSON.stringify(o));
+  const neg = s.listObjects('Lead', { offset: -5 }).items.map((o) => o.id ?? o.key ?? JSON.stringify(o));
+  assert.deepEqual(neg, all);
+});
