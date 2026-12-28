@@ -468,3 +468,9 @@ test('a principal with no roles gets no get() hit and not_found from neighbours'
   assert.equal(q.get(nobody, 'Lead', 'L1'), null);
   assert.throws(() => q.neighbours(nobody, 'Campaign', 'K1'), code('not_found'));
 });
+
+test('a principal with no roles gets not_found from traverse and paths', () => {
+  const { q } = make();
+  assert.throws(() => q.traverse(nobody, 'Campaign', 'K1', { maxDepth: 2 }), code('not_found'));
+  assert.throws(() => q.paths(nobody, { type: 'Lead', id: 'L1' }, { type: 'Deal', id: 'D3' }, { maxDepth: 3 }), code('not_found'));
+});
