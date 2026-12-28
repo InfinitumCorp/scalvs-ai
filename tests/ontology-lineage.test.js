@@ -319,3 +319,11 @@ test('parseNodeId rejects a leading colon and non-string inputs', () => {
   assert.throws(() => parseNodeId(':x'), code('invalid_lineage'));
   for (const bad of [null, undefined, {}, [], true]) assert.throws(() => parseNodeId(bad), code('invalid_lineage'));
 });
+
+test('lineageKey is scoped per tenant and distinct from the registry key', async () => {
+  const { lineageKey } = await import('../api/ontology/lineage.ts');
+  const { ontologyKey } = await import('../api/ontology/store.ts');
+  assert.notEqual(lineageKey('acme'), lineageKey('globex'));
+  assert.notEqual(lineageKey('acme'), ontologyKey('acme'));
+  assert.equal(lineageKey('acme'), ontologyKey('acme:lineage'));
+});
