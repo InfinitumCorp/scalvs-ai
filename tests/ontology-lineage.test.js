@@ -285,3 +285,8 @@ test('every NODE_KIND round-trips through nodeId/parseNodeId', () => {
 test('parseNodeId rejects an unknown kind', () => {
   assert.throws(() => parseNodeId('bogus:Lead'), code('invalid_lineage'));
 });
+
+test('parseNodeId rejects a leading colon and empty string', () => {
+  assert.throws(() => parseNodeId(':Lead'), code('invalid_lineage'));
+  assert.throws(() => parseNodeId(''), code('invalid_lineage'));
+});
