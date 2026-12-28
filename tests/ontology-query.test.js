@@ -447,3 +447,11 @@ test('search text query rejects whitespace-only and over-length input', () => {
   assert.throws(() => q.search(admin, 'Lead', { text: 'a'.repeat(201) }), code('invalid_query'));
   assert.doesNotThrow(() => q.search(admin, 'Lead', { text: 'a'.repeat(200) }));
 });
+
+test('paths rejects a zero or non-integer maxDepth', () => {
+  const { q } = make();
+  const from = { type: 'Lead', id: 'L1' };
+  const to = { type: 'Deal', id: 'D3' };
+  assert.throws(() => q.paths(admin, from, to, { maxDepth: 0 }), (e) => e instanceof OntologyError);
+  assert.throws(() => q.paths(admin, from, to, { maxDepth: 1.5 }), (e) => e instanceof OntologyError);
+});
