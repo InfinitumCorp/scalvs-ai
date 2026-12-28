@@ -316,3 +316,10 @@ test('applyOp/divide: non-numbers, zero divisors and overflow give null; unknown
   assert.equal(applyOp('sub', null, 3), null);
   assert.throws(() => applyOp('pow', 1, 2), OntologyError);
 });
+
+test('aggregateRows: empty row set gives count 0 and null for value aggregates', () => {
+  assert.equal(aggregateRows([], 'count'), 0);
+  assert.equal(aggregateRows([], 'sum', 'a'), 0);
+  for (const agg of ['avg', 'min', 'max']) assert.equal(aggregateRows([], agg, 'a'), null);
+  assert.equal(aggregateRows([], 'count_distinct', 'a'), 0);
+});
