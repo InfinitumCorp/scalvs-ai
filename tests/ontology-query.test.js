@@ -433,3 +433,10 @@ test('search with an offset past the end returns no items but keeps the total', 
   assert.deepEqual(r.items, []);
   assert.equal(r.total, all.total);
 });
+
+test('search desc reverses ascending order on a unique score column', () => {
+  const { q } = make();
+  const asc = q.search(admin, 'Lead', { orderBy: 'score' }).items.map((i) => i.id);
+  const desc = q.search(admin, 'Lead', { orderBy: 'score', desc: true }).items.map((i) => i.id);
+  assert.deepEqual(desc, [...asc].reverse());
+});
