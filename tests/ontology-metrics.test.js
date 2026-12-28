@@ -323,3 +323,7 @@ test('aggregateRows: empty row set gives count 0 and null for value aggregates',
   for (const agg of ['avg', 'min', 'max']) assert.equal(aggregateRows([], agg, 'a'), null);
   assert.equal(aggregateRows([], 'count_distinct', 'a'), 0);
 });
+
+test('aggregateRows: unknown aggregate throws invalid_definition', () => {
+  assert.throws(() => aggregateRows([{ data: { a: 1 } }], 'median', 'a'), code('invalid_definition'));
+});
