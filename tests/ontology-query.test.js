@@ -493,3 +493,16 @@ test('search paginates with offset/limit while total stays the full match count'
   assert.equal(page.items.length, 1);
   assert.deepEqual(page.items[0], all.items[1]);
 });
+
+test('traverse reports shortest depth and path per node and never lists the start object', () => {
+  const { q } = make();
+  const r = q.traverse(admin, 'Lead', 'L1', { depth: 3 });
+  assert.ok(!r.nodes.some((n) => n.type === 'Lead' && n.id === 'L1'), 'start excluded from nodes');
+  const l3 = r.nodes.find((n) => n.type === 'Lead' && n.id === 'L3');
+  assert.equal(l3.depth, 2, 'L1 -> K1 -> L3');
+  assert.equal(l3.path.length, 2);
+  const d3 = r.nodes.find((n) => n.type === 'Deal' && n.id === 'D3');
+  assert.equal(d3.depth, 3);
+  assert.equal(d3.path.length, 3);
+  for (const n of r.nodes) assert.equal(n.path.length, n.depth);
+});
