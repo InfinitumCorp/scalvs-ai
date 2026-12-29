@@ -484,3 +484,12 @@ test('search rejects malformed text, offset, limit and options', () => {
   assert.throws(() => q.search(admin, 'Lead', { limit: 1.5 }), code('invalid_query'));
   assert.throws(() => q.search(admin, 'Lead', null), code('invalid_query'));
 });
+
+test('search paginates with offset/limit while total stays the full match count', () => {
+  const { engine } = (() => { const m = make(); return { engine: m.engine || m.q || Object.values(m).find((v) => v instanceof QueryEngine) }; })();
+  const all = engine.search(admin, 'Company');
+  const page = engine.search(admin, 'Company', { limit: 1, offset: 1 });
+  assert.equal(page.total, all.total);
+  assert.equal(page.items.length, 1);
+  assert.deepEqual(page.items[0], all.items[1]);
+});
