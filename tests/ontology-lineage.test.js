@@ -335,3 +335,9 @@ test('nodeId/parseNodeId round-trips every node kind', () => {
     assert.equal(parsed.name, 'some.name#col');
   }
 });
+
+test('parseNodeId rejects non-strings, unknown kinds, empty names and missing separators', () => {
+  for (const bad of [42, null, undefined, 'nokind', ':name', 'widget:x', 'object:', 'object']) {
+    assert.throws(() => parseNodeId(bad), code('invalid_lineage'));
+  }
+});
