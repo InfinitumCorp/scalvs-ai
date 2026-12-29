@@ -327,3 +327,23 @@ test('aggregateRows: empty row set gives count 0 and null for value aggregates',
 test('aggregateRows: unknown aggregate throws invalid_definition', () => {
   assert.throws(() => aggregateRows([{ data: { a: 1 } }], 'median', 'a'), code('invalid_definition'));
 });
+
+test('compareKeys: strings sort lexically, booleans sort false before true, infinities bracket finite numbers', () => {
+  assert.deepEqual(['b', 'a', 'c'].sort(compareKeys), ['a', 'b', 'c']);
+  assert.deepEqual([true, false, null, true].sort(compareKeys), [false, true, true, null]);
+  assert.deepEqual([Infinity, 5, -Infinity, 0].sort(compareKeys), [-Infinity, 0, 5, Infinity]);
+  assert.equal(compareKeys(Infinity, Infinity), 0);
+});
+
+test('aggregateRows: count_distinct ignores missing values and rejects unknown aggregates', () => {
+  const rows = [{ data: { s: 'a' } }, { data: { s: 'a' } }, { data: { s: 'b' } }, { data: {} }, { data: { s: null } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 's'), 2);
+  assert.equal(aggregateRows(rows, 'count'), 5);
+  assert.throws(() => aggregateRows(rows, 'median', 's'), code('invalid_definition'));
+});
+
+test('aggregateRows: min/max over pure string columns use lexical order and ignore nulls', () => {
+  const rows = [{ data: { s: 'pear' } }, { data: { s: null } }, { data: { s: 'apple' } }, { data: {} }, { data: { s: 'zed' } }];
+  assert.equal(aggregateRows(rows, 'min', 's'), 'apple');
+  assert.equal(aggregateRows(rows, 'max', 's'), 'zed');
+});

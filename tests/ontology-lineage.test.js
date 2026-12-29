@@ -304,3 +304,40 @@ test('parseNodeId rejects a leading colon and empty string', () => {
   assert.throws(() => parseNodeId(':Lead'), code('invalid_lineage'));
   assert.throws(() => parseNodeId(''), code('invalid_lineage'));
 });
+
+test('parseNodeId rejects an empty kind and a missing separator', () => {
+  assert.throws(() => parseNodeId(':Lead'), code('invalid_lineage'));
+  assert.throws(() => parseNodeId('object'), code('invalid_lineage'));
+  assert.throws(() => parseNodeId(''), code('invalid_lineage'));
+});
+
+test('parseNodeId keeps the error message bounded for very long invalid ids', () => {
+  assert.throws(() => parseNodeId('bogus:' + 'x'.repeat(10_000)), (e) => e instanceof OntologyError && e.code === 'invalid_lineage' && e.message.length < 400);
+});
+
+test('parseNodeId rejects a leading colon and non-string inputs', () => {
+  assert.throws(() => parseNodeId(':x'), code('invalid_lineage'));
+  for (const bad of [null, undefined, {}, [], true]) assert.throws(() => parseNodeId(bad), code('invalid_lineage'));
+});
+
+test('lineageKey is scoped per tenant and distinct from the registry key', async () => {
+  const { lineageKey } = await import('../api/ontology/lineage.ts');
+  const { ontologyKey } = await import('../api/ontology/store.ts');
+  assert.notEqual(lineageKey('acme'), lineageKey('globex'));
+  assert.notEqual(lineageKey('acme'), ontologyKey('acme'));
+  assert.equal(lineageKey('acme'), ontologyKey('acme:lineage'));
+});
+
+test('nodeId/parseNodeId round-trips every node kind', () => {
+  for (const kind of NODE_KINDS) {
+    const parsed = parseNodeId(nodeId(kind, 'some.name#col'));
+    assert.equal(parsed.kind, kind);
+    assert.equal(parsed.name, 'some.name#col');
+  }
+});
+
+test('parseNodeId rejects non-strings, unknown kinds, empty names and missing separators', () => {
+  for (const bad of [42, null, undefined, 'nokind', ':name', 'widget:x', 'object:', 'object']) {
+    assert.throws(() => parseNodeId(bad), code('invalid_lineage'));
+  }
+});

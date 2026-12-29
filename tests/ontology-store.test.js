@@ -287,3 +287,15 @@ test('listObjects: negative offset is clamped to the start of the list', () => {
   const neg = s.listObjects('Lead', { offset: -5 }).items.map((o) => o.id ?? o.key ?? JSON.stringify(o));
   assert.deepEqual(neg, all);
 });
+
+test('ontologyKey accepts a 120-char scope and rejects 121', () => {
+  assert.equal(ontologyKey('a'.repeat(120)), `ontology:${'a'.repeat(120)}`);
+  assert.throws(() => ontologyKey('a'.repeat(121)), code('invalid_key'));
+  assert.throws(() => ontologyKey('has space'), code('invalid_key'));
+});
+
+test('ontologyKey rejects whitespace, slash and non-ASCII scopes', () => {
+  for (const bad of ['a b', 'a/b', 'a.b', 'é', 'a\nb']) {
+    assert.throws(() => ontologyKey(bad), code('invalid_key'));
+  }
+});

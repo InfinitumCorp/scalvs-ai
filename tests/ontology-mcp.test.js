@@ -96,3 +96,26 @@ test('ping succeeds, unknown method and empty batch are JSON-RPC errors', async 
   assert.ok(e.data.error, 'empty batch must be rejected');
   assert.equal(e.data.error.code, -32600);
 });
+
+test('handleMcpMessage: unknown method, bad arguments type and notifications', async () => {
+  const backend = { list: () => [{ name: 't', description: 'd', inputSchema: {} }], call: async () => ({ ok: true }) };
+  const unknown = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'nope' }, backend);
+  assert.equal(unknown.error.code, -32601);
+  const bad = await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 't', arguments: [] } }, backend);
+  assert.equal(bad.error.code, -32602);
+  assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }, backend), null);
+  const ok = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 't' } }, backend);
+  assert.equal(ok.result.isError, false);
+});
+
+test('tools/list advertises every tool with an object inputSchema', async () => {
+  const r = await rpc({ jsonrpc: '2.0', id: 20, method: 'tools/list' });
+  const tools = r.data.result.tools;
+  assert.ok(Array.isArray(tools) && tools.length > 0);
+  const names = tools.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length, 'tool names must be unique');
+  for (const t of tools) {
+    assert.equal(typeof t.description, 'string');
+    assert.equal(t.inputSchema.type, 'object');
+  }
+});
