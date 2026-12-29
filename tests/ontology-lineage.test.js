@@ -327,3 +327,11 @@ test('lineageKey is scoped per tenant and distinct from the registry key', async
   assert.notEqual(lineageKey('acme'), ontologyKey('acme'));
   assert.equal(lineageKey('acme'), ontologyKey('acme:lineage'));
 });
+
+test('nodeId/parseNodeId round-trips every node kind', () => {
+  for (const kind of NODE_KINDS) {
+    const parsed = parseNodeId(nodeId(kind, 'some.name#col'));
+    assert.equal(parsed.kind, kind);
+    assert.equal(parsed.name, 'some.name#col');
+  }
+});
