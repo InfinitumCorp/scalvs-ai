@@ -96,3 +96,14 @@ test('ping succeeds, unknown method and empty batch are JSON-RPC errors', async 
   assert.ok(e.data.error, 'empty batch must be rejected');
   assert.equal(e.data.error.code, -32600);
 });
+
+test('handleMcpMessage: unknown method, bad arguments type and notifications', async () => {
+  const backend = { list: () => [{ name: 't', description: 'd', inputSchema: {} }], call: async () => ({ ok: true }) };
+  const unknown = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'nope' }, backend);
+  assert.equal(unknown.error.code, -32601);
+  const bad = await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 't', arguments: [] } }, backend);
+  assert.equal(bad.error.code, -32602);
+  assert.equal(await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }, backend), null);
+  const ok = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 't' } }, backend);
+  assert.equal(ok.result.isError, false);
+});
