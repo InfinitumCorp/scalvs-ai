@@ -293,3 +293,9 @@ test('ontologyKey accepts a 120-char scope and rejects 121', () => {
   assert.throws(() => ontologyKey('a'.repeat(121)), code('invalid_key'));
   assert.throws(() => ontologyKey('has space'), code('invalid_key'));
 });
+
+test('ontologyKey rejects whitespace, slash and non-ASCII scopes', () => {
+  for (const bad of ['a b', 'a/b', 'a.b', 'é', 'a\nb']) {
+    assert.throws(() => ontologyKey(bad), code('invalid_key'));
+  }
+});
