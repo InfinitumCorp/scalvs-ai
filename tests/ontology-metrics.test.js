@@ -347,3 +347,10 @@ test('aggregateRows: min/max over pure string columns use lexical order and igno
   assert.equal(aggregateRows(rows, 'min', 's'), 'apple');
   assert.equal(aggregateRows(rows, 'max', 's'), 'zed');
 });
+
+test('aggregateRows: count_distinct ignores missing values; unknown aggregate throws', () => {
+  const rows = [{ data: { x: 'a' } }, { data: { x: 'a' } }, { data: { x: 'b' } }, { data: {} }, { data: { x: null } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 'x'), 2);
+  assert.equal(aggregateRows(rows, 'count'), 5);
+  assert.throws(() => aggregateRows(rows, 'median', 'x'), code('invalid_definition'));
+});
