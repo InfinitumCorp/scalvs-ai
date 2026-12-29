@@ -107,3 +107,15 @@ test('handleMcpMessage: unknown method, bad arguments type and notifications', a
   const ok = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 't' } }, backend);
   assert.equal(ok.result.isError, false);
 });
+
+test('tools/list advertises every tool with an object inputSchema', async () => {
+  const r = await rpc({ jsonrpc: '2.0', id: 20, method: 'tools/list' });
+  const tools = r.data.result.tools;
+  assert.ok(Array.isArray(tools) && tools.length > 0);
+  const names = tools.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length, 'tool names must be unique');
+  for (const t of tools) {
+    assert.equal(typeof t.description, 'string');
+    assert.equal(t.inputSchema.type, 'object');
+  }
+});
