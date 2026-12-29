@@ -334,3 +334,10 @@ test('compareKeys: strings sort lexically, booleans sort false before true, infi
   assert.deepEqual([Infinity, 5, -Infinity, 0].sort(compareKeys), [-Infinity, 0, 5, Infinity]);
   assert.equal(compareKeys(Infinity, Infinity), 0);
 });
+
+test('aggregateRows: count_distinct ignores missing values and rejects unknown aggregates', () => {
+  const rows = [{ data: { s: 'a' } }, { data: { s: 'a' } }, { data: { s: 'b' } }, { data: {} }, { data: { s: null } }];
+  assert.equal(aggregateRows(rows, 'count_distinct', 's'), 2);
+  assert.equal(aggregateRows(rows, 'count'), 5);
+  assert.throws(() => aggregateRows(rows, 'median', 's'), code('invalid_definition'));
+});
