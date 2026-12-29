@@ -341,3 +341,9 @@ test('aggregateRows: count_distinct ignores missing values and rejects unknown a
   assert.equal(aggregateRows(rows, 'count'), 5);
   assert.throws(() => aggregateRows(rows, 'median', 's'), code('invalid_definition'));
 });
+
+test('aggregateRows: min/max over pure string columns use lexical order and ignore nulls', () => {
+  const rows = [{ data: { s: 'pear' } }, { data: { s: null } }, { data: { s: 'apple' } }, { data: {} }, { data: { s: 'zed' } }];
+  assert.equal(aggregateRows(rows, 'min', 's'), 'apple');
+  assert.equal(aggregateRows(rows, 'max', 's'), 'zed');
+});
