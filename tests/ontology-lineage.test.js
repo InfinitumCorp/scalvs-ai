@@ -341,3 +341,9 @@ test('parseNodeId rejects non-strings, unknown kinds, empty names and missing se
     assert.throws(() => parseNodeId(bad), code('invalid_lineage'));
   }
 });
+
+test('parseNodeId rejects non-strings, empty names, leading colons and unknown kinds', () => {
+  for (const bad of [undefined, null, 42, {}, 'object:', ':Lead', 'bogus:Lead', '']) {
+    assert.throws(() => parseNodeId(bad), code('invalid_lineage'), String(bad));
+  }
+});
