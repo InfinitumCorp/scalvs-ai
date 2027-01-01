@@ -49,7 +49,7 @@ export const CATALOG = [
 
   // ---- Infinitum Nexus: products on the same platform ----
   { id: 'cumulus', name: 'Cumulus://Cloud', group: 'Infinitum Nexus', kind: 'builtin', url: 'https://cumuluscloud.app/', desc: 'Agent runtime, storage and data licensing.' },
-  { id: 'cndctr', name: ':\\ARCHITECT\\', group: 'Infinitum Nexus', kind: 'builtin', url: 'https://rchtch.app/', desc: 'Coordinate agents into verified workflows.' },
+  { id: 'cndctr', name: '/CNDCTR/', group: 'Infinitum Nexus', kind: 'builtin', url: 'https://rchtch.app/', desc: 'Coordinate agents into verified workflows.' },
   { id: 'spectre', name: '+SPCTR', group: 'Infinitum Nexus', kind: 'builtin', url: 'https://infinitumcorporation.ai/products/spectre', desc: 'The AI sales team and account memory.' },
   { id: 'veil', name: 'VEIL</>', group: 'Infinitum Nexus', kind: 'builtin', url: 'https://infinitumcorporation.ai/products/veil', desc: 'Browser sidebar assistant.' },
   { id: 'metatron', name: 'METATRON¹⁰⁰', group: 'Infinitum Nexus', kind: 'builtin', url: 'https://mttrn.app/', desc: 'Research and prediction engine.' },
