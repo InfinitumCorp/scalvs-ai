@@ -371,3 +371,11 @@ test('count_distinct: objects compare structurally regardless of key order, and 
   const rows = [row({ x: 1, y: 2 }), row({ y: 2, x: 1 }), row({ x: 1, y: 3 }), row(1), row('1'), row(null)];
   assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 4);
 });
+
+test('aggregateRows: min/max over strings only and over all-null columns', () => {
+  const rows = [{ data: { s: 'b' } }, { data: { s: 'a' } }, { data: { s: 'c' } }, { data: {} }];
+  assert.equal(aggregateRows(rows, 'min', 's'), 'a');
+  assert.equal(aggregateRows(rows, 'max', 's'), 'c');
+  assert.equal(aggregateRows([{ data: { s: null } }], 'max', 's'), null);
+  assert.equal(aggregateRows([{ data: { n: Infinity } }, { data: { n: 4 } }], 'min', 'n'), 4);
+});
