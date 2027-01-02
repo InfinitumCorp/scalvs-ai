@@ -379,3 +379,9 @@ test('aggregateRows: min/max over strings only and over all-null columns', () =>
   assert.equal(aggregateRows([{ data: { s: null } }], 'max', 's'), null);
   assert.equal(aggregateRows([{ data: { n: Infinity } }, { data: { n: 4 } }], 'min', 'n'), 4);
 });
+
+test('aggregateRows: sum and avg ignore null and missing values', () => {
+  const rows = [{ data: { n: 2 } }, { data: { n: null } }, { data: {} }, { data: { n: 4 } }];
+  assert.equal(aggregateRows(rows, 'sum', 'n'), 6);
+  assert.equal(aggregateRows(rows, 'avg', 'n'), 3);
+});
