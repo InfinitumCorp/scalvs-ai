@@ -299,3 +299,21 @@ test('ontologyKey rejects whitespace, slash and non-ASCII scopes', () => {
     assert.throws(() => ontologyKey(bad), code('invalid_key'));
   }
 });
+
+test('revision bumps only on real deletes/unlinks, and a delete leaves no dangling links at the survivors', () => {
+  const s = populate(make());
+  const r0 = s.revision;
+  assert.equal(s.unlink('works_at', 'Contact', 'p2', 'Company', 'c2'), false);
+  assert.deepEqual(s.deleteObject('Lead', 'nope'), { deleted: false, linksRemoved: 0 });
+  assert.equal(s.revision, r0);
+  assert.equal(s.unlink('works_at', 'Contact', 'p1', 'Company', 'c1'), true);
+  assert.equal(s.revision, r0 + 1);
+  s.link('works_at', 'Contact', 'p1', 'Company', 'c1');
+  const r1 = s.revision;
+  assert.deepEqual(s.deleteObject('Company', 'c1'), { deleted: true, linksRemoved: 1 });
+  assert.equal(s.revision, r1 + 1);
+  assert.equal(s.listLinks().some((l) => l.targetId === 'c1' || l.sourceId === 'c1'), false);
+  // the survivor can be relinked to a different company once the old link is gone
+  s.link('works_at', 'Contact', 'p1', 'Company', 'c2');
+  assert.equal(s.listLinks().filter((l) => l.sourceId === 'p1').length, 1);
+});
