@@ -354,3 +354,14 @@ test('aggregateRows: count_distinct ignores missing values; unknown aggregate th
   assert.equal(aggregateRows(rows, 'count'), 5);
   assert.throws(() => aggregateRows(rows, 'median', 'x'), code('invalid_definition'));
 });
+
+test('aggregateRows: min/max on strings, mixed columns prefer numbers, null/NaN/Infinity skipped', () => {
+  const r = (v) => ({ data: { a: v } });
+  assert.equal(aggregateRows([r('b'), r('a'), r('c')], 'min', 'a'), 'a');
+  assert.equal(aggregateRows([r('b'), r('a'), r('c')], 'max', 'a'), 'c');
+  assert.equal(aggregateRows([r('z'), r(3), r(7)], 'max', 'a'), 7);
+  assert.equal(aggregateRows([r('z'), r(3), r(7)], 'min', 'a'), 3);
+  assert.equal(aggregateRows([r(NaN), r(Infinity), r(null)], 'max', 'a'), null);
+  assert.equal(aggregateRows([r(null), r(undefined), r(2)], 'count_distinct', 'a'), 1);
+  assert.throws(() => aggregateRows([r(1)], 'median', 'a'), code('invalid_definition'));
+});
