@@ -506,3 +506,11 @@ test('traverse reports shortest depth and path per node and never lists the star
   assert.equal(d3.path.length, 3);
   for (const n of r.nodes) assert.equal(n.path.length, n.depth);
 });
+
+test('search text bounds: exactly 200 chars ok, whitespace-only and non-string rejected', () => {
+  const { q } = make();
+  assert.equal(q.search(admin, 'Lead', { text: 'x'.repeat(200) }).total, 0);
+  assert.throws(() => q.search(admin, 'Lead', { text: '   ' }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: 42 }), code('invalid_query'));
+  assert.throws(() => q.search(admin, 'Lead', { text: null }), code('invalid_query'));
+});
