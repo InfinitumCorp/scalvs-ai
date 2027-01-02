@@ -422,3 +422,18 @@ test('worker routes /api/ontology to the handler before the asset fallback', asy
   const asset = await worker.fetch(new Request(`${ORIGIN}/api/ontologyx`), env, { waitUntil() {} });
   assert.equal(await asset.text(), 'asset');
 });
+
+test('audit: limit/offset are clamped and malformed paging is rejected', async () => {
+  const env = makeEnv();
+  await call(env, '/api/ontology/objects/Lead', { method: 'POST', cookie: cookieA, body: { id: 'L1', properties: lead('L1', 'admin') } });
+  const neg = await call(env, '/api/ontology/audit?limit=-5&offset=-9', { cookie: cookieA });
+  assert.equal(neg.status, 200);
+  assert.equal(neg.data.entries.length, 0);
+  assert.ok(neg.data.total >= 0);
+  assert.equal(neg.data.verified.ok, true);
+  const huge = await call(env, '/api/ontology/audit?limit=999999', { cookie: cookieA });
+  assert.equal(huge.status, 200);
+  assert.ok(huge.data.entries.length <= 500);
+  const bad = await call(env, '/api/ontology/audit?limit=abc', { cookie: cookieA });
+  assert.equal(bad.status, 400);
+});
