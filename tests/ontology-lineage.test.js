@@ -347,3 +347,19 @@ test('parseNodeId rejects non-strings, empty names, leading colons and unknown k
     assert.throws(() => parseNodeId(bad), code('invalid_lineage'), String(bad));
   }
 });
+
+test('impact and downstream honour the depth limit and flag truncation; bad depth is rejected', () => {
+  const { g } = make();
+  wire(g);
+  const full = g.impact('transform:dedupe_contacts');
+  assert.equal(full.truncated, false);
+  const near = g.impact('column:hubspot.contacts#email', { depth: 1 });
+  assert.deepEqual(near.nodes.map((n) => n.id), ['transform:dedupe_contacts']);
+  assert.equal(near.truncated, true);
+  assert.ok(near.nodes.every((n) => n.distance <= 1));
+  const down = g.downstream('column:hubspot.contacts#email', { depth: 2 });
+  assert.ok(down.nodes.every((n) => n.distance <= 2));
+  for (const depth of [0, -1, 1.5, 33, NaN]) {
+    assert.throws(() => g.impact('transform:dedupe_contacts', { depth }), code('invalid_query'));
+  }
+});
