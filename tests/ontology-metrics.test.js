@@ -365,3 +365,9 @@ test('aggregateRows: min/max on strings, mixed columns prefer numbers, null/NaN/
   assert.equal(aggregateRows([r(null), r(undefined), r(2)], 'count_distinct', 'a'), 1);
   assert.throws(() => aggregateRows([r(1)], 'median', 'a'), code('invalid_definition'));
 });
+
+test('count_distinct: objects compare structurally regardless of key order, and differ by content', () => {
+  const row = (v) => ({ data: { a: v } });
+  const rows = [row({ x: 1, y: 2 }), row({ y: 2, x: 1 }), row({ x: 1, y: 3 }), row(1), row('1'), row(null)];
+  assert.equal(aggregateRows(rows, 'count_distinct', 'a'), 4);
+});
